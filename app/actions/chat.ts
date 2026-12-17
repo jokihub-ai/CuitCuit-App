@@ -2,7 +2,7 @@
 
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { conversations, messages, users } from '@/lib/db/schema'
+import { attachments, conversations, messages, users } from '@/lib/db/schema'
 import { and, desc, eq, ilike, inArray, ne, or } from 'drizzle-orm'
 import { headers } from 'next/headers'
 
@@ -16,7 +16,6 @@ export type InboxChat = {
   id: string
   peerId: string
   peerName: string
-  peerEmail: string
   peerImage: string | null
   updatedAt: Date
   lastMessage: { body: string; senderId: string; createdAt: Date } | null
@@ -29,6 +28,7 @@ export type ChatMessage = {
   body: string
   createdAt: Date
   readAt: Date | null
+  attachment: { id: string; filename: string; contentType: string; byteSize: number } | null
 }
 
 export async function getInboxData(): Promise<InboxChat[]> {
@@ -65,7 +65,6 @@ export async function getInboxData(): Promise<InboxChat[]> {
       id: row.id,
       peerId,
       peerName: peer.name,
-      peerEmail: peer.email,
       peerImage: peer.image,
       updatedAt: row.updatedAt,
       lastMessage: last ? { body: last.body, senderId: last.senderId, createdAt: last.createdAt } : null,
@@ -90,20 +89,43 @@ export async function getMessages(conversationId: string): Promise<ChatMessage[]
     ne(messages.senderId, currentUser.id),
   ))
 
-  return db.select().from(messages)
+  const rows = await db.select({
+    id: messages.id,
+    conversationId: messages.conversationId,
+    senderId: messages.senderId,
+    body: messages.body,
+    createdAt: messages.createdAt,
+    readAt: messages.readAt,
+    attachmentId: attachments.id,
+    attachmentName: attachments.filename,
+    attachmentType: attachments.contentType,
+    attachmentSize: attachments.byteSize,
+  })
+    .from(messages)
+    .leftJoin(attachments, eq(messages.attachmentId, attachments.id))
     .where(eq(messages.conversationId, conversationId))
     .orderBy(desc(messages.createdAt))
     .limit(100)
-    .then((rows) => rows.reverse())
+  return rows.reverse().map((row) => ({
+    id: row.id,
+    conversationId: row.conversationId,
+    senderId: row.senderId,
+    body: row.body,
+    createdAt: row.createdAt,
+    readAt: row.readAt,
+    attachment: row.attachmentId && row.attachmentName && row.attachmentType
+      ? { id: row.attachmentId, filename: row.attachmentName, contentType: row.attachmentType, byteSize: row.attachmentSize ?? 0 }
+      : null,
+  }))
 }
 
 export async function searchPeople(query: string) {
   const currentUser = await requireUser()
   if (typeof query !== 'string' || query.trim().length < 2) return []
   const term = `%${query.trim().slice(0, 80)}%`
-  return db.select({ id: users.id, name: users.name, email: users.email, image: users.image })
+  return db.select({ id: users.id, name: users.name, image: users.image })
     .from(users)
-    .where(and(ne(users.id, currentUser.id), or(ilike(users.name, term), ilike(users.email, term))))
+    .where(and(ne(users.id, currentUser.id), ilike(users.name, term)))
     .limit(10)
 }
 
@@ -127,24 +149,40 @@ export async function startConversation(peerId: string): Promise<string> {
   return existing.id
 }
 
-export async function sendMessage(conversationId: string, body: string): Promise<ChatMessage> {
+export async function sendMessage(conversationId: string, body: string, attachmentId?: string): Promise<ChatMessage> {
   const currentUser = await requireUser()
   if (typeof conversationId !== 'string' || conversationId.length > 100) throw new Error('Invalid conversation')
-  if (typeof body !== 'string' || body.trim().length === 0 || body.trim().length > 4000) {
-    throw new Error('Message must be between 1 and 4000 characters')
-  }
+  const cleanBody = typeof body === 'string' ? body.trim() : ''
+  if ((!cleanBody && !attachmentId) || cleanBody.length > 4000) throw new Error('Message must be up to 4000 characters')
   const [conversation] = await db.select({ id: conversations.id }).from(conversations).where(and(
     eq(conversations.id, conversationId),
     or(eq(conversations.participantOneId, currentUser.id), eq(conversations.participantTwoId, currentUser.id)),
   )).limit(1)
   if (!conversation) throw new Error('Conversation not found')
 
+  let file = null
+  if (attachmentId) {
+    if (typeof attachmentId !== 'string' || attachmentId.length > 100) throw new Error('Invalid attachment')
+    const [ownedFile] = await db.select({
+      id: attachments.id,
+      filename: attachments.filename,
+      contentType: attachments.contentType,
+      byteSize: attachments.byteSize,
+    }).from(attachments).where(and(
+      eq(attachments.id, attachmentId),
+      eq(attachments.ownerId, currentUser.id),
+    )).limit(1)
+    if (!ownedFile) throw new Error('Attachment not found')
+    file = ownedFile
+  }
+
   const [message] = await db.insert(messages).values({
     id: crypto.randomUUID(),
     conversationId,
     senderId: currentUser.id,
-    body: body.trim(),
+    body: cleanBody || `Lampiran: ${file?.filename ?? 'file'}`,
+    attachmentId: file?.id ?? null,
   }).returning()
   await db.update(conversations).set({ updatedAt: new Date() }).where(eq(conversations.id, conversationId))
-  return message
+  return { ...message, attachment: file }
 }

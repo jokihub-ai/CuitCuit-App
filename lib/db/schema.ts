@@ -2,6 +2,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -15,6 +16,8 @@ export const users = pgTable('user', {
   email: text('email').notNull().unique(),
   emailVerified: boolean('emailVerified').notNull().default(false),
   image: text('image'),
+  phoneNumber: text('phoneNumber'),
+  phoneNumberVerified: boolean('phoneNumberVerified').notNull().default(false),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
 })
@@ -78,8 +81,82 @@ export const messages = pgTable(
     conversationId: text('conversationId').notNull(),
     senderId: text('senderId').notNull(),
     body: text('body').notNull(),
+    attachmentId: text('attachmentId'),
     createdAt: timestamp('createdAt').notNull().defaultNow(),
     readAt: timestamp('readAt'),
   },
   (table) => [index('messages_conversation_created_idx').on(table.conversationId, table.createdAt)],
 )
+
+export const attachments = pgTable('attachments', {
+  id: text('id').primaryKey(),
+  ownerId: text('ownerId').notNull(),
+  pathname: text('pathname').notNull().unique(),
+  filename: text('filename').notNull(),
+  contentType: text('contentType').notNull(),
+  byteSize: integer('byteSize').notNull(),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+}, (table) => [index('attachments_owner_idx').on(table.ownerId, table.createdAt)])
+
+export const chatGroups = pgTable('chat_groups', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  ownerId: text('ownerId').notNull(),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+})
+
+export const chatGroupMembers = pgTable('chat_group_members', {
+  id: text('id').primaryKey(),
+  groupId: text('groupId').notNull(),
+  userId: text('userId').notNull(),
+  role: text('role').notNull().default('member'),
+  joinedAt: timestamp('joinedAt').notNull().defaultNow(),
+}, (table) => [
+  unique('chat_group_members_pair_unique').on(table.groupId, table.userId),
+  index('chat_group_members_user_idx').on(table.userId, table.groupId),
+])
+
+export const groupMessages = pgTable('group_messages', {
+  id: text('id').primaryKey(),
+  groupId: text('groupId').notNull(),
+  senderId: text('senderId').notNull(),
+  body: text('body').notNull(),
+  attachmentId: text('attachmentId'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  readAt: timestamp('readAt'),
+}, (table) => [index('group_messages_timeline_idx').on(table.groupId, table.createdAt)])
+
+export const communityPages = pgTable('community_pages', {
+  id: text('id').primaryKey(),
+  ownerId: text('ownerId').notNull(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  description: text('description').notNull().default(''),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+})
+
+export const pageFollows = pgTable('page_follows', {
+  id: text('id').primaryKey(),
+  pageId: text('pageId').notNull(),
+  userId: text('userId').notNull(),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+}, (table) => [
+  unique('page_follows_pair_unique').on(table.pageId, table.userId),
+  index('page_follows_user_idx').on(table.userId, table.pageId),
+])
+
+export const posts = pgTable('posts', {
+  id: text('id').primaryKey(),
+  authorId: text('authorId').notNull(),
+  pageId: text('pageId'),
+  body: text('body').notNull(),
+  attachmentId: text('attachmentId'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+}, (table) => [
+  index('posts_feed_created_idx').on(table.createdAt),
+  index('posts_page_created_idx').on(table.pageId, table.createdAt),
+])

@@ -8,5 +8,5 @@ export default async function HomePage() {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) redirect('/sign-in')
   const conversations = await getInboxData()
-  return <HaloChat user={{ id: session.user.id, name: session.user.name, email: session.user.email }} initialConversations={conversations} />
+  return <HaloChat user={{ id: session.user.id, name: session.user.name, email: session.user.email.endsWith('@users.halochat.invalid') ? 'Nomor HP terverifikasi' : session.user.email }} initialConversations={conversations} />
 }
