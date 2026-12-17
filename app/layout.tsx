@@ -8,7 +8,7 @@ const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono'
 
 export const metadata: Metadata = {
   title: 'HaloChat — pesan pribadi, terasa lebih dekat',
-  description: 'Ruang obrolan pribadi untuk tetap dekat dengan orang-orangmu.',
+  description: 'Ruang obrolan pribadi untuk tetap dekat dengan orang-orangmu. Masuk dengan akun Google.',
   applicationName: 'HaloChat',
   icons: {
     icon: [
