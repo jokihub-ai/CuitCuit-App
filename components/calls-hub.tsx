@@ -92,6 +92,7 @@ export function CallsHub({
   const [filter, setFilter] = useState<CallFilter>('all')
   const [query, setQuery] = useState('')
   const [activeCall, setActiveCall] = useState<ActivePersonalCall | ActiveGroupCall | ActiveMultiCall | null>(null)
+  const { startSingleCall, startMultiCall: openGlobalMultiCall } = useActiveCall()
   const [refreshing, setRefreshing] = useState(false)
   const [multiPickerOpen, setMultiPickerOpen] = useState(false)
   const [selectedPeerIds, setSelectedPeerIds] = useState<string[]>([])
@@ -138,7 +139,7 @@ export function CallsHub({
   function startMultiCall(callType: 'voice' | 'video') {
     if (selectedPeerIds.length === 0) return
     setMultiPickerOpen(false)
-    startMultiCall({
+    openGlobalMultiCall({
       currentUserId,
       callType,
       mode: 'outgoing',
