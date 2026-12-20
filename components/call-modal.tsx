@@ -26,11 +26,15 @@ type CallModalProps = {
 }
 
 const RTC_CONFIG: RTCConfiguration = {
-  iceCandidatePoolSize: 4,
+  iceCandidatePoolSize: 6,
+  bundlePolicy: 'max-bundle',
+  rtcpMuxPolicy: 'require',
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun3.l.google.com:19302' },
+    { urls: 'stun:stun4.l.google.com:19302' },
   ],
 }
 
@@ -94,6 +98,21 @@ export function CallModal({
   const pollInFlightRef = useRef(false)
   const mountedRef = useRef(true)
   const endedRef = useRef(false)
+  const connectedRef = useRef(false)
+  const onCloseRef = useRef(onClose)
+  const peerIdRef = useRef(peerId)
+  const modeRef = useRef(mode)
+  const conversationIdRef = useRef(conversationId)
+  const initialCallTypeRef = useRef(initialCallType)
+  const pollTickRef = useRef<(() => Promise<void>) | null>(null)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
+  useEffect(() => {
+    connectedRef.current = connected
+  }, [connected])
 
   const isVideo = currentType === 'video'
 
@@ -105,6 +124,23 @@ export function CallModal({
         // Ignore
       }
     })
+  }, [])
+
+  const attachRemoteMedia = useCallback((stream: MediaStream) => {
+    if (remoteAudioRef.current) {
+      if (remoteAudioRef.current.srcObject !== stream) {
+        remoteAudioRef.current.srcObject = stream
+      }
+      void remoteAudioRef.current.play().catch(() => undefined)
+    }
+    const videoTracks = stream.getVideoTracks()
+    const liveVideo = videoTracks.some((t) => t.readyState === 'live')
+    if (liveVideo && remoteVideoRef.current) {
+      if (remoteVideoRef.current.srcObject !== stream) {
+        remoteVideoRef.current.srcObject = stream
+      }
+      void remoteVideoRef.current.play().catch(() => undefined)
+    }
   }, [])
 
   const cleanupPeer = useCallback(() => {
@@ -139,14 +175,15 @@ export function CallModal({
     (finalStatus: string, delayMs = 600) => {
       if (endedRef.current) return
       endedRef.current = true
+      connectedRef.current = false
       setConnected(false)
       setStatus(finalStatus)
       cleanupPeer()
       window.setTimeout(() => {
-        if (mountedRef.current) onClose()
+        if (mountedRef.current) onCloseRef.current()
       }, delayMs)
     },
-    [cleanupPeer, onClose],
+    [cleanupPeer],
   )
 
   const flushOutgoingIce = useCallback(() => {
@@ -159,10 +196,10 @@ export function CallModal({
     const batch = outgoingIceQueueRef.current.splice(0, outgoingIceQueueRef.current.length)
     void sendIceCandidatesBatch({
       callId,
-      recipientId: peerId,
+      recipientId: peerIdRef.current,
       candidates: batch,
     }).catch(() => undefined)
-  }, [peerId])
+  }, [])
 
   const queueOutgoingIce = useCallback(
     (candidate: RTCIceCandidate) => {
@@ -170,7 +207,7 @@ export function CallModal({
       if (iceFlushTimerRef.current === null) {
         iceFlushTimerRef.current = window.setTimeout(() => {
           flushOutgoingIce()
-        }, 120)
+        }, 50)
       }
     },
     [flushOutgoingIce],
@@ -229,12 +266,22 @@ export function CallModal({
     setRetrying(true)
     cleanupPeer()
     seenSignalIdsRef.current.clear()
+    setHasRemoteVideo(false)
+    connectedRef.current = false
+    setConnected(false)
 
-    const mediaPromise = acquireLocalStream(initialCallType === 'video')
+    const wantVideo = initialCallTypeRef.current === 'video'
+    const currentMode = modeRef.current
+
+    const mediaPromise = acquireLocalStream(wantVideo)
     const callIdPromise = callIdRef.current
       ? Promise.resolve(callIdRef.current)
-      : mode === 'outgoing'
-        ? initiateWebRTCCall({ calleeId: peerId, conversationId, callType: initialCallType }).then((r) => r.callId)
+      : currentMode === 'outgoing'
+        ? initiateWebRTCCall({
+            calleeId: peerIdRef.current,
+            conversationId: conversationIdRef.current,
+            callType: initialCallTypeRef.current,
+          }).then((r) => r.callId)
         : Promise.reject(new Error('missing-call-id'))
 
     let localStream: MediaStream | null = null
@@ -275,7 +322,7 @@ export function CallModal({
       localStream.getTracks().forEach((track) => pc.addTrack(track, localStream!))
     } else {
       pc.addTransceiver('audio', { direction: 'recvonly' })
-      if (initialCallType === 'video') {
+      if (wantVideo) {
         pc.addTransceiver('video', { direction: 'recvonly' })
       }
     }
@@ -297,22 +344,36 @@ export function CallModal({
         remoteStream.addTrack(event.track)
       }
 
-      if (remoteAudioRef.current) {
-        remoteAudioRef.current.srcObject = remoteStream
-        void remoteAudioRef.current.play().catch(() => undefined)
-      }
-      if (event.track.kind === 'video' && remoteVideoRef.current) {
-        remoteVideoRef.current.srcObject = remoteStream
-        void remoteVideoRef.current.play().catch(() => undefined)
-        setHasRemoteVideo(true)
+      if (event.track.kind === 'video') {
+        const markVideoLive = () => {
+          if (!mountedRef.current || endedRef.current) return
+          setHasRemoteVideo(true)
+          setCurrentType('video')
+          attachRemoteMedia(remoteStream)
+        }
+        event.track.onunmute = markVideoLive
+        event.track.onended = () => {
+          if (!mountedRef.current) return
+          const stillHasLive = remoteStream.getVideoTracks().some((t) => t.readyState === 'live')
+          if (!stillHasLive) setHasRemoteVideo(false)
+        }
+        if (!event.track.muted && event.track.readyState === 'live') {
+          markVideoLive()
+        } else {
+          attachRemoteMedia(remoteStream)
+        }
+      } else {
+        attachRemoteMedia(remoteStream)
       }
     }
 
     pc.onconnectionstatechange = () => {
       const state = pc.connectionState
       if (state === 'connected') {
+        connectedRef.current = true
         setConnected(true)
         setStatus('Terhubung')
+        if (remoteStreamRef.current) attachRemoteMedia(remoteStreamRef.current)
       } else if (state === 'failed') {
         if (!endedRef.current) finishCallLocally('Koneksi gagal', 800)
       } else if (state === 'disconnected') {
@@ -323,23 +384,25 @@ export function CallModal({
     pc.oniceconnectionstatechange = () => {
       const state = pc.iceConnectionState
       if (state === 'connected' || state === 'completed') {
+        connectedRef.current = true
         setConnected(true)
         setStatus('Terhubung')
+        if (remoteStreamRef.current) attachRemoteMedia(remoteStreamRef.current)
       } else if (state === 'failed') {
         if (!endedRef.current) finishCallLocally('Koneksi terputus', 800)
       }
     }
 
-    if (mode === 'outgoing') {
+    if (currentMode === 'outgoing') {
       try {
         const offer = await pc.createOffer({
           offerToReceiveAudio: true,
-          offerToReceiveVideo: initialCallType === 'video',
+          offerToReceiveVideo: wantVideo,
         })
         await pc.setLocalDescription(offer)
         await sendCallSignal({
           callId: activeCallId,
-          recipientId: peerId,
+          recipientId: peerIdRef.current,
           signalType: 'offer',
           payload: JSON.stringify(offer),
         })
@@ -352,15 +415,16 @@ export function CallModal({
     }
 
     setRetrying(false)
+    // Poll immediately instead of waiting for the first interval tick
+    if (pollTickRef.current) {
+      void pollTickRef.current()
+    }
   }, [
     acquireLocalStream,
+    attachRemoteMedia,
     cleanupPeer,
-    conversationId,
     finishCallLocally,
     flushOutgoingIce,
-    initialCallType,
-    mode,
-    peerId,
     queueOutgoingIce,
     stopTracks,
   ])
@@ -368,7 +432,6 @@ export function CallModal({
   useEffect(() => {
     mountedRef.current = true
     endedRef.current = false
-    void startSession()
 
     const pollTick = async () => {
       const activeCallId = callIdRef.current
@@ -394,7 +457,7 @@ export function CallModal({
         for (const sig of state.signals) {
           seenSignalIdsRef.current.add(sig.id)
 
-          if (sig.signalType === 'ringing' && mode === 'outgoing' && !connected) {
+          if (sig.signalType === 'ringing' && modeRef.current === 'outgoing' && !connectedRef.current) {
             setStatus('Berdering…')
             continue
           }
@@ -409,9 +472,9 @@ export function CallModal({
             return
           }
 
-          if (sig.signalType === 'offer' && mode === 'incoming') {
+          if (sig.signalType === 'offer') {
             const offer = JSON.parse(sig.payload) as RTCSessionDescriptionInit
-            if (pc.signalingState === 'stable' && !remoteDescSetRef.current) {
+            if (pc.signalingState === 'stable') {
               await pc.setRemoteDescription(new RTCSessionDescription(offer))
               remoteDescSetRef.current = true
               await flushPendingIce(pc)
@@ -421,25 +484,23 @@ export function CallModal({
               await Promise.all([
                 sendCallSignal({
                   callId: activeCallId,
-                  recipientId: peerId,
+                  recipientId: peerIdRef.current,
                   signalType: 'answer',
                   payload: JSON.stringify(answer),
                 }),
                 updateWebRTCCallStatus({ callId: activeCallId, status: 'active' }).catch(() => undefined),
               ])
-              setConnected(true)
-              setStatus('Terhubung')
+              if (!connectedRef.current) setStatus('Menghubungkan…')
             }
           }
 
-          if (sig.signalType === 'answer' && mode === 'outgoing') {
+          if (sig.signalType === 'answer') {
             const answer = JSON.parse(sig.payload) as RTCSessionDescriptionInit
-            if (pc.signalingState !== 'stable') {
+            if (pc.signalingState === 'have-local-offer') {
               await pc.setRemoteDescription(new RTCSessionDescription(answer))
               remoteDescSetRef.current = true
               await flushPendingIce(pc)
-              setConnected(true)
-              setStatus('Terhubung')
+              if (!connectedRef.current) setStatus('Menghubungkan…')
             }
           }
 
@@ -463,32 +524,38 @@ export function CallModal({
       }
     }
 
+    pollTickRef.current = pollTick
+    void startSession()
+
     const poller = window.setInterval(() => {
       void pollTick()
-    }, 400)
+    }, 250)
 
     return () => {
       mountedRef.current = false
+      pollTickRef.current = null
       window.clearInterval(poller)
       cleanupPeer()
     }
-  }, [cleanupPeer, connected, finishCallLocally, flushPendingIce, mode, peerId, startSession])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
+  // Auto-timeout unanswered outgoing calls after 45s
   useEffect(() => {
     if (mode !== 'outgoing' || connected) return
     const timeout = window.setTimeout(() => {
-      if (endedRef.current || connected) return
+      if (endedRef.current || connectedRef.current) return
       const activeCallId = callIdRef.current
       if (activeCallId) {
         void Promise.allSettled([
-          sendCallSignal({ callId: activeCallId, recipientId: peerId, signalType: 'hangup' }),
+          sendCallSignal({ callId: activeCallId, recipientId: peerIdRef.current, signalType: 'hangup' }),
           updateWebRTCCallStatus({ callId: activeCallId, status: 'missed', durationSeconds: 0 }),
         ])
       }
       finishCallLocally('Tidak ada jawaban', 900)
     }, 45_000)
     return () => window.clearTimeout(timeout)
-  }, [connected, finishCallLocally, mode, peerId])
+  }, [connected, finishCallLocally, mode])
 
   useEffect(() => {
     if (!connected) return
@@ -498,13 +565,21 @@ export function CallModal({
     return () => window.clearInterval(timer)
   }, [connected])
 
-  // Keep localVideoRef synced when toggling into video mode
+  // Sync local & remote video refs whenever video mode or PiP layout switches
   useEffect(() => {
     if (isVideo && localVideoRef.current && localStreamRef.current) {
-      localVideoRef.current.srcObject = localStreamRef.current
+      if (localVideoRef.current.srcObject !== localStreamRef.current) {
+        localVideoRef.current.srcObject = localStreamRef.current
+      }
       void localVideoRef.current.play().catch(() => undefined)
     }
-  }, [isVideo, camOn])
+    if (isVideo && remoteVideoRef.current && remoteStreamRef.current) {
+      if (remoteVideoRef.current.srcObject !== remoteStreamRef.current) {
+        remoteVideoRef.current.srcObject = remoteStreamRef.current
+      }
+      void remoteVideoRef.current.play().catch(() => undefined)
+    }
+  }, [isVideo, camOn, hasRemoteVideo])
 
   function toggleMic() {
     const next = !micOn
@@ -520,16 +595,34 @@ export function CallModal({
     if (remoteAudioRef.current) {
       remoteAudioRef.current.muted = !next
     }
-    if (remoteVideoRef.current) {
-      remoteVideoRef.current.muted = !next
+  }
+
+  async function renegotiateOffer() {
+    const pc = pcRef.current
+    const activeCallId = callIdRef.current
+    if (!pc || !activeCallId || endedRef.current) return
+    try {
+      const offer = await pc.createOffer()
+      await pc.setLocalDescription(offer)
+      await sendCallSignal({
+        callId: activeCallId,
+        recipientId: peerIdRef.current,
+        signalType: 'offer',
+        payload: JSON.stringify(offer),
+      })
+    } catch {
+      // Ignore renegotiation error
     }
   }
 
   async function toggleCamOrUpgrade() {
-    if (!isVideo) {
-      // Switch voice UI to video view & request camera
+    const existingVideoTracks = localStreamRef.current?.getVideoTracks() ?? []
+    const needsCamera = !isVideo || existingVideoTracks.length === 0
+
+    if (needsCamera) {
       setCurrentType('video')
       setCamOn(true)
+      setMediaWarning('')
       try {
         const camStream = await navigator.mediaDevices.getUserMedia({
           video: makeVideoConstraints(facing),
@@ -537,12 +630,19 @@ export function CallModal({
         })
         const [videoTrack] = camStream.getVideoTracks()
         if (videoTrack) {
-          localStreamRef.current?.addTrack(videoTrack)
-          const sender = pcRef.current?.getSenders().find((s) => s.track?.kind === 'video')
-          if (sender) {
-            await sender.replaceTrack(videoTrack)
-          } else if (localStreamRef.current) {
-            pcRef.current?.addTrack(videoTrack, localStreamRef.current)
+          if (!localStreamRef.current) {
+            localStreamRef.current = new MediaStream()
+          }
+          localStreamRef.current.addTrack(videoTrack)
+          const pc = pcRef.current
+          if (pc) {
+            const sender = pc.getSenders().find((s) => s.track?.kind === 'video')
+            if (sender) {
+              await sender.replaceTrack(videoTrack)
+            } else {
+              pc.addTrack(videoTrack, localStreamRef.current)
+              await renegotiateOffer()
+            }
           }
           if (localVideoRef.current && localStreamRef.current) {
             localVideoRef.current.srcObject = localStreamRef.current
@@ -550,6 +650,7 @@ export function CallModal({
           }
         }
       } catch (err) {
+        setCamOn(false)
         setMediaWarning(describeMediaError(err, true))
       }
       return
@@ -557,7 +658,7 @@ export function CallModal({
 
     const next = !camOn
     setCamOn(next)
-    localStreamRef.current?.getVideoTracks().forEach((t) => {
+    existingVideoTracks.forEach((t) => {
       t.enabled = next
     })
   }
@@ -573,14 +674,23 @@ export function CallModal({
       })
       const [newTrack] = newStream.getVideoTracks()
       if (!newTrack) return
-      const oldTracks = localStreamRef.current?.getVideoTracks() ?? []
+      newTrack.enabled = camOn
+      if (!localStreamRef.current) {
+        localStreamRef.current = new MediaStream()
+      }
+      const oldTracks = localStreamRef.current.getVideoTracks()
       oldTracks.forEach((t) => {
         localStreamRef.current?.removeTrack(t)
         t.stop()
       })
-      localStreamRef.current?.addTrack(newTrack)
+      localStreamRef.current.addTrack(newTrack)
       const sender = pcRef.current?.getSenders().find((s) => s.track?.kind === 'video')
-      if (sender) await sender.replaceTrack(newTrack)
+      if (sender) {
+        await sender.replaceTrack(newTrack)
+      } else if (pcRef.current) {
+        pcRef.current.addTrack(newTrack, localStreamRef.current)
+        await renegotiateOffer()
+      }
       if (localVideoRef.current && localStreamRef.current) {
         localVideoRef.current.srcObject = localStreamRef.current
         void localVideoRef.current.play().catch(() => undefined)
@@ -594,7 +704,7 @@ export function CallModal({
     if (endedRef.current) return
     endedRef.current = true
     const activeCallId = callIdRef.current
-    const finalStatus = connected ? 'ended' : 'missed'
+    const finalStatus = connectedRef.current ? 'ended' : 'missed'
     setStatus('Mengakhiri…')
     cleanupPeer()
 
@@ -602,7 +712,7 @@ export function CallModal({
       await Promise.allSettled([
         sendCallSignal({
           callId: activeCallId,
-          recipientId: peerId,
+          recipientId: peerIdRef.current,
           signalType: 'hangup',
         }),
         updateWebRTCCallStatus({
@@ -612,7 +722,7 @@ export function CallModal({
         }),
       ])
     }
-    onClose()
+    onCloseRef.current()
   }
 
   const peerInitials =
@@ -630,10 +740,11 @@ export function CallModal({
 
         {isVideo && (
           <div className="hc-ref-video-stage">
-            {/* Remote video fills screen when connected; otherwise show full-screen local camera preview */}
+            {/* Remote video is muted so remoteAudioRef handles audio cleanly without autoplay block/echo */}
             <video
               ref={remoteVideoRef}
               autoPlay
+              muted
               playsInline
               className="hc-ref-video-full"
               style={{ opacity: hasRemoteVideo ? 1 : 0 }}
@@ -684,7 +795,7 @@ export function CallModal({
           )}
         </div>
 
-        {/* Center hero for Voice Call (matches bright coral circle + halo + blue/indigo gradient) */}
+        {/* Center hero for Voice Call */}
         {!isVideo && (
           <div className="hc-ref-voice-hero">
             <div className={`hc-ref-voice-avatar ${!connected ? 'is-ringing' : ''}`}>
@@ -695,7 +806,7 @@ export function CallModal({
           </div>
         )}
 
-        {/* Bottom 4-button labeled row matching both screenshots */}
+        {/* Bottom 4-button labeled row */}
         <div className="hc-ref-bottom">
           {mediaWarning && (
             <div className="hc-wa-warn-box">

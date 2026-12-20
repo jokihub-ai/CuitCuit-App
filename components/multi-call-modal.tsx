@@ -133,6 +133,11 @@ export function MultiCallModal({
   const pollInFlightRef = useRef(false)
   const mountedRef = useRef(true)
   const endedRef = useRef(false)
+  const onCloseRef = useRef(onClose)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
 
   const connectedCount = Object.values(peerConnected).filter(Boolean).length
 
@@ -445,7 +450,7 @@ export function MultiCallModal({
           setStatus('Panggilan berakhir')
           cleanupAll()
           window.setTimeout(() => {
-            if (mountedRef.current) onClose()
+            if (mountedRef.current) onCloseRef.current()
           }, 500)
         }
       } catch {
@@ -455,13 +460,14 @@ export function MultiCallModal({
       }
     }
 
-    const poller = window.setInterval(() => void pollTick(), 500)
+    const poller = window.setInterval(() => void pollTick(), 300)
     return () => {
       mountedRef.current = false
       window.clearInterval(poller)
       cleanupAll()
     }
-  }, [cleanupAll, flushPendingIce, getOrCreatePC, onClose, startRoom])
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     if (connectedCount === 0) return

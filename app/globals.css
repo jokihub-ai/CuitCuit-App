@@ -1687,10 +1687,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 
 .hc-ref-pip {
   position: absolute;
-  top: calc(78px + env(safe-area-inset-top, 0px));
+  top: calc(126px + env(safe-area-inset-top, 0px));
   right: 14px;
-  width: 102px;
-  height: 142px;
+  width: 96px;
+  height: 132px;
   object-fit: cover;
   border-radius: 14px;
   border: 2px solid rgba(255, 255, 255, 0.8);

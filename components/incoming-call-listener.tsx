@@ -69,7 +69,7 @@ export function IncomingCallListener() {
     }
 
     void poll()
-    const timer = window.setInterval(() => void poll(), 1200)
+    const timer = window.setInterval(() => void poll(), 800)
     return () => {
       active = false
       window.clearInterval(timer)
