@@ -184,7 +184,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
             </div>
             <button className="new-chat-button" aria-label="Mulai pesan baru" onClick={() => document.getElementById('people-search')?.focus()}><Plus size={19} /></button>
           </div>
-          <nav className="section-nav" aria-label="Ruang Celoteh">
+          <nav className="section-nav" aria-label="Ruang Cuit Cuit">
             <Link className="section-nav-active" href="/" aria-current="page"><MessageCircle size={14} />Obrolan</Link>
             <Link href="/groups"><Users size={14} />Grup</Link>
             <Link href="/community"><Globe2 size={14} />Komunitas</Link>
@@ -205,14 +205,14 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
               {!searching && people.length === 0 && (() => {
                 const trimmed = query.trim()
                 const signupUrl = typeof window !== 'undefined' ? `${window.location.origin}/sign-up` : '/sign-up'
-                const inviteBody = `Halo! Saya ${user.name} mengundang Anda bergabung ke Celoteh. Daftar di sini: ${signupUrl}`
+                const inviteBody = `Halo! Saya ${user.name} mengundang Anda bergabung ke Cuit Cuit. Daftar di sini: ${signupUrl}`
                 if (isValidEmailQuery(trimmed)) {
-                  const mailHref = `mailto:${encodeURIComponent(trimmed)}?subject=${encodeURIComponent('Undangan Bergabung ke Celoteh')}&body=${encodeURIComponent(inviteBody)}`
+                  const mailHref = `mailto:${encodeURIComponent(trimmed)}?subject=${encodeURIComponent('Undangan Bergabung ke Cuit Cuit')}&body=${encodeURIComponent(inviteBody)}`
                   return (
                     <div className="person-result" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
                       <span className="person-copy">
                         <strong>{trimmed}</strong>
-                        <small>Email belum terdaftar di Celoteh</small>
+                        <small>Email belum terdaftar di Cuit Cuit</small>
                       </span>
                       <a className="hc-btn-small" href={mailHref}>
                         <Mail size={14} /> Undang via Email
@@ -227,7 +227,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                     <div className="person-result" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
                       <span className="person-copy">
                         <strong>{phoneTarget}</strong>
-                        <small>Nomor HP belum terdaftar di Celoteh</small>
+                        <small>Nomor HP belum terdaftar di Cuit Cuit</small>
                       </span>
                       <a className="hc-btn-small" href={smsHref}>
                         <MessageCircle size={14} /> Undang via Pesan
@@ -237,7 +237,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                 }
                 return <p className="search-hint">Tidak ditemukan. Masukkan email atau nomor HP lengkap.</p>
               })()}
-              {people.map((person) => <button key={person.id} className="person-result" onClick={() => void openPerson(person)}><Avatar name={person.name} image={person.image} /><span className="person-copy"><strong>{person.name}</strong><small>Anggota Celoteh</small></span><Plus size={17} /></button>)}
+              {people.map((person) => <button key={person.id} className="person-result" onClick={() => void openPerson(person)}><Avatar name={person.name} image={person.image} /><span className="person-copy"><strong>{person.name}</strong><small>Anggota Cuit Cuit</small></span><Plus size={17} /></button>)}
             </div>
           ) : chats.length ? chats.map((chat) => (
             <button key={chat.id} className={`conversation-row ${activeId === chat.id ? 'conversation-selected' : ''}`} onClick={() => { setActiveId(chat.id); setNotice('') }}>
@@ -267,7 +267,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
           </header>
           <AdBanner placement="personal" />
           <div className="message-area" aria-live="polite">
-            <div className="conversation-intro"><Avatar name={activeChat.peerName} image={activeChat.peerImage} /><button type="button" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit' }}><strong>{activeChat.peerName}</strong></button><span>Anggota Celoteh</span><p>Awal dari obrolan yang menyenangkan.</p></div>
+            <div className="conversation-intro"><Avatar name={activeChat.peerName} image={activeChat.peerImage} /><button type="button" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit' }}><strong>{activeChat.peerName}</strong></button><span>Anggota Cuit Cuit</span><p>Awal dari obrolan yang menyenangkan.</p></div>
             {messagesLoading && messages.length === 0 && <p className="loading-messages">Memuat pesan…</p>}
             {messages.map((message, index) => {
               const mine = message.senderId === user.id
@@ -304,7 +304,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
             <button type="submit" className="send-button" aria-label="Kirim pesan" disabled={(!draft.trim() && !pendingFile) || sending}><Send size={17} /></button>
           </form>
           <p className="composer-note">Enter untuk mengirim <span>·</span> Shift + Enter untuk baris baru</p>
-        </> : <div className="welcome-panel"><div className="welcome-art"><span className="welcome-orbit orbit-one" /><span className="welcome-orbit orbit-two" /><span className="welcome-icon" style={{ background: '#ffffff', overflow: 'hidden', padding: 8 }}><img src="/celoteh-logo.png" alt="Celoteh" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></span><span className="welcome-spark spark-one" /><span className="welcome-spark spark-two" /></div><span className="section-kicker">HALO, {user.name.split(' ')[0].toUpperCase()}</span><h2>Obrolan baik<br />dimulai dari <em>celoteh.</em></h2><p>Pilih percakapan di samping atau cari seseorang untuk memulai cerita baru.</p><button className="welcome-cta" onClick={() => document.getElementById('people-search')?.focus()}>Mulai obrolan <Plus size={16} /></button></div>}
+        </> : <div className="welcome-panel"><div className="welcome-art"><span className="welcome-orbit orbit-one" /><span className="welcome-orbit orbit-two" /><span className="welcome-icon" style={{ background: '#ffffff', overflow: 'hidden', padding: 8 }}><img src="/celoteh-logo.png" alt="Cuit Cuit" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></span><span className="welcome-spark spark-one" /><span className="welcome-spark spark-two" /></div><span className="section-kicker">HALO, {user.name.split(' ')[0].toUpperCase()}</span><h2>Obrolan baik<br />dimulai dari <em>cuit cuit.</em></h2><p>Pilih percakapan di samping atau cari seseorang untuk memulai cerita baru.</p><button className="welcome-cta" onClick={() => document.getElementById('people-search')?.focus()}>Mulai obrolan <Plus size={16} /></button></div>}
       </section>
       {activeCall && activeChat && (
         <CallModal peerId={activeChat.peerId} peerName={activeChat.peerName} conversationId={activeChat.id} callType={activeCall} onClose={() => setActiveCall(null)} />

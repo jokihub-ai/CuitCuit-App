@@ -59,7 +59,7 @@ export function ChatThemePanel() {
     const next = { ...DEFAULT_CHAT_THEME }
     setConfig(next)
     saveChatTheme(next)
-    setStatus('Tema dikembalikan ke bawaan Celoteh (Emerald Segar).')
+    setStatus('Tema dikembalikan ke bawaan Cuit Cuit (Emerald Segar).')
   }
 
   function handleWallpaperUpload(e: ChangeEvent<HTMLInputElement>) {
@@ -180,7 +180,7 @@ export function ChatThemePanel() {
             boxShadow: '0 1px 2px rgba(0,0,0,0.06)',
           }}
         >
-          Halo! Tema baru Celoteh kamu keren banget.
+          Halo! Tema baru Cuit Cuit kamu keren banget.
         </div>
         <div
           style={{

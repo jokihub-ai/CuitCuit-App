@@ -152,7 +152,7 @@ export function EntityProfileModal({
               </div>
 
               <p style={{ margin: 0, fontSize: 14 }}>
-                {profile.description || (kind === 'group' ? 'Grup obrolan bersama di Celoteh.' : 'Halaman komunitas di Celoteh.')}
+                {profile.description || (kind === 'group' ? 'Grup obrolan bersama di Cuit Cuit.' : 'Halaman komunitas di Cuit Cuit.')}
               </p>
 
               <div className="hc-muted" style={{ fontSize: 13 }}>

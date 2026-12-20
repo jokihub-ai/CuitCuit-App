@@ -44,7 +44,7 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
       }))
       const res = await syncContacts(entries)
       await refresh()
-      setStatus(`Berhasil menyinkronkan ${res.added} kontak (${res.matched} terhubung ke akun Celoteh).`)
+      setStatus(`Berhasil menyinkronkan ${res.added} kontak (${res.matched} terhubung ke akun Cuit Cuit).`)
     } catch {
       setStatus('Sinkronisasi kontak dibatalkan atau gagal.')
     } finally {
@@ -63,7 +63,7 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
       setPhone('')
       setEmail('')
       await refresh()
-      setStatus(res.matched > 0 ? 'Kontak ditambahkan dan cocok dengan pengguna Celoteh.' : 'Kontak tersimpan.')
+      setStatus(res.matched > 0 ? 'Kontak ditambahkan dan cocok dengan pengguna Cuit Cuit.' : 'Kontak tersimpan.')
     } catch {
       setStatus('Gagal menambahkan kontak.')
     } finally {
@@ -88,7 +88,7 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
         <header className="hc-page-header">
           <div>
             <h1>Kontak Ponsel</h1>
-            <p>Sinkronkan kontak ponsel atau tambahkan manual untuk menemukan teman di Celoteh.</p>
+            <p>Sinkronkan kontak ponsel atau tambahkan manual untuk menemukan teman di Cuit Cuit.</p>
           </div>
           <button className="hc-btn-primary" type="button" onClick={() => void handleDeviceSync()} disabled={busy}>
             <Smartphone size={16} /> Sinkron Kontak Ponsel
@@ -127,7 +127,7 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
                         <MessageCircle size={14} /> Chat
                       </button>
                     ) : c.phone ? (
-                      <a className="hc-btn-small" href={`sms:${encodeURIComponent(c.phone)}?body=${encodeURIComponent(`Halo ${c.displayName}, yuk gabung ngobrol bareng saya di Celoteh!`)}`}>
+                      <a className="hc-btn-small" href={`sms:${encodeURIComponent(c.phone)}?body=${encodeURIComponent(`Halo ${c.displayName}, yuk gabung ngobrol bareng saya di Cuit Cuit!`)}`}>
                         Undang Teman
                       </a>
                     ) : (

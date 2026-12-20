@@ -129,16 +129,16 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
     <main className="auth-page">
       <div className="auth-brand">
         <span className="brand-mark" style={{ background: '#ffffff', overflow: 'hidden', padding: 2 }}>
-          <img src="/celoteh-logo.png" alt="Celoteh" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+          <img src="/celoteh-logo.png" alt="Cuit Cuit" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         </span>
         <span>
-          celo<span className="brand-chat">teh</span>
+          cuit<span className="brand-chat"> cuit</span>
         </span>
       </div>
       <section className="auth-card" aria-labelledby="auth-title">
         <span className="auth-kicker">RUANG KECIL, CERITA BESAR</span>
         <h1 id="auth-title">
-          {isSignUp ? 'Buat akun Celoteh.' : 'Selamat datang di Celoteh.'}
+          {isSignUp ? 'Daftar' : 'Masuk'}
         </h1>
         <p className="auth-description">
           {isSignUp

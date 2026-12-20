@@ -48,7 +48,7 @@ export function SupportContactCard({ initial }: { initial?: SupportContactInfo }
             {waNumber && (
               <a
                 className="hc-btn-primary"
-                href={`https://wa.me/${waNumber}?text=${encodeURIComponent('Halo Support Celoteh, saya membutuhkan bantuan.')}`}
+                href={`https://wa.me/${waNumber}?text=${encodeURIComponent('Halo Support Cuit Cuit, saya membutuhkan bantuan.')}`}
                 target="_blank"
                 rel="noreferrer"
                 style={{ textDecoration: 'none' }}
@@ -68,7 +68,7 @@ export function SupportContactCard({ initial }: { initial?: SupportContactInfo }
             {email && (
               <a
                 className="hc-btn-small"
-                href={`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('Bantuan Celoteh')}`}
+                href={`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('Bantuan Cuit Cuit')}`}
                 style={{ textDecoration: 'none' }}
               >
                 <Mail size={14} /> {email}

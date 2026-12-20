@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
     headers.set('Content-Disposition', `${inlineImage ? 'inline' : 'attachment'}; filename="${name}"`)
     return new NextResponse(result.stream, { headers })
   } catch (error) {
-    console.error('Celoteh private file delivery failed', error)
+    console.error('Cuit Cuit private file delivery failed', error)
     return NextResponse.json({ error: 'File delivery failed' }, { status: 500 })
   }
 }

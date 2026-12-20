@@ -352,7 +352,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   .community-app .post-composer-actions select { order: 3; flex-basis: 100%; }
 }
 
-/* ---------- Celoteh Extended Features ---------- */
+/* ---------- Cuit Cuit Extended Features ---------- */
 .hc-shell { display: grid; grid-template-columns: 72px minmax(0, 1fr); min-height: 100dvh; background: var(--background); }
 .hc-main-area { max-width: 920px; width: 100%; margin: 0 auto; padding: 28px 24px 56px; display: flex; flex-direction: column; gap: 18px; }
 .hc-page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
@@ -414,7 +414,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 }
 
 
-/* ---------- Celoteh Custom Chat Theme ---------- */
+/* ---------- Cuit Cuit Custom Chat Theme ---------- */
 .message-area {
   background-color: var(--ct-chat-bg, inherit);
   background-image: var(--ct-chat-bg-image, none);
