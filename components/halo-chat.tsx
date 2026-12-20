@@ -297,7 +297,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
           onSent={async ({ giftLabel, amount, note }) => {
             const giftText = `🎁 Mengirim gift ${giftLabel} sebesar Rp${amount.toLocaleString('id-ID')}${note ? ` — ${note}` : ''}`
             await sendMessage(activeChat.id, giftText)
-            await Promise.all([mutateMessages(), mutateInbox()])
+            await Promise.all([mutateMessages(), mutateChats()])
             setNotice(`Gift ${giftLabel} berhasil dikirim ke ${activeChat.peerName}.`)
           }}
         />
