@@ -1514,3 +1514,74 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
     min-height: 0;
   }
 }
+
+
+/* ---------- Incoming Message Notification Toast ---------- */
+.hc-msg-toast {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: 12px;
+  left: 12px;
+  z-index: 75;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 12px 14px;
+  border: 1px solid #cce6df;
+  border-radius: 16px;
+  background: #fffffffa;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(15, 31, 28, 0.16);
+  cursor: pointer;
+}
+
+.hc-msg-toast-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--primary);
+  color: #fff;
+}
+
+.hc-msg-toast-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.hc-msg-toast-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--foreground);
+}
+
+.hc-msg-toast-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.hc-msg-toast-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}

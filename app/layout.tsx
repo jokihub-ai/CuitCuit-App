@@ -5,6 +5,7 @@ import './globals.css'
 import { AutoBackupScheduler } from '@/components/auto-backup-scheduler'
 import { ChatThemeProvider } from '@/components/chat-theme-provider'
 import { IncomingCallListener } from '@/components/incoming-call-listener'
+import { MessageAlertListener } from '@/components/message-alert-listener'
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' })
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <ChatThemeProvider />
         <AutoBackupScheduler />
         <IncomingCallListener />
+        <MessageAlertListener />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Phone, PhoneOff, Video } from 'lucide-react'
 import { CallModal } from '@/components/call-modal'
+import { showSystemNotification, startRingtone, stopRingtone, unlockAudioAlerts } from '@/lib/sound-alerts'
 import { MultiCallModal } from '@/components/multi-call-modal'
 import {
   getIncomingCall,
@@ -20,6 +21,28 @@ export function IncomingCallListener() {
   const [accepted, setAccepted] = useState<IncomingCallInfo | null>(null)
   const dismissedIdsRef = useRef<Set<string>>(new Set())
   const inFlightRef = useRef(false)
+
+  useEffect(() => {
+    unlockAudioAlerts()
+  }, [])
+
+  // Play looping phone ringtone + vibration while an incoming call is ringing
+  useEffect(() => {
+    if (incoming) {
+      startRingtone()
+      if (document.hidden) {
+        showSystemNotification(
+          incoming.callType === 'video' ? 'Panggilan Video Masuk' : 'Panggilan Suara Masuk',
+          `${incoming.callerName} sedang memanggil Anda…`,
+        )
+      }
+    } else {
+      stopRingtone()
+    }
+    return () => {
+      stopRingtone()
+    }
+  }, [incoming])
 
   useEffect(() => {
     if (accepted) return
@@ -54,6 +77,7 @@ export function IncomingCallListener() {
 
   async function handleReject() {
     if (!incoming) return
+    stopRingtone()
     const target = incoming
     dismissedIdsRef.current.add(target.callId)
     setIncoming(null)
@@ -72,6 +96,7 @@ export function IncomingCallListener() {
 
   function handleAccept() {
     if (!incoming) return
+    stopRingtone()
     const target = incoming
     dismissedIdsRef.current.add(target.callId)
     setIncoming(null)
