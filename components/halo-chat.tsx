@@ -184,7 +184,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
             </div>
             <button className="new-chat-button" aria-label="Mulai pesan baru" onClick={() => document.getElementById('people-search')?.focus()}><Plus size={19} /></button>
           </div>
-          <nav className="section-nav" aria-label="Ruang HaloChat">
+          <nav className="section-nav" aria-label="Ruang Celoteh">
             <Link className="section-nav-active" href="/" aria-current="page"><MessageCircle size={14} />Obrolan</Link>
             <Link href="/groups"><Users size={14} />Grup</Link>
             <Link href="/community"><Globe2 size={14} />Komunitas</Link>
@@ -205,14 +205,14 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
               {!searching && people.length === 0 && (() => {
                 const trimmed = query.trim()
                 const signupUrl = typeof window !== 'undefined' ? `${window.location.origin}/sign-up` : '/sign-up'
-                const inviteBody = `Halo! Saya ${user.name} mengundang Anda bergabung ke HaloChat. Daftar di sini: ${signupUrl}`
+                const inviteBody = `Halo! Saya ${user.name} mengundang Anda bergabung ke Celoteh. Daftar di sini: ${signupUrl}`
                 if (isValidEmailQuery(trimmed)) {
-                  const mailHref = `mailto:${encodeURIComponent(trimmed)}?subject=${encodeURIComponent('Undangan Bergabung ke HaloChat')}&body=${encodeURIComponent(inviteBody)}`
+                  const mailHref = `mailto:${encodeURIComponent(trimmed)}?subject=${encodeURIComponent('Undangan Bergabung ke Celoteh')}&body=${encodeURIComponent(inviteBody)}`
                   return (
                     <div className="person-result" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
                       <span className="person-copy">
                         <strong>{trimmed}</strong>
-                        <small>Email belum terdaftar di HaloChat</small>
+                        <small>Email belum terdaftar di Celoteh</small>
                       </span>
                       <a className="hc-btn-small" href={mailHref}>
                         <Mail size={14} /> Undang via Email
@@ -227,7 +227,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                     <div className="person-result" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
                       <span className="person-copy">
                         <strong>{phoneTarget}</strong>
-                        <small>Nomor HP belum terdaftar di HaloChat</small>
+                        <small>Nomor HP belum terdaftar di Celoteh</small>
                       </span>
                       <a className="hc-btn-small" href={smsHref}>
                         <MessageCircle size={14} /> Undang via Pesan
@@ -237,7 +237,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                 }
                 return <p className="search-hint">Tidak ditemukan. Masukkan email atau nomor HP lengkap.</p>
               })()}
-              {people.map((person) => <button key={person.id} className="person-result" onClick={() => void openPerson(person)}><Avatar name={person.name} image={person.image} /><span className="person-copy"><strong>{person.name}</strong><small>Anggota HaloChat</small></span><Plus size={17} /></button>)}
+              {people.map((person) => <button key={person.id} className="person-result" onClick={() => void openPerson(person)}><Avatar name={person.name} image={person.image} /><span className="person-copy"><strong>{person.name}</strong><small>Anggota Celoteh</small></span><Plus size={17} /></button>)}
             </div>
           ) : chats.length ? chats.map((chat) => (
             <button key={chat.id} className={`conversation-row ${activeId === chat.id ? 'conversation-selected' : ''}`} onClick={() => { setActiveId(chat.id); setNotice('') }}>
@@ -267,7 +267,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
           </header>
           <AdBanner placement="personal" />
           <div className="message-area" aria-live="polite">
-            <div className="conversation-intro"><Avatar name={activeChat.peerName} image={activeChat.peerImage} /><button type="button" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit' }}><strong>{activeChat.peerName}</strong></button><span>Anggota HaloChat</span><p>Awal dari obrolan yang menyenangkan.</p></div>
+            <div className="conversation-intro"><Avatar name={activeChat.peerName} image={activeChat.peerImage} /><button type="button" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit' }}><strong>{activeChat.peerName}</strong></button><span>Anggota Celoteh</span><p>Awal dari obrolan yang menyenangkan.</p></div>
             {messagesLoading && messages.length === 0 && <p className="loading-messages">Memuat pesan…</p>}
             {messages.map((message, index) => {
               const mine = message.senderId === user.id

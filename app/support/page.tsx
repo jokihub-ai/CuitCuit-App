@@ -17,7 +17,7 @@ export default async function SupportPage() {
         <header className="hc-page-header">
           <div>
             <h1>Bantuan & Support</h1>
-            <p>Hubungi tim support HaloChat jika Anda mengalami kendala akun, saldo, grup, atau iklan.</p>
+            <p>Hubungi tim support Celoteh jika Anda mengalami kendala akun, saldo, grup, atau iklan.</p>
           </div>
         </header>
         <SupportContactCard initial={support} />

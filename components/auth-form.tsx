@@ -138,7 +138,7 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
       <section className="auth-card" aria-labelledby="auth-title">
         <span className="auth-kicker">RUANG KECIL, CERITA BESAR</span>
         <h1 id="auth-title">
-          {isSignUp ? 'Buat akun HaloChat.' : 'Selamat datang di HaloChat.'}
+          {isSignUp ? 'Buat akun Celoteh.' : 'Selamat datang di Celoteh.'}
         </h1>
         <p className="auth-description">
           {isSignUp

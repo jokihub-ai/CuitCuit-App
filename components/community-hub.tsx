@@ -45,7 +45,7 @@ function PostCard({ post, ownId, onOpenProfile }: { post: FeedPost; ownId: strin
       <div className="post-head"><span className="avatar avatar-small" style={{ overflow: 'hidden' }}>{displayAvatar ? <img src={displayAvatar} alt={post.pageName ?? post.authorName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : initials(post.pageName ?? post.authorName)}</span><div className="post-byline"><button type="button" onClick={() => onOpenProfile(post.authorId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit', textAlign: 'left' }}><strong>{post.pageName ?? post.authorName}</strong></button><span>{post.pageName ? `Halaman komunitas · ${post.authorName}` : 'Postingan komunitas'} <i>·</i> {postTime(post.createdAt)}</span></div></div>
       {post.body && <p className="post-body">{post.body}</p>}
       {post.attachment && <div className="post-media">{post.attachment.contentType.startsWith('image/') ? <img src={`/api/file?id=${encodeURIComponent(post.attachment.id)}`} alt={post.attachment.filename} /> : <a href={`/api/file?id=${encodeURIComponent(post.attachment.id)}`} target="_blank" rel="noreferrer" className="post-file"><ImagePlus size={18} /><span><strong>{post.attachment.filename}</strong><small>PDF · buka lampiran</small></span></a>}</div>}
-      <div className="post-footer"><span><Globe2 size={14} /> Terlihat oleh anggota HaloChat</span>{post.authorId === ownId && <span className="post-owner">Postinganmu</span>}</div>
+      <div className="post-footer"><span><Globe2 size={14} /> Terlihat oleh anggota Celoteh</span>{post.authorId === ownId && <span className="post-owner">Postinganmu</span>}</div>
     </article>
   )
 }
@@ -199,13 +199,13 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
       <AppRail />
       <div className="community-workspace">
         <AdBanner placement="fanspage" />
-        <header className="community-topbar"><div><span className="section-kicker">RUANG PUBLIK HALOCHAT</span>{focusedPage ? (
+        <header className="community-topbar"><div><span className="section-kicker">RUANG PUBLIK CELOTEH</span>{focusedPage ? (
             <button type="button" onClick={() => setPageProfileId(focusedPage.id)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, textAlign: 'left', color: 'inherit' }} title="Lihat profil publik halaman">
               <h1>{focusedPage.name}<span className="heading-period">.</span></h1>
             </button>
           ) : (
             <h1>Komunitas<span className="heading-period">.</span></h1>
-          )}</div><nav className="section-nav" aria-label="Ruang HaloChat"><Link href="/"><MessageCircle size={14} />Obrolan</Link><Link href="/groups"><Users size={14} />Grup</Link><Link className="section-nav-active" href="/community" aria-current="page"><Globe2 size={14} />Komunitas</Link></nav></header>
+          )}</div><nav className="section-nav" aria-label="Ruang Celoteh"><Link href="/"><MessageCircle size={14} />Obrolan</Link><Link href="/groups"><Users size={14} />Grup</Link><Link className="section-nav-active" href="/community" aria-current="page"><Globe2 size={14} />Komunitas</Link></nav></header>
         <div className="community-columns">
           <aside className="community-sidebar">
             {focusedPage ? (

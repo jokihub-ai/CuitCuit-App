@@ -40,7 +40,7 @@ CREATE INDEX IF NOT EXISTS "muted_threads_user_idx" ON "muted_threads" ("userId"
 CREATE TABLE IF NOT EXISTS "user_settings" (
   "userId" text PRIMARY KEY NOT NULL,
   "phone" text DEFAULT '' NOT NULL,
-  "about" text DEFAULT 'Halo! Saya menggunakan HaloChat.' NOT NULL,
+  "about" text DEFAULT 'Halo! Saya menggunakan Celoteh.' NOT NULL,
   "lastSeenPrivacy" text DEFAULT 'everyone' NOT NULL,
   "photoPrivacy" text DEFAULT 'everyone' NOT NULL,
   "readReceipts" boolean DEFAULT true NOT NULL,

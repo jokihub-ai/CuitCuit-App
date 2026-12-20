@@ -172,7 +172,7 @@ export const posts = pgTable('posts', {
   index('posts_page_created_idx').on(table.pageId, table.createdAt),
 ])
 
-/* ---------- Fitur Tambahan HaloChat ---------- */
+/* ---------- Fitur Tambahan Celoteh ---------- */
 
 // 1. Sinkron kontak ponsel
 export const userContacts = pgTable('user_contacts', {
@@ -218,7 +218,7 @@ export const mutedThreads = pgTable('muted_threads', {
 export const userSettings = pgTable('user_settings', {
   userId: text('userId').primaryKey(),
   phone: text('phone').notNull().default(''),
-  about: text('about').notNull().default('Halo! Saya menggunakan HaloChat.'),
+  about: text('about').notNull().default('Halo! Saya menggunakan Celoteh.'),
   lastSeenPrivacy: text('lastSeenPrivacy').notNull().default('everyone'), // 'everyone' | 'contacts' | 'nobody'
   photoPrivacy: text('photoPrivacy').notNull().default('everyone'),
   readReceipts: boolean('readReceipts').notNull().default(true),

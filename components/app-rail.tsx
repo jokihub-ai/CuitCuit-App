@@ -41,7 +41,7 @@ export function AppRail() {
 
   return (
     <aside className="app-rail" aria-label="Navigasi utama">
-      <Link className="rail-brand" href="/" aria-label="HaloChat beranda">
+      <Link className="rail-brand" href="/" aria-label="Celoteh beranda">
         <MessageCircle size={21} strokeWidth={2.4} />
       </Link>
       <div className="rail-actions">

@@ -268,7 +268,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
       <section className="inbox-panel" aria-label="Grup percakapan">
         <header className="inbox-header">
           <div className="inbox-heading"><div><span className="section-kicker">RUANG BERSAMA</span><h1>Grup<span className="heading-period">.</span></h1></div><div style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Link className="new-chat-button" href="/groups/manage" aria-label="Pengaturan grup" title="Pengaturan grup (logo, banner, dll)"><Settings size={17} /></Link><button className="new-chat-button" aria-label="Buat grup baru" onClick={() => { setShowCreate((value) => !value); setNotice('') }}><Plus size={19} /></button></div></div>
-          <nav className="section-nav" aria-label="Ruang HaloChat"><Link href="/"><MessageCircle size={14} />Obrolan</Link><Link className="section-nav-active" href="/groups" aria-current="page"><Users size={14} />Grup</Link><Link href="/community"><Globe2 size={14} />Komunitas</Link></nav>
+          <nav className="section-nav" aria-label="Ruang Celoteh"><Link href="/"><MessageCircle size={14} />Obrolan</Link><Link className="section-nav-active" href="/groups" aria-current="page"><Users size={14} />Grup</Link><Link href="/community"><Globe2 size={14} />Komunitas</Link></nav>
           <label className="search-box" htmlFor="group-name-search">
             <Search size={16} aria-hidden="true" />
             <input id="group-name-search" type="search" value={groupQuery} onChange={(e) => void findGroups(e.target.value)} placeholder="Cari nama grup" autoComplete="off" />

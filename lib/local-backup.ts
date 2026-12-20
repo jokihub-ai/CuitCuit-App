@@ -176,7 +176,7 @@ export async function downloadLocalBackup(backupId: string): Promise<void> {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `halochat-backup-${record.createdAt.slice(0, 10)}.json`
+    a.download = `celoteh-cadangan-${record.createdAt.slice(0, 10)}.json`
     document.body.appendChild(a)
     a.click()
     a.remove()

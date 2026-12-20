@@ -61,7 +61,7 @@ export function PageShareView({ data, currentUserId }: { data: SharedPageData; c
         <div className="hc-card hc-field-stack">
           <span className="section-kicker">TAUTAN HALAMAN KOMUNITAS</span>
           <h1><Globe2 size={22} style={{ display: 'inline', verticalAlign: '-4px', marginRight: 8 }} />{data.page.name}</h1>
-          <p className="hc-muted">{data.page.description || 'Halaman komunitas di HaloChat.'}</p>
+          <p className="hc-muted">{data.page.description || 'Halaman komunitas di Celoteh.'}</p>
           <div className="hc-muted"><Users size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />{followerCount} pengikut</div>
 
           {msg && <div className="hc-alert">{msg}</div>}

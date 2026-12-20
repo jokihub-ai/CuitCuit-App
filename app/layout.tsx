@@ -8,9 +8,9 @@ const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' })
 
 export const metadata: Metadata = {
-  title: 'HaloChat — pesan pribadi, terasa lebih dekat',
+  title: 'Celoteh — pesan pribadi, terasa lebih dekat',
   description: 'Ruang obrolan pribadi untuk tetap dekat dengan orang-orangmu. Masuk dengan akun Google.',
-  applicationName: 'HaloChat',
+  applicationName: 'Celoteh',
   icons: {
     icon: [
       { url: '/icon-light-32x32.png', media: '(prefers-color-scheme: light)' },

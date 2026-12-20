@@ -302,7 +302,7 @@ export async function getUserSettings(): Promise<UserSettingsData> {
     name: user.name,
     email: user.email,
     phone: row?.phone ?? '',
-    about: row?.about ?? 'Halo! Saya menggunakan HaloChat.',
+    about: row?.about ?? 'Halo! Saya menggunakan Celoteh.',
     lastSeenPrivacy: row?.lastSeenPrivacy ?? 'everyone',
     photoPrivacy: row?.photoPrivacy ?? 'everyone',
     readReceipts: row?.readReceipts ?? true,
@@ -327,7 +327,7 @@ export async function updateUserSettings(input: Partial<UserSettingsData>) {
   const values = {
     userId: user.id,
     phone: (input.phone ?? '').replace(/[^\d+]/g, '').slice(0, 30),
-    about: (input.about ?? 'Halo! Saya menggunakan HaloChat.').trim().slice(0, 180),
+    about: (input.about ?? 'Halo! Saya menggunakan Celoteh.').trim().slice(0, 180),
     lastSeenPrivacy: ['everyone', 'contacts', 'nobody'].includes(input.lastSeenPrivacy ?? '')
       ? input.lastSeenPrivacy!
       : 'everyone',
@@ -1156,7 +1156,7 @@ export async function getPublicProfile(targetUserId: string): Promise<PublicProf
     id: targetUser.id,
     name: targetUser.name,
     image: showImage ? targetUser.image : null,
-    about: settings?.about || 'Halo! Saya menggunakan HaloChat.',
+    about: settings?.about || 'Halo! Saya menggunakan Celoteh.',
     joinedAt: targetUser.createdAt,
     postCount: userPosts.length,
     pages: userPages,
