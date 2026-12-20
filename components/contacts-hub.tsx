@@ -126,14 +126,12 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
                       <button className="hc-btn-small" type="button" onClick={() => void handleStartChat(c.matchedUserId!)}>
                         <MessageCircle size={14} /> Chat
                       </button>
+                    ) : c.phone ? (
+                      <a className="hc-btn-small" href={`sms:${encodeURIComponent(c.phone)}?body=${encodeURIComponent(`Halo ${c.displayName}, yuk gabung ngobrol bareng saya di HaloChat!`)}`}>
+                        Undang Teman
+                      </a>
                     ) : (
-                      {c.phone ? (
-                        <a className="hc-btn-small" href={`sms:${encodeURIComponent(c.phone)}?body=${encodeURIComponent(`Halo ${c.displayName}, yuk gabung ngobrol bareng saya di HaloChat!`)}`}>
-                          Undang Teman
-                        </a>
-                      ) : (
-                        <span className="hc-pill">Belum terdaftar</span>
-                      )}
+                      <span className="hc-pill">Belum terdaftar</span>
                     )}
                     <button className="hc-icon-danger" type="button" onClick={() => void handleDelete(c.id)} aria-label="Hapus kontak">
                       <Trash2 size={15} />
