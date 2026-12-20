@@ -7,7 +7,7 @@ import { auth } from '@/lib/auth'
 import { db, pool } from '@/lib/db'
 import { callLogs, users } from '@/lib/db/schema'
 
-export type SignalType = 'offer' | 'answer' | 'ice' | 'reject' | 'hangup'
+export type SignalType = 'offer' | 'answer' | 'ice' | 'ringing' | 'reject' | 'hangup'
 
 export type CallSignalRecord = {
   id: string
@@ -253,7 +253,23 @@ export async function getIncomingCall(): Promise<IncomingCallInfo | null> {
       .where(eq(users.id, row.callerId))
       .limit(1)
 
+    // Acknowledge that the recipient's device is reachable so the caller shows 'Berdering…'
     const isMultiCall = Boolean(row.conversationId?.startsWith('mcall_'))
+    if (!isMultiCall) {
+      const existingRing = await pool.query<{ id: string }>(
+        `SELECT "id" FROM "call_signals"
+         WHERE "callId" = $1 AND "senderId" = $2 AND "signalType" = 'ringing'
+         LIMIT 1`,
+        [row.id, user.id],
+      )
+      if (existingRing.rows.length === 0) {
+        await pool.query(
+          `INSERT INTO "call_signals" ("id", "callId", "senderId", "recipientId", "signalType", "payload")
+           VALUES ($1, $2, $3, $4, 'ringing', '')`,
+          [makeId('sig'), row.id, user.id, row.callerId],
+        )
+      }
+    }
     return {
       callId: row.id,
       callerId: row.callerId,

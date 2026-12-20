@@ -9,6 +9,7 @@ import {
   sendIceCandidatesBatch,
   updateWebRTCCallStatus,
 } from '@/app/actions/webrtc'
+import { SwipeUpButton } from '@/components/swipe-up-button'
 import { describeMediaError } from '@/lib/media-permissions'
 
 type CallModalProps = {
@@ -385,6 +386,11 @@ export function CallModal({
         for (const sig of state.signals) {
           seenSignalIdsRef.current.add(sig.id)
 
+          if (sig.signalType === 'ringing' && mode === 'outgoing' && !connected) {
+            setStatus('Berdering…')
+            continue
+          }
+
           if (sig.signalType === 'reject') {
             finishCallLocally('Panggilan ditolak')
             return
@@ -619,14 +625,15 @@ export function CallModal({
                 {camOn ? <Video size={22} /> : <VideoOff size={22} />}
               </button>
             )}
-            <button
-              type="button"
-              className="hc-circle-btn hc-wa-btn is-hangup"
-              onClick={() => void handleHangUp()}
-              aria-label="Akhiri panggilan"
-            >
-              <PhoneOff size={22} />
-            </button>
+            <SwipeUpButton
+              label="Akhiri"
+              ariaLabel="Akhiri panggilan"
+              variant="hangup"
+              size="md"
+              hintText="Geser ke atas untuk mengakhiri"
+              icon={<PhoneOff size={22} />}
+              onTrigger={() => void handleHangUp()}
+            />
           </div>
         </div>
       </div>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Phone, PhoneOff, Video } from 'lucide-react'
 import { CallModal } from '@/components/call-modal'
+import { SwipeUpButton } from '@/components/swipe-up-button'
 import { showSystemNotification, startRingtone, stopRingtone, unlockAudioAlerts } from '@/lib/sound-alerts'
 import { MultiCallModal } from '@/components/multi-call-modal'
 import {
@@ -151,28 +152,24 @@ export function IncomingCallListener() {
         </div>
         <div className="hc-wa-call-bottom">
           <div className="hc-incoming-actions hc-wa-incoming-actions">
-            <div className="hc-wa-action-col">
-              <button
-                type="button"
-                className="hc-circle-btn hc-wa-btn-lg is-hangup"
-                onClick={() => void handleReject()}
-                aria-label="Tolak panggilan"
-              >
-                <PhoneOff size={24} />
-              </button>
-              <span>Tolak</span>
-            </div>
-            <div className="hc-wa-action-col">
-              <button
-                type="button"
-                className="hc-circle-btn hc-wa-btn-lg is-answer"
-                onClick={handleAccept}
-                aria-label="Terima panggilan"
-              >
-                {incoming.callType === 'video' ? <Video size={24} /> : <Phone size={24} />}
-              </button>
-              <span>Terima</span>
-            </div>
+            <SwipeUpButton
+              label="Geser tolak"
+              ariaLabel="Tolak panggilan"
+              variant="hangup"
+              size="lg"
+              hintText="Geser ke atas untuk menolak"
+              icon={<PhoneOff size={24} />}
+              onTrigger={() => void handleReject()}
+            />
+            <SwipeUpButton
+              label="Geser angkat"
+              ariaLabel="Terima panggilan"
+              variant="answer"
+              size="lg"
+              hintText="Geser ke atas untuk mengangkat"
+              icon={incoming.callType === 'video' ? <Video size={24} /> : <Phone size={24} />}
+              onTrigger={handleAccept}
+            />
           </div>
         </div>
       </div>
