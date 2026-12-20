@@ -96,17 +96,6 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
   )
 
   useEffect(() => {
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia('(min-width: 761px)').matches &&
-      initialConversations[0]?.id
-    ) {
-      setActiveId((prev) => prev || initialConversations[0].id)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages.length, activeId])
 
