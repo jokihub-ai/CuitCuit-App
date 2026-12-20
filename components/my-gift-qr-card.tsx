@@ -1,11 +1,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Check, Copy, Download, ExternalLink, QrCode } from 'lucide-react'
+import { Camera, Check, Copy, Download, ExternalLink, QrCode } from 'lucide-react'
+import { QrScannerModal } from '@/components/qr-scanner-modal'
 
 export function MyGiftQrCard({ userId, userName }: { userId: string; userName: string }) {
   const [origin, setOrigin] = useState('')
   const [copied, setCopied] = useState(false)
+  const [showScanner, setShowScanner] = useState(false)
 
   useEffect(() => {
     setOrigin(window.location.origin)
@@ -76,12 +78,16 @@ export function MyGiftQrCard({ userId, userName }: { userId: string; userName: s
             <Download size={14} /> Unduh QR
           </a>
         )}
+        <button type="button" className="hc-btn-small" onClick={() => setShowScanner(true)}>
+          <Camera size={14} /> Scan QR Gift
+        </button>
         {giftUrl && (
           <a className="hc-btn-small" href={giftUrl} style={{ textDecoration: 'none' }}>
             <ExternalLink size={14} /> Buka Halaman Gift
           </a>
         )}
       </div>
+      {showScanner && <QrScannerModal onClose={() => setShowScanner(false)} />}
     </div>
   )
 }

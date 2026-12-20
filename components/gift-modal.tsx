@@ -1,7 +1,8 @@
 'use client'
 
 import { type FormEvent, useState } from 'react'
-import { Gift, Send, X } from 'lucide-react'
+import { Gift, QrCode, Send, X } from 'lucide-react'
+import { QrScannerModal } from '@/components/qr-scanner-modal'
 import { sendGiftByUserId } from '@/app/actions/features'
 
 const GIFTS = [
@@ -33,6 +34,7 @@ export function GiftModal({
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [showScanner, setShowScanner] = useState(false)
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -81,9 +83,20 @@ export function GiftModal({
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
             <Gift size={18} /> Kirim Gift ke {recipientName}
           </h3>
-          <button type="button" className="clear-search" onClick={onClose} aria-label="Tutup">
-            <X size={16} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button
+              type="button"
+              className="hc-btn-small"
+              onClick={() => setShowScanner(true)}
+              style={{ padding: '4px 8px', fontSize: 12 }}
+              title="Scan QR Code Gift"
+            >
+              <QrCode size={13} /> Scan QR
+            </button>
+            <button type="button" className="clear-search" onClick={onClose} aria-label="Tutup">
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
@@ -128,6 +141,7 @@ export function GiftModal({
           <Send size={15} /> {busy ? 'Mengirim…' : `Kirim ${giftLabel} (${rupiah(Number(amount) || 0)})`}
         </button>
       </form>
+      {showScanner && <QrScannerModal onClose={() => setShowScanner(false)} />}
     </div>
   )
 }
