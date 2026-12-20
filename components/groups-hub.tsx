@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import useSWR from 'swr'
 import {
-  ArrowLeft, Check, CheckCheck, Globe2, MessageCircle, Paperclip, Plus,
+  ArrowLeft, Check, CheckCheck, Gift, Globe2, MessageCircle, Paperclip, Plus,
   Phone, Search, Send, Settings, Share2, UserPlus, Users, Video, Volume2, VolumeX, X,
 } from 'lucide-react'
 import {
@@ -32,6 +32,8 @@ import { getMutedIds, toggleMuteThread } from '@/app/actions/features'
 import { uploadAttachment } from '@/lib/upload-client'
 import { PublicProfileModal } from '@/components/public-profile-modal'
 import { GroupCallModal } from '@/components/group-call-modal'
+import { GroupGiftModal } from '@/components/group-gift-modal'
+import { EmojiPickerButton } from '@/components/emoji-picker'
 
 type Person = { id: string; name: string; image: string | null }
 type Props = { user: { id: string; name: string; email: string }; initialGroups: GroupSummary[] }
@@ -64,6 +66,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
   const [notice, setNotice] = useState('')
   const [profileUserId, setProfileUserId] = useState<string | null>(null)
   const [activeCall, setActiveCall] = useState<'voice' | 'video' | null>(null)
+  const [showGiftModal, setShowGiftModal] = useState(false)
 
   const { data: mutedGroupIds = [], mutate: mutateMutedGroups } = useSWR<string[]>('muted-groups', () => getMutedIds('group'))
   const { data: invitations = [], mutate: mutateInvitations } = useSWR<InvitationItem[]>(
@@ -312,8 +315,6 @@ export function GroupsHub({ user, initialGroups }: Props) {
               <span>{activeGroup.memberCount} anggota · {activeGroup.privacy === 'private' ? 'Privat' : 'Publik'} · {activeGroup.description || 'Ruang obrolan bersama'}</span>
             </div>
             <div className="chat-header-actions">
-              <button className="icon-button" aria-label="Panggilan suara grup" title="Panggilan suara grup" onClick={async () => { setActiveCall('voice'); try { await sendGroupMessage(activeGroup.id, '📞 Memulai panggilan suara grup'); await mutateMessages() } catch {} }}><Phone size={18} /></button>
-              <button className="icon-button" aria-label="Panggilan video grup" title="Panggilan video grup" onClick={async () => { setActiveCall('video'); try { await sendGroupMessage(activeGroup.id, '🎥 Memulai panggilan video grup'); await mutateMessages() } catch {} }}><Video size={18} /></button>
               <button className="icon-button" aria-label="Bagikan link grup" title="Bagikan link grup" onClick={() => void handleShareGroup()}><Share2 size={18} /></button>
               {activeGroup.ownerId === user.id && (
                 <>
@@ -335,7 +336,13 @@ export function GroupsHub({ user, initialGroups }: Props) {
           <div className="message-area" aria-live="polite"><div className="conversation-intro" style={activeGroup.bannerUrl ? { backgroundImage: `linear-gradient(rgba(0,0,0,0.42), rgba(0,0,0,0.62)), url(${activeGroup.bannerUrl})`, backgroundSize: 'cover', backgroundPosition: 'center', color: '#fff', borderRadius: 16, padding: 20 } : undefined}><span className="group-avatar group-avatar-large" style={{ overflow: 'hidden' }}>{activeGroup.avatarUrl ? <img src={activeGroup.avatarUrl} alt={activeGroup.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Users size={21} />}</span><strong>{activeGroup.name}</strong><span>{activeGroup.memberCount} anggota</span><p>Awal dari obrolan bersama yang menyenangkan.</p></div>
             {messages.map((message) => <div key={message.id} className={`message-group-row ${message.senderId === user.id ? 'message-mine' : ''}`}><div className="group-sender-name">{message.senderId === user.id ? 'Kamu' : <button type="button" onClick={() => setProfileUserId(message.senderId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit', color: 'inherit', textDecoration: 'underline' }}>{message.senderName}</button>}</div><div className={`message-bubble ${message.senderId === user.id ? 'bubble-mine' : 'bubble-theirs'}`}><p>{message.body}</p>{message.attachment && <a className="message-attachment" href={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} target="_blank" rel="noreferrer">{message.attachment.contentType.startsWith('image/') ? <img src={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} alt={message.attachment.filename} /> : <span className="file-attachment">PDF · {message.attachment.filename}</span>}</a>}<span className="message-meta"><time>{timeLabel(message.createdAt)}</time>{message.senderId === user.id && <CheckCheck size={14} aria-label={message.readAt ? 'Dibaca' : 'Terkirim'} />}</span></div></div>)}<div ref={bottomRef} /></div>
           {notice && <p className="inline-notice" role="status">{notice}</p>}
-          <form className="composer" onSubmit={(event) => void submitMessage(event)}><input ref={fileRef} className="file-input-hidden" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-label="Pilih lampiran" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} /><button type="button" className="composer-tool" aria-label="Lampirkan file" onClick={() => fileRef.current?.click()}><Paperclip size={19} /></button><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleKey} rows={1} maxLength={4000} aria-label="Tulis pesan grup" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis pesan grup…'} /><button type="submit" className="send-button" aria-label="Kirim pesan grup" disabled={(!draft.trim() && !pendingFile) || busy}><Send size={17} /></button></form>
+          <form className="composer" onSubmit={(event) => void submitMessage(event)}><input ref={fileRef} className="file-input-hidden" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-label="Pilih lampiran" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} /><div className="composer-tools">
+              <button type="button" className="composer-tool" aria-label="Lampirkan file" onClick={() => fileRef.current?.click()}><Paperclip size={19} /></button>
+              <EmojiPickerButton onSelect={(emoji) => setDraft((value) => `${value}${emoji}`)} />
+              <button type="button" className="composer-tool" aria-label="Panggilan suara grup" title="Panggilan suara grup" onClick={async () => { setActiveCall('voice'); try { await sendGroupMessage(activeGroup.id, '📞 Memulai panggilan suara grup'); await mutateMessages() } catch {} }}><Phone size={19} /></button>
+              <button type="button" className="composer-tool" aria-label="Panggilan video grup" title="Panggilan video grup" onClick={async () => { setActiveCall('video'); try { await sendGroupMessage(activeGroup.id, '🎥 Memulai panggilan video grup'); await mutateMessages() } catch {} }}><Video size={19} /></button>
+              <button type="button" className="composer-tool" aria-label="Kirim gift grup" title="Kirim gift ke anggota grup" onClick={() => setShowGiftModal(true)}><Gift size={19} /></button>
+            </div><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleKey} rows={1} maxLength={4000} aria-label="Tulis pesan grup" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis pesan grup…'} /><button type="submit" className="send-button" aria-label="Kirim pesan grup" disabled={(!draft.trim() && !pendingFile) || busy}><Send size={17} /></button></form>
           <p className="composer-note">Enter untuk mengirim <span>·</span> Shift + Enter untuk baris baru</p>
         </> : <div className="welcome-panel"><div className="welcome-art"><span className="welcome-icon"><Users size={31} /></span></div><span className="section-kicker">OBROLAN BARENG</span><h2>Lebih ramai,<br />lebih <em>seru.</em></h2><p>Pilih grup yang sudah ada, cari nama grup, atau buat ruang baru bersama teman-temanmu.</p></div>}
       </section>
@@ -346,6 +353,20 @@ export function GroupsHub({ user, initialGroups }: Props) {
           currentUserId={user.id}
           callType={activeCall}
           onClose={() => setActiveCall(null)}
+        />
+      )}
+      {showGiftModal && activeGroup && (
+        <GroupGiftModal
+          groupId={activeGroup.id}
+          groupName={activeGroup.name}
+          currentUserId={user.id}
+          onClose={() => setShowGiftModal(false)}
+          onSent={async ({ recipientName, giftLabel, amount, note }) => {
+            const giftText = `🎁 Mengirim gift ${giftLabel} sebesar Rp${amount.toLocaleString('id-ID')} ke ${recipientName}${note ? ` — ${note}` : ''}`
+            await sendGroupMessage(activeGroup.id, giftText)
+            await Promise.all([mutateMessages(), mutateGroups()])
+            setNotice(`Gift ${giftLabel} berhasil dikirim ke ${recipientName}.`)
+          }}
         />
       )}
       {profileUserId && (

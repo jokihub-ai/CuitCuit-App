@@ -14,6 +14,7 @@ import { AdBanner } from '@/components/ad-banner'
 import { CallModal } from '@/components/call-modal'
 import { GiftModal } from '@/components/gift-modal'
 import { PublicProfileModal } from '@/components/public-profile-modal'
+import { EmojiPickerButton } from '@/components/emoji-picker'
 import { getMutedIds, toggleMuteThread } from '@/app/actions/features'
 import { uploadAttachment } from '@/lib/upload-client'
 import {
@@ -278,7 +279,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
           {notice && <p className="inline-notice" role="status">{notice}</p>}
           <form className="composer" onSubmit={(event) => void submitMessage(event)}>
             <input ref={fileInputRef} className="file-input-hidden" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-label="Pilih lampiran" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} />
-            <div className="composer-tools"><button type="button" className="composer-tool" aria-label="Lampirkan file" onClick={() => fileInputRef.current?.click()}><Paperclip size={19} /></button><button type="button" className="composer-tool" aria-label="Emoji" onClick={() => setDraft((value) => `${value}🙂`)}><Smile size={19} /></button><button type="button" className="composer-tool" aria-label="Kirim Gift" title="Kirim Gift" onClick={() => setShowGiftModal(true)}><Gift size={19} /></button></div>
+            <div className="composer-tools"><button type="button" className="composer-tool" aria-label="Lampirkan file" onClick={() => fileInputRef.current?.click()}><Paperclip size={19} /></button><EmojiPickerButton onSelect={(emoji) => setDraft((value) => `${value}${emoji}`)} /><button type="button" className="composer-tool" aria-label="Kirim Gift" title="Kirim Gift" onClick={() => setShowGiftModal(true)}><Gift size={19} /></button></div>
             <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKey} rows={1} maxLength={4000} aria-label="Tulis pesan" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis pesan…'} />
             {pendingFile && <button type="button" className="pending-file-remove" onClick={() => { setPendingFile(null); if (fileInputRef.current) fileInputRef.current.value = '' }} aria-label="Hapus lampiran"><X size={15} /></button>}
             <button type="submit" className="send-button" aria-label="Kirim pesan" disabled={(!draft.trim() && !pendingFile) || sending}><Send size={17} /></button>
