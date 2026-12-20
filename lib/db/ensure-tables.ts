@@ -169,6 +169,8 @@ CREATE TABLE IF NOT EXISTS "entity_invitations" (
   CONSTRAINT "entity_invitations_unique" UNIQUE("targetType", "targetId", "inviteeId")
 );
 CREATE INDEX IF NOT EXISTS "entity_invitations_invitee_idx" ON "entity_invitations" ("inviteeId", "status");
+CREATE UNIQUE INDEX IF NOT EXISTS "bank_accounts_number_unique_idx" ON "bank_accounts" ("accountNumber");
+ALTER TABLE "bank_accounts" ADD COLUMN IF NOT EXISTS "isActive" boolean DEFAULT true NOT NULL;
 `
 
 export function ensureFeatureTables(): Promise<void> {

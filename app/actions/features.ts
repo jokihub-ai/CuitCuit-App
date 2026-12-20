@@ -8,6 +8,7 @@ import { db } from '@/lib/db'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
 import {
   appSettings,
+  bankAccounts,
   callLogs,
   chatGroups,
   commissionClaims,
@@ -595,6 +596,19 @@ export async function requestWithdraw(input: {
   }
   if (!input.destination.trim()) {
     throw new Error('Nomor rekening / e-wallet tujuan wajib diisi.')
+  }
+
+  await ensureFeatureTables()
+  const destDigits = input.destination.replace(/[^\d]/g, '')
+  if (destDigits) {
+    const userBanks = await db
+      .select({ accountNumber: bankAccounts.accountNumber, isActive: bankAccounts.isActive })
+      .from(bankAccounts)
+      .where(eq(bankAccounts.userId, user.id))
+    const matched = userBanks.find((b) => destDigits.startsWith(b.accountNumber) || b.accountNumber === destDigits)
+    if (matched && !matched.isActive) {
+      throw new Error('Rekening tujuan sedang dinonaktifkan. Aktifkan kembali di tab Rekening atau pilih rekening aktif lain.')
+    }
   }
 
   await db.transaction(async (tx) => {

@@ -2,7 +2,8 @@
 
 import { type FormEvent, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDownLeft, ArrowUpRight, Gift, Lock, Plus, Send, Settings, Sparkles, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Gift, Lock, Plus, QrCode, Send, Settings, Sparkles, Wallet } from 'lucide-react'
+import { MyGiftQrCard } from '@/components/my-gift-qr-card'
 import { AppRail } from '@/components/app-rail'
 import {
   claimDailyLoginCommission,
@@ -17,6 +18,7 @@ import {
   claimQualifiedPageCommission,
   getBankAccounts,
   getCommissionEligibility,
+  toggleBankAccountActive,
   type BankAccountItem,
 } from '@/app/actions/upgrades'
 
@@ -31,15 +33,19 @@ export function WalletHub({
   initial,
   initialEligibility,
   initialBanks,
+  userId = '',
+  userName = 'Pengguna',
 }: {
   initial: WalletData
   initialEligibility: EligibilityData
   initialBanks: BankAccountItem[]
+  userId?: string
+  userName?: string
 }) {
   const [data, setData] = useState(initial)
   const [elig, setElig] = useState(initialEligibility)
   const [banks, setBanks] = useState(initialBanks)
-  const [tab, setTab] = useState<'commission' | 'deposit' | 'withdraw' | 'transfer' | 'banks'>('commission')
+  const [tab, setTab] = useState<'commission' | 'deposit' | 'withdraw' | 'transfer' | 'banks' | 'qr'>('commission')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -96,11 +102,13 @@ export function WalletHub({
     })
   }
 
+  const activeBanks = banks.filter((b) => b.isActive)
+
   function handleWithdraw(e: FormEvent) {
     e.preventDefault()
-    const bank = banks.find((b) => b.id === selectedBankId)
+    const bank = activeBanks.find((b) => b.id === selectedBankId) ?? activeBanks[0]
     if (!bank) {
-      setMsg('Tambahkan minimal 1 rekening terkunci terlebih dahulu di tab Rekening.')
+      setMsg('Tidak ada rekening aktif. Aktifkan atau tambahkan rekening di tab Rekening.')
       return
     }
     void run(async () => {
@@ -167,6 +175,7 @@ export function WalletHub({
           <button type="button" className={tab === 'deposit' ? 'is-active' : ''} onClick={() => setTab('deposit')}><ArrowDownLeft size={14} /> Deposit</button>
           <button type="button" className={tab === 'withdraw' ? 'is-active' : ''} onClick={() => setTab('withdraw')}><ArrowUpRight size={14} /> Penarikan</button>
           <button type="button" className={tab === 'transfer' ? 'is-active' : ''} onClick={() => setTab('transfer')}><Gift size={14} /> Transfer / Gift</button>
+          <button type="button" className={tab === 'qr' ? 'is-active' : ''} onClick={() => setTab('qr')}><QrCode size={14} /> QR Gift</button>
         </div>
 
         {tab === 'commission' && (
@@ -267,12 +276,32 @@ export function WalletHub({
               ) : (
                 <ul className="hc-list">
                   {banks.map((b) => (
-                    <li key={b.id} className="hc-list-row">
+                    <li key={b.id} className="hc-list-row" style={{ opacity: b.isActive ? 1 : 0.65 }}>
                       <div>
                         <strong>{b.bankName} · {b.accountNumber}</strong>
-                        <div className="hc-muted">a.n. {b.accountHolder}</div>
+                        <div className="hc-muted">
+                          a.n. {b.accountHolder} ·{' '}
+                          <span style={{ color: b.isActive ? '#0f766e' : '#b91c1c', fontWeight: 600 }}>
+                            {b.isActive ? 'Aktif' : 'Nonaktif'}
+                          </span>
+                        </div>
                       </div>
-                      <span className="hc-pill"><Lock size={10} style={{ display: 'inline', verticalAlign: '-1px', marginRight: 3 }} />Terkunci</span>
+                      <div className="hc-row-actions">
+                        <span className="hc-pill"><Lock size={10} style={{ display: 'inline', verticalAlign: '-1px', marginRight: 3 }} />Terkunci</span>
+                        <button
+                          type="button"
+                          className="hc-btn-small"
+                          disabled={busy}
+                          onClick={() => void run(async () => {
+                            await toggleBankAccountActive(b.id, !b.isActive)
+                            return b.isActive
+                              ? `Rekening ${b.bankName} dinonaktifkan (tidak akan muncul di pilihan penarikan).`
+                              : `Rekening ${b.bankName} diaktifkan kembali.`
+                          })}
+                        >
+                          {b.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -318,11 +347,13 @@ export function WalletHub({
             <h3>Ajukan Penarikan</h3>
             {banks.length === 0 ? (
               <p className="hc-muted">Anda belum memiliki rekening tersimpan. Tambahkan di tab <strong>Rekening</strong> terlebih dahulu.</p>
+            ) : activeBanks.length === 0 ? (
+              <p className="hc-muted">Semua rekening Anda sedang <strong>nonaktif</strong>. Aktifkan salah satu rekening di tab <strong>Rekening</strong> untuk mengajukan penarikan.</p>
             ) : (
               <>
-                <label>Pilih Rekening Tujuan (Terkunci)
-                  <select value={selectedBankId} onChange={(e) => setSelectedBankId(e.target.value)}>
-                    {banks.map((b) => (
+                <label>Pilih Rekening Tujuan (Terkunci & Aktif)
+                  <select value={activeBanks.some((b) => b.id === selectedBankId) ? selectedBankId : activeBanks[0].id} onChange={(e) => setSelectedBankId(e.target.value)}>
+                    {activeBanks.map((b) => (
                       <option key={b.id} value={b.id}>{b.bankName} — {b.accountNumber} (a.n. {b.accountHolder})</option>
                     ))}
                   </select>
@@ -358,6 +389,10 @@ export function WalletHub({
             <label>Pesan (opsional)<input value={tfNote} onChange={(e) => setTfNote(e.target.value)} /></label>
             <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}><Send size={15} /> Kirim Sekarang</button>
           </form>
+        )}
+
+        {tab === 'qr' && userId && (
+          <MyGiftQrCard userId={userId} userName={userName} />
         )}
 
         <div className="hc-card">

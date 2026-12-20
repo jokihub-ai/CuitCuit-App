@@ -104,17 +104,20 @@ export type BankAccountItem = {
   bankName: string
   accountNumber: string
   accountHolder: string
+  isActive: boolean
   createdAt: Date
 }
 
 export async function getBankAccounts(): Promise<BankAccountItem[]> {
   const user = await requireUser()
+  await ensureFeatureTables()
   return db
     .select({
       id: bankAccounts.id,
       bankName: bankAccounts.bankName,
       accountNumber: bankAccounts.accountNumber,
       accountHolder: bankAccounts.accountHolder,
+      isActive: bankAccounts.isActive,
       createdAt: bankAccounts.createdAt,
     })
     .from(bankAccounts)
@@ -128,6 +131,7 @@ export async function addBankAccount(input: {
   accountHolder: string
 }) {
   const user = await requireUser()
+  await ensureFeatureTables()
   const bankName = input.bankName.trim().slice(0, 60)
   const accountNumber = input.accountNumber.replace(/[^\d]/g, '').slice(0, 30)
   const accountHolder = input.accountHolder.trim().slice(0, 100)
@@ -144,18 +148,53 @@ export async function addBankAccount(input: {
   if (existing.length >= 5) {
     throw new Error('Maksimal 5 rekening yang dapat disimpan.')
   }
-  if (existing.some((e) => e.accountNumber === accountNumber)) {
-    throw new Error('Nomor rekening ini sudah tersimpan.')
+
+  const [globalDup] = await db
+    .select({ id: bankAccounts.id, userId: bankAccounts.userId })
+    .from(bankAccounts)
+    .where(eq(bankAccounts.accountNumber, accountNumber))
+    .limit(1)
+
+  if (globalDup) {
+    if (globalDup.userId === user.id) {
+      throw new Error('Nomor rekening ini sudah tersimpan di akun Anda.')
+    }
+    throw new Error('Nomor rekening ini sudah digunakan pada akun lain.')
   }
 
-  await db.insert(bankAccounts).values({
-    id: makeId('bank'),
-    userId: user.id,
-    bankName,
-    accountNumber,
-    accountHolder,
-  })
+  try {
+    await db.insert(bankAccounts).values({
+      id: makeId('bank'),
+      userId: user.id,
+      bankName,
+      accountNumber,
+      accountHolder,
+    })
+  } catch (err) {
+    const code = (err as { code?: string; cause?: { code?: string } })?.code
+      ?? (err as { cause?: { code?: string } })?.cause?.code
+    if (code === '23505') {
+      throw new Error('Nomor rekening ini sudah digunakan pada akun lain.')
+    }
+    throw err
+  }
   return { ok: true }
+}
+
+export async function toggleBankAccountActive(bankAccountId: string, isActive: boolean) {
+  const user = await requireUser()
+  await ensureFeatureTables()
+  const [row] = await db
+    .select({ id: bankAccounts.id })
+    .from(bankAccounts)
+    .where(and(eq(bankAccounts.id, bankAccountId), eq(bankAccounts.userId, user.id)))
+    .limit(1)
+  if (!row) throw new Error('Rekening tidak ditemukan.')
+  await db
+    .update(bankAccounts)
+    .set({ isActive: Boolean(isActive) })
+    .where(and(eq(bankAccounts.id, bankAccountId), eq(bankAccounts.userId, user.id)))
+  return { ok: true, isActive: Boolean(isActive) }
 }
 
 /* ============================================================

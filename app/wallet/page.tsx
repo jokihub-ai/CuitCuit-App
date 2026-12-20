@@ -13,5 +13,13 @@ export default async function WalletPage() {
     getCommissionEligibility(),
     getBankAccounts(),
   ])
-  return <WalletHub initial={overview} initialEligibility={eligibility} initialBanks={bankAccounts} />
+  return (
+    <WalletHub
+      initial={overview}
+      initialEligibility={eligibility}
+      initialBanks={bankAccounts}
+      userId={session.user.id}
+      userName={session.user.name}
+    />
+  )
 }

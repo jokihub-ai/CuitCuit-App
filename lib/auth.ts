@@ -60,8 +60,13 @@ for (const raw of envOriginCandidates) {
   }
 }
 
+const googleClientId = (process.env.GOOGLE_CLIENT_ID ?? '').trim()
+const googleClientSecret = (process.env.GOOGLE_CLIENT_SECRET ?? '').trim()
+const authSecret = (process.env.BETTER_AUTH_SECRET || process.env.AUTH_SECRET || '').trim() || undefined
+
 export const auth = betterAuth({
   database: pool,
+  secret: authSecret,
   baseURL: resolvedBaseURL,
   emailAndPassword: {
     enabled: true,
@@ -70,8 +75,15 @@ export const auth = betterAuth({
   },
   socialProviders: {
     google: {
-      clientId: process.env.GOOGLE_CLIENT_ID ?? '',
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
+      clientId: googleClientId,
+      clientSecret: googleClientSecret,
+      prompt: 'select_account',
+    },
+  },
+  account: {
+    accountLinking: {
+      enabled: true,
+      trustedProviders: ['google'],
     },
   },
   trustedOrigins: Array.from(trustedOriginsSet),

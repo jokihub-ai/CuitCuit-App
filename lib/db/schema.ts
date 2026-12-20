@@ -2,6 +2,7 @@ import {
   boolean,
   check,
   index,
+  uniqueIndex,
   integer,
   pgTable,
   text,
@@ -301,9 +302,11 @@ export const bankAccounts = pgTable('bank_accounts', {
   bankName: text('bankName').notNull(),
   accountNumber: text('accountNumber').notNull(),
   accountHolder: text('accountHolder').notNull(),
+  isActive: boolean('isActive').notNull().default(true),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
 }, (table) => [
   index('bank_accounts_user_idx').on(table.userId),
+  uniqueIndex('bank_accounts_number_unique_idx').on(table.accountNumber),
 ])
 
 // Undangan bergabung grup / mengikuti halaman (hanya penerima yang menyetujui yang bisa join)

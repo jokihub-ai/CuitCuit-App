@@ -114,10 +114,19 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
     setGoogleBusy(true)
     setError('')
     try {
-      const result = await authClient.signIn.social({ provider: 'google', callbackURL: '/' })
-      if (result.error) setError('Google belum dapat digunakan. Periksa konfigurasi OAuth dan coba lagi.')
-    } catch {
-      setError('Google belum dapat digunakan. Periksa konfigurasi OAuth dan coba lagi.')
+      const origin = typeof window !== 'undefined' ? window.location.origin : ''
+      const result = await authClient.signIn.social({
+        provider: 'google',
+        callbackURL: origin ? `${origin}/` : '/',
+        errorCallbackURL: origin ? `${origin}/sign-in` : '/sign-in',
+      })
+      if (result?.error) {
+        setError(result.error.message || 'Google belum dapat digunakan. Periksa konfigurasi OAuth dan coba lagi.')
+      } else if (result?.data && typeof result.data === 'object' && 'url' in result.data && typeof result.data.url === 'string') {
+        window.location.href = result.data.url
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google belum dapat digunakan. Periksa konfigurasi OAuth dan coba lagi.')
     } finally {
       setGoogleBusy(false)
     }
