@@ -1,7 +1,8 @@
 'use server'
 
 import { auth } from '@/lib/auth'
-import { db } from '@/lib/db'
+import { db, pool } from '@/lib/db'
+import { getActivePromotedEntityIds } from '@/app/actions/promotions'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
 import { getEligibleFriendAndContactIds, loadPostInteractions, type PostReactionSummary } from '@/app/actions/post-interactions'
 import { attachments, communityPages, entityInvitations, pageFollows, posts, users } from '@/lib/db/schema'
@@ -12,6 +13,27 @@ async function requireUser() {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) throw new Error('Unauthorized')
   return session.user
+}
+
+function isAdminEmail(email?: string | null): boolean {
+  if (!email) return false
+  const list = (process.env.ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+  return list.includes(email.trim().toLowerCase())
+}
+
+async function getModeratedPageIds(userId: string): Promise<Set<string>> {
+  try {
+    const res = await pool.query<{ pageId: string }>(
+      `SELECT "pageId" FROM "page_moderators" WHERE "userId" = $1`,
+      [userId],
+    )
+    return new Set(res.rows.map((r) => r.pageId))
+  } catch {
+    return new Set()
+  }
 }
 
 export type CommunityPageSummary = {
@@ -84,16 +106,30 @@ export async function getCommunityData() {
     .orderBy(desc(posts.createdAt))
     .limit(100)
 
-  // Pages visible in the sidebar directory (public pages or owned/followed private pages)
+  const isAppAdmin = isAdminEmail(user.email)
+  const [moderatedPageIds, activePromoPageIds] = await Promise.all([
+    getModeratedPageIds(user.id),
+    getActivePromotedEntityIds('page'),
+  ])
+
+  // Pages visible in the sidebar directory:
+  // ONLY app admin, page owner/moderator, followers, or actively promoted pages.
   const visiblePageIds = new Set(
     pages
-      .filter((p) => p.privacy !== 'private' || p.ownerId === user.id || followed.has(p.id))
+      .filter(
+        (p) =>
+          isAppAdmin ||
+          p.ownerId === user.id ||
+          moderatedPageIds.has(p.id) ||
+          followed.has(p.id) ||
+          activePromoPageIds.has(p.id),
+      )
       .map((p) => p.id),
   )
-  // Page POSTS are strictly visible ONLY to followers (and the page owner)
+  // Page POSTS are strictly visible ONLY to followers (and page owner/moderator/app admin)
   const followedOrOwnedPageIds = new Set(
     pages
-      .filter((p) => p.ownerId === user.id || followed.has(p.id))
+      .filter((p) => isAppAdmin || p.ownerId === user.id || moderatedPageIds.has(p.id) || followed.has(p.id))
       .map((p) => p.id),
   )
   // Personal STATUS posts are visible ONLY to friends & contacts who saved our number (plus self)
@@ -280,8 +316,22 @@ export async function searchPagesByName(query: string): Promise<PageSearchResult
   }
   const inviteMap = new Map(invites.map((i) => [i.targetId, i.id]))
 
+  const isAppAdmin = isAdminEmail(user.email)
+  const [moderatedPageIds, activePromoPageIds] = await Promise.all([
+    getModeratedPageIds(user.id),
+    getActivePromotedEntityIds('page'),
+  ])
+
   return found
-    .filter((p) => p.privacy !== 'private' || p.ownerId === user.id || followSet.has(p.id) || inviteMap.has(p.id))
+    .filter(
+      (p) =>
+        isAppAdmin ||
+        p.ownerId === user.id ||
+        moderatedPageIds.has(p.id) ||
+        followSet.has(p.id) ||
+        inviteMap.has(p.id) ||
+        activePromoPageIds.has(p.id),
+    )
     .map((p) => ({
       id: p.id,
       ownerId: p.ownerId,

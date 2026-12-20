@@ -3,6 +3,7 @@
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
+import { getActivePromotedEntityIds } from '@/app/actions/promotions'
 import { attachments, chatGroupMembers, chatGroups, entityInvitations, groupMessages, users } from '@/lib/db/schema'
 import { and, desc, eq, ilike, inArray, ne } from 'drizzle-orm'
 import { headers } from 'next/headers'
@@ -11,6 +12,15 @@ async function requireUser() {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) throw new Error('Unauthorized')
   return session.user
+}
+
+function isAdminEmail(email?: string | null): boolean {
+  if (!email) return false
+  const list = (process.env.ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+  return list.includes(email.trim().toLowerCase())
 }
 
 export type GroupSummary = {
@@ -281,8 +291,17 @@ export async function searchGroupsByName(query: string): Promise<GroupSearchResu
   }
   const inviteMap = new Map(invites.map((i) => [i.targetId, i.id]))
 
+  const isAppAdmin = isAdminEmail(user.email)
+  const activePromoGroupIds = await getActivePromotedEntityIds('group')
+
   return found
-    .filter((grp) => grp.privacy !== 'private' || memberSet.has(grp.id) || inviteMap.has(grp.id))
+    .filter(
+      (grp) =>
+        isAppAdmin ||
+        memberSet.has(grp.id) ||
+        inviteMap.has(grp.id) ||
+        activePromoGroupIds.has(grp.id),
+    )
     .map((grp) => ({
       id: grp.id,
       name: grp.name,

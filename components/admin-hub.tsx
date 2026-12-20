@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react'
 import Link from 'next/link'
 import { Inbox, ShieldCheck } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
+import { AdminPromoPanel } from '@/components/admin-promo-panel'
 import {
   getAdminOverview,
   updateAdCost,
@@ -295,6 +296,8 @@ export function AdminHub({
 
           <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Pengaturan Iklan</button>
         </form>
+
+        <AdminPromoPanel />
 
       </section>
     </main>

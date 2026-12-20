@@ -260,7 +260,6 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
           )}
         </div>
 
-        <footer className="profile-strip"><Avatar name={user.name} image={user.image} small /><span className="profile-copy"><strong>{user.name}</strong><small>{user.email}</small></span><button className="profile-menu" onClick={signOut} aria-label="Keluar dari akun"><MoreHorizontal size={18} /></button></footer>
       </section>
 
       <section className="chat-panel" aria-label={activeChat ? `Percakapan dengan ${activeChat.peerName}` : 'Ruang percakapan'}>
