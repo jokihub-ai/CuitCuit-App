@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Mic, Square, X } from 'lucide-react'
+import { describeMediaError } from '@/lib/media-permissions'
 
 function formatSec(sec: number) {
   const m = Math.floor(sec / 60)
