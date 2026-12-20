@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { authClient } from '@/lib/auth-client'
 import { ArrowRight, MessageCircle } from 'lucide-react'
 
@@ -32,6 +32,9 @@ function getAuthErrorMessage(
   if (code === 'PASSWORD_TOO_LONG') {
     return 'Kata sandi terlalu panjang.'
   }
+  if (code === 'ACCOUNT_NOT_LINKED' || code === 'account_not_linked') {
+    return 'Email ini sudah terdaftar dengan metode lain. Silakan masuk dengan email & kata sandi terlebih dahulu.'
+  }
   return mode === 'sign-up'
     ? error?.message || 'Gagal mendaftar. Silakan coba lagi.'
     : error?.message || 'Gagal masuk. Periksa email dan kata sandi Anda.'
@@ -48,6 +51,22 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [googleBusy, setGoogleBusy] = useState(false)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const oauthErr = params.get('error')
+    if (!oauthErr) return
+    if (oauthErr === 'account_not_linked') {
+      setError('Email ini sudah terdaftar sebelumnya namun belum terhubung ke Google. Silakan masuk dengan email & kata sandi Anda.')
+    } else if (oauthErr === 'access_denied') {
+      setError('Login Google dibatalkan.')
+    } else if (oauthErr === 'state_mismatch' || oauthErr === 'invalid_code') {
+      setError('Sesi login Google kedaluwarsa. Silakan coba lagi.')
+    } else {
+      setError(`Gagal masuk dengan Google (${oauthErr}). Silakan coba lagi.`)
+    }
+  }, [])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

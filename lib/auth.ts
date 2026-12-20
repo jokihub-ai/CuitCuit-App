@@ -83,7 +83,10 @@ export const auth = betterAuth({
   account: {
     accountLinking: {
       enabled: true,
-      trustedProviders: ['google'],
+      disableImplicitLinking: false,
+      trustedProviders: ['google', 'email-password'],
+      updateUserInfoOnLink: true,
+      allowDifferentEmails: false,
     },
   },
   trustedOrigins: Array.from(trustedOriginsSet),
