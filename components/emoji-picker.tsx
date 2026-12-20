@@ -29,21 +29,7 @@ export function EmojiPickerButton({ onSelect }: { onSelect: (emoji: string) => v
         <div
           role="menu"
           aria-label="Daftar emoji"
-          style={{
-            position: 'absolute',
-            bottom: 'calc(100% + 8px)',
-            left: 0,
-            background: '#fff',
-            border: '1px solid #e5e7eb',
-            borderRadius: 14,
-            boxShadow: '0 10px 28px rgba(0,0,0,0.12)',
-            padding: 8,
-            display: 'grid',
-            gridTemplateColumns: 'repeat(8, 1fr)',
-            gap: 4,
-            zIndex: 60,
-            width: 264,
-          }}
+          className="emoji-picker-popover"
         >
           {EMOJIS.map((emoji) => (
             <button
