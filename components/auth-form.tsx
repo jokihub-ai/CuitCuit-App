@@ -128,11 +128,11 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
   return (
     <main className="auth-page">
       <div className="auth-brand">
-        <span className="brand-mark">
-          <MessageCircle size={19} strokeWidth={2.4} />
+        <span className="brand-mark" style={{ background: '#ffffff', overflow: 'hidden', padding: 2 }}>
+          <img src="/celoteh-logo.png" alt="Celoteh" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         </span>
         <span>
-          halo<span className="brand-chat">chat</span>
+          celo<span className="brand-chat">teh</span>
         </span>
       </div>
       <section className="auth-card" aria-labelledby="auth-title">

@@ -1,4 +1,4 @@
-# HaloChat — Full Features (Siap Deploy)
+# Celoteh — Full Features (Siap Deploy)
 
 ## Fitur yang Tersedia
 - Daftar & login **email + kata sandi manual** (`/sign-up`, `/sign-in`) dan Google OAuth

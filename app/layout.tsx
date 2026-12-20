@@ -11,12 +11,14 @@ export const metadata: Metadata = {
   title: 'Celoteh — pesan pribadi, terasa lebih dekat',
   description: 'Ruang obrolan pribadi untuk tetap dekat dengan orang-orangmu. Masuk dengan akun Google.',
   applicationName: 'Celoteh',
+  manifest: '/manifest.webmanifest',
   icons: {
     icon: [
-      { url: '/icon-light-32x32.png', media: '(prefers-color-scheme: light)' },
-      { url: '/icon-dark-32x32.png', media: '(prefers-color-scheme: dark)' },
-      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/icon-light-32x32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icon-192x192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512x512.png', sizes: '512x512', type: 'image/png' },
     ],
+    shortcut: '/favicon.ico',
     apple: '/apple-icon.png',
   },
 }

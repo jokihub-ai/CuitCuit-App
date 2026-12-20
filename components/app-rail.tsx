@@ -41,8 +41,8 @@ export function AppRail() {
 
   return (
     <aside className="app-rail" aria-label="Navigasi utama">
-      <Link className="rail-brand" href="/" aria-label="Celoteh beranda">
-        <MessageCircle size={21} strokeWidth={2.4} />
+      <Link className="rail-brand" href="/" aria-label="Celoteh beranda" style={{ background: '#ffffff', overflow: 'hidden', padding: 3 }}>
+        <img src="/celoteh-logo.png" alt="Celoteh" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
       </Link>
       <div className="rail-actions">
         {visibleItems.map((item) => {

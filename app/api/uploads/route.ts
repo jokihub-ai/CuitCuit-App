@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ id, filename: safeFilename(file.name), contentType: type, byteSize: file.size })
   } catch (error) {
-    console.error('HaloChat attachment upload failed', error)
+    console.error('Celoteh attachment upload failed', error)
     return NextResponse.json({ error: 'Unggahan gagal. Coba lagi.' }, { status: 500 })
   }
 }
