@@ -1,22 +1,41 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Camera, Check, Copy, Download, ExternalLink, QrCode } from 'lucide-react'
+import { Camera, Check, Copy, Download, ExternalLink, QrCode, RefreshCw } from 'lucide-react'
 import { QrScannerModal } from '@/components/qr-scanner-modal'
 
 export function MyGiftQrCard({ userId, userName }: { userId: string; userName: string }) {
   const [origin, setOrigin] = useState('')
   const [copied, setCopied] = useState(false)
   const [showScanner, setShowScanner] = useState(false)
+  const [providerIdx, setProviderIdx] = useState(0)
+  const [imgFailed, setImgFailed] = useState(false)
 
   useEffect(() => {
     setOrigin(window.location.origin)
   }, [])
 
   const giftUrl = origin ? `${origin}/gift/${encodeURIComponent(userId)}` : ''
-  const qrImgUrl = giftUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=12&data=${encodeURIComponent(giftUrl)}`
-    : ''
+  const providers = giftUrl
+    ? [
+        `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=12&data=${encodeURIComponent(giftUrl)}`,
+        `https://quickchart.io/qr?size=280&margin=2&text=${encodeURIComponent(giftUrl)}`,
+      ]
+    : []
+  const qrImgUrl = providers[providerIdx] ?? ''
+
+  function handleImgError() {
+    if (providerIdx + 1 < providers.length) {
+      setProviderIdx((prev) => prev + 1)
+    } else {
+      setImgFailed(true)
+    }
+  }
+
+  function handleRetryQr() {
+    setImgFailed(false)
+    setProviderIdx(0)
+  }
 
   async function handleCopy() {
     if (!giftUrl) return
@@ -30,7 +49,7 @@ export function MyGiftQrCard({ userId, userName }: { userId: string; userName: s
   }
 
   return (
-    <div className="hc-card hc-field-stack" style={{ alignItems: 'center', textAlign: 'center' }}>
+    <div className="hc-card hc-field-stack hc-qr-card">
       <h3 style={{ margin: 0 }}>
         <QrCode size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />
         QR Code Gift Saya
@@ -39,34 +58,44 @@ export function MyGiftQrCard({ userId, userName }: { userId: string; userName: s
         Tunjukkan atau bagikan QR code ini. Orang lain cukup memindainya untuk mengirim gift langsung ke saldo dompet <strong>{userName}</strong>.
       </p>
 
-      {qrImgUrl ? (
-        <div style={{ padding: 14, borderRadius: 16, background: '#ffffff', border: '1px solid var(--border, #e2e8f0)', display: 'inline-block' }}>
+      {qrImgUrl && !imgFailed ? (
+        <div className="hc-qr-frame">
           <img
+            key={qrImgUrl}
             src={qrImgUrl}
             alt={`QR Gift ${userName}`}
             width={220}
             height={220}
-            style={{ display: 'block', width: 220, height: 220 }}
+            loading="eager"
+            onError={handleImgError}
+            className="hc-qr-img"
           />
         </div>
+      ) : imgFailed ? (
+        <div className="hc-qr-placeholder">
+          <span>QR code gagal dimuat. Periksa koneksi internet Anda.</span>
+          <button type="button" className="hc-btn-small" onClick={handleRetryQr}>
+            <RefreshCw size={14} /> Muat Ulang QR
+          </button>
+        </div>
       ) : (
-        <div style={{ width: 248, height: 248, borderRadius: 16, background: '#f1f5f9', display: 'grid', placeItems: 'center', fontSize: 13, color: '#64748b' }}>
+        <div className="hc-qr-placeholder">
           Menyiapkan QR code…
         </div>
       )}
 
       {giftUrl && (
-        <div style={{ fontSize: 12, color: '#475569', wordBreak: 'break-all', maxWidth: 380, padding: '6px 10px', borderRadius: 8, background: '#f8fafc', border: '1px solid var(--border, #e2e8f0)' }}>
+        <div className="hc-qr-url">
           {giftUrl}
         </div>
       )}
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
+      <div className="hc-qr-actions">
         <button type="button" className="hc-btn-primary" onClick={() => void handleCopy()} disabled={!giftUrl}>
           {copied ? <Check size={15} /> : <Copy size={15} />}
           {copied ? 'Link Disalin' : 'Salin Link Gift'}
         </button>
-        {qrImgUrl && (
+        {qrImgUrl && !imgFailed && (
           <a
             className="hc-btn-small"
             href={qrImgUrl}

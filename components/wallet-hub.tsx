@@ -161,9 +161,19 @@ export function WalletHub({
             <h1>Dompet & Komisi</h1>
             <p>Klaim komisi, kelola hingga 5 rekening terkunci, deposit/penarikan, serta transfer/gift.</p>
           </div>
-          <div className="hc-balance-pill">
-            <Wallet size={18} />
-            <span>{rupiah(data.balance)}</span>
+          <div className="hc-wallet-header-actions">
+            <div className="hc-balance-pill">
+              <Wallet size={18} />
+              <span>{rupiah(data.balance)}</span>
+            </div>
+            <button
+              type="button"
+              className={`hc-btn-small hc-qr-shortcut ${tab === 'qr' ? 'is-active' : ''}`}
+              onClick={() => setTab('qr')}
+              aria-label="Tampilkan QR Code Gift"
+            >
+              <QrCode size={15} /> QR Gift
+            </button>
           </div>
         </header>
 

@@ -775,15 +775,20 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   }
 
   .hc-tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 4px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .hc-tabs button {
-    flex: 0 0 auto;
-    white-space: nowrap;
+    justify-content: center;
+    padding: 6px 6px;
+    height: auto;
+    min-height: 36px;
+    font-size: 11px;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
   }
 
   .hc-modal-backdrop {
@@ -1974,5 +1979,101 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   .hc-msg-toast {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* Responsive Wallet Header & QR Gift Card */
+.hc-wallet-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hc-qr-shortcut {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 12px;
+}
+
+.hc-qr-shortcut.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.hc-qr-card {
+  align-items: center;
+  text-align: center;
+}
+
+.hc-qr-frame {
+  padding: 12px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid var(--border, #e2e8f0);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+}
+
+.hc-qr-img {
+  display: block;
+  width: min(220px, 68vw);
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+}
+
+.hc-qr-placeholder {
+  width: min(244px, 74vw);
+  min-height: 220px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #f1f5f9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #475569;
+  text-align: center;
+}
+
+.hc-qr-url {
+  font-size: 12px;
+  color: #475569;
+  word-break: break-all;
+  max-width: 100%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid var(--border, #e2e8f0);
+}
+
+.hc-qr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+@media (max-width: 520px) {
+  .hc-wallet-header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .hc-qr-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hc-qr-actions > * {
+    width: 100%;
+    justify-content: center;
   }
 }
