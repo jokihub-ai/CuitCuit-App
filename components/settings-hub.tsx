@@ -1,0 +1,136 @@
+'use client'
+
+import { type FormEvent, useState } from 'react'
+import { Bell, Lock, MessageSquare, Save, User } from 'lucide-react'
+import { AppRail } from '@/components/app-rail'
+import { updateUserSettings, type UserSettingsData } from '@/app/actions/features'
+
+export function SettingsHub({ initial }: { initial: UserSettingsData }) {
+  const [form, setForm] = useState<UserSettingsData>(initial)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState('')
+
+  async function handleSave(e: FormEvent) {
+    e.preventDefault()
+    setSaving(true)
+    setMessage('')
+    try {
+      await updateUserSettings(form)
+      setMessage('Pengaturan berhasil disimpan.')
+    } catch {
+      setMessage('Gagal menyimpan pengaturan.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <main className="hc-shell">
+      <AppRail />
+      <section className="hc-main-area">
+        <header className="hc-page-header">
+          <div>
+            <h1>Pengaturan</h1>
+            <p>Atur profil, privasi, notifikasi, dan tampilan obrolan seperti WhatsApp.</p>
+          </div>
+        </header>
+
+        {message && <div className="hc-alert">{message}</div>}
+
+        <form className="hc-stack" onSubmit={(e) => void handleSave(e)}>
+          <div className="hc-card">
+            <h3><User size={16} /> Profil & Akun</h3>
+            <div className="hc-field-stack">
+              <label>
+                Nama tampilan
+                <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              </label>
+              <label>
+                Email akun
+                <input value={form.email} disabled />
+              </label>
+              <label>
+                Nomor ponsel (untuk sinkron kontak)
+                <input placeholder="+62812..." value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+              </label>
+              <label>
+                Info / Bio
+                <input value={form.about} onChange={(e) => setForm({ ...form, about: e.target.value })} />
+              </label>
+            </div>
+          </div>
+
+          <div className="hc-card">
+            <h3><Lock size={16} /> Privasi</h3>
+            <div className="hc-field-stack">
+              <label>
+                Terakhir dilihat & Online
+                <select value={form.lastSeenPrivacy} onChange={(e) => setForm({ ...form, lastSeenPrivacy: e.target.value })}>
+                  <option value="everyone">Semua orang</option>
+                  <option value="contacts">Kontak saya</option>
+                  <option value="nobody">Tidak ada</option>
+                </select>
+              </label>
+              <label>
+                Foto profil
+                <select value={form.photoPrivacy} onChange={(e) => setForm({ ...form, photoPrivacy: e.target.value })}>
+                  <option value="everyone">Semua orang</option>
+                  <option value="contacts">Kontak saya</option>
+                  <option value="nobody">Tidak ada</option>
+                </select>
+              </label>
+              <label className="hc-toggle-row">
+                <span>Laporan dibaca (centang biru)</span>
+                <input type="checkbox" checked={form.readReceipts} onChange={(e) => setForm({ ...form, readReceipts: e.target.checked })} />
+              </label>
+            </div>
+          </div>
+
+          <div className="hc-card">
+            <h3><Bell size={16} /> Notifikasi & Mode Senyap</h3>
+            <div className="hc-field-stack">
+              <label className="hc-toggle-row">
+                <span>Notifikasi pesan pribadi</span>
+                <input type="checkbox" checked={form.notifyMessages} onChange={(e) => setForm({ ...form, notifyMessages: e.target.checked })} />
+              </label>
+              <label className="hc-toggle-row">
+                <span>Notifikasi pesan grup</span>
+                <input type="checkbox" checked={form.notifyGroups} onChange={(e) => setForm({ ...form, notifyGroups: e.target.checked })} />
+              </label>
+              <label className="hc-toggle-row">
+                <span>Notifikasi panggilan suara & video</span>
+                <input type="checkbox" checked={form.notifyCalls} onChange={(e) => setForm({ ...form, notifyCalls: e.target.checked })} />
+              </label>
+              <label className="hc-toggle-row">
+                <span>Mode senyap global (matikan semua suara)</span>
+                <input type="checkbox" checked={form.globalSilent} onChange={(e) => setForm({ ...form, globalSilent: e.target.checked })} />
+              </label>
+            </div>
+          </div>
+
+          <div className="hc-card">
+            <h3><MessageSquare size={16} /> Obrolan</h3>
+            <div className="hc-field-stack">
+              <label className="hc-toggle-row">
+                <span>Tombol Enter untuk mengirim pesan</span>
+                <input type="checkbox" checked={form.enterToSend} onChange={(e) => setForm({ ...form, enterToSend: e.target.checked })} />
+              </label>
+              <label>
+                Ukuran teks
+                <select value={form.fontSize} onChange={(e) => setForm({ ...form, fontSize: e.target.value })}>
+                  <option value="small">Kecil</option>
+                  <option value="normal">Sedang (Standar)</option>
+                  <option value="large">Besar</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <button className="hc-btn-primary hc-self-start" type="submit" disabled={saving}>
+            <Save size={16} /> {saving ? 'Menyimpan…' : 'Simpan Pengaturan'}
+          </button>
+        </form>
+      </section>
+    </main>
+  )
+}

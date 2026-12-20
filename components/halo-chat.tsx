@@ -6,9 +6,13 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   ArrowLeft, CheckCheck, CircleHelp, Globe2, LogOut, MessageCircle, MoreHorizontal,
-  Paperclip, Plus, Search, Send, Smile, Users, X,
+  Gift, Paperclip, Phone, Plus, Search, Send, Smile, Users, Video, Volume2, VolumeX, X,
 } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
+import { AppRail } from '@/components/app-rail'
+import { AdBanner } from '@/components/ad-banner'
+import { CallModal } from '@/components/call-modal'
+import { getMutedIds, toggleMuteThread } from '@/app/actions/features'
 import { uploadAttachment } from '@/lib/upload-client'
 import {
   getInboxData, getMessages, searchPeople, sendMessage, startConversation,
@@ -55,6 +59,9 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState('')
+  const [activeCall, setActiveCall] = useState<'voice' | 'video' | null>(null)
+  const { data: mutedIds = [], mutate: mutateMuted } = useSWR<string[]>('muted-conversations', () => getMutedIds('conversation'))
+  const activeMuted = Boolean(activeId && mutedIds.includes(activeId))
   const searchSequence = useRef(0)
   const bottomRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -148,20 +155,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
 
   return (
     <main className={`chat-app ${activeId ? 'has-active-chat' : ''}`}>
-      <aside className="app-rail" aria-label="Navigasi utama">
-        <a className="rail-brand" href="/" aria-label="HaloChat beranda"><MessageCircle size={21} strokeWidth={2.4} /></a>
-        <div className="rail-actions">
-          <Link className="rail-button rail-active" href="/" aria-label="Pesan"><MessageCircle size={19} /><span className="rail-indicator" /></Link>
-          <Link className="rail-button" href="/groups" aria-label="Grup"><Users size={19} /></Link>
-          <Link className="rail-button" href="/community" aria-label="Komunitas"><Globe2 size={19} /></Link>
-          <button className="rail-button" aria-label="Kontak" onClick={() => document.getElementById('people-search')?.focus()}><Users size={19} /></button>
-          <button className="rail-button" aria-label="Bantuan" onClick={() => setNotice('Cari nama atau email untuk memulai percakapan baru.')}><CircleHelp size={19} /></button>
-        </div>
-        <div className="rail-bottom">
-          <button className="rail-button" aria-label="Keluar" onClick={signOut}><LogOut size={18} /></button>
-          <Avatar name={user.name} small />
-        </div>
-      </aside>
+      <AppRail />
 
       <section className="inbox-panel" aria-label="Daftar percakapan">
         <header className="inbox-header">
@@ -196,7 +190,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
           ) : chats.length ? chats.map((chat) => (
             <button key={chat.id} className={`conversation-row ${activeId === chat.id ? 'conversation-selected' : ''}`} onClick={() => { setActiveId(chat.id); setNotice('') }}>
               <Avatar name={chat.peerName} image={chat.peerImage} online={activeId === chat.id} />
-              <span className="conversation-copy"><span className="conversation-top"><strong>{chat.peerName}</strong><time>{chat.lastMessage ? formatTime(chat.lastMessage.createdAt) : ''}</time></span><span className="conversation-bottom"><span>{chat.lastMessage?.body ?? 'Mulai percakapan baru'}</span>{chat.lastMessage?.senderId === user.id && <CheckCheck size={15} className="message-status" aria-label="Pesan terkirim" />}</span></span>
+              <span className="conversation-copy"><span className="conversation-top"><strong>{chat.peerName}{mutedIds.includes(chat.id) && <VolumeX size={12} style={{ marginLeft: 5, verticalAlign: '-1px', opacity: .65 }} />}</strong><time>{chat.lastMessage ? formatTime(chat.lastMessage.createdAt) : ''}</time></span><span className="conversation-bottom"><span>{chat.lastMessage?.body ?? 'Mulai percakapan baru'}</span>{chat.lastMessage?.senderId === user.id && <CheckCheck size={15} className="message-status" aria-label="Pesan terkirim" />}</span></span>
             </button>
           )) : (
             <div className="inbox-empty"><span className="empty-icon"><MessageCircle size={21} /></span><strong>Masih sepi di sini</strong><p>Cari nama teman di atas untuk memulai percakapan pertamamu.</p></div>
@@ -212,8 +206,14 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
             <button className="mobile-back" aria-label="Kembali ke daftar pesan" onClick={() => setActiveId('')}><ArrowLeft size={19} /></button>
             <Avatar name={activeChat.peerName} image={activeChat.peerImage} online />
             <div className="chat-contact"><h2>{activeChat.peerName}</h2><span><i className="status-dot" /> tersedia untuk ngobrol</span></div>
-            <div className="chat-header-actions"><button className="icon-button" aria-label="Opsi percakapan" onClick={() => setNotice('Percakapan pribadi antara kamu dan ' + activeChat.peerName)}><MoreHorizontal size={20} /></button></div>
+            <div className="chat-header-actions">
+              <button className="icon-button" aria-label="Panggilan suara" title="Panggilan suara" onClick={() => setActiveCall('voice')}><Phone size={18} /></button>
+              <button className="icon-button" aria-label="Panggilan video" title="Panggilan video" onClick={() => setActiveCall('video')}><Video size={18} /></button>
+              <button className="icon-button" aria-label={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} title={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} onClick={async () => { const res = await toggleMuteThread('conversation', activeChat.id); await mutateMuted(); setNotice(res.muted ? 'Percakapan disenyapkan.' : 'Notifikasi percakapan diaktifkan.') }}>{activeMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
+              <Link className="icon-button" href="/wallet" aria-label="Kirim gift atau transfer" title="Kirim Gift / Transfer"><Gift size={18} /></Link>
+            </div>
           </header>
+          <AdBanner placement="personal" />
           <div className="message-area" aria-live="polite">
             <div className="conversation-intro"><Avatar name={activeChat.peerName} image={activeChat.peerImage} /><strong>{activeChat.peerName}</strong><span>Anggota HaloChat</span><p>Awal dari obrolan yang menyenangkan.</p></div>
             {messagesLoading && messages.length === 0 && <p className="loading-messages">Memuat pesan…</p>}
@@ -236,6 +236,9 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
           <p className="composer-note">Enter untuk mengirim <span>·</span> Shift + Enter untuk baris baru</p>
         </> : <div className="welcome-panel"><div className="welcome-art"><span className="welcome-orbit orbit-one" /><span className="welcome-orbit orbit-two" /><span className="welcome-icon"><MessageCircle size={31} strokeWidth={1.8} /></span><span className="welcome-spark spark-one" /><span className="welcome-spark spark-two" /></div><span className="section-kicker">HALO, {user.name.split(' ')[0].toUpperCase()}</span><h2>Obrolan baik<br />dimulai dari <em>halo.</em></h2><p>Pilih percakapan di samping atau cari seseorang untuk memulai cerita baru.</p><button className="welcome-cta" onClick={() => document.getElementById('people-search')?.focus()}>Mulai obrolan <Plus size={16} /></button></div>}
       </section>
+      {activeCall && activeChat && (
+        <CallModal peerId={activeChat.peerId} peerName={activeChat.peerName} conversationId={activeChat.id} callType={activeCall} onClose={() => setActiveCall(null)} />
+      )}
     </main>
   )
 }

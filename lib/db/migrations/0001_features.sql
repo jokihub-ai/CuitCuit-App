@@ -1,0 +1,108 @@
+-- Jalankan sekali di database PostgreSQL (Neon / Supabase / Vercel Postgres)
+
+CREATE TABLE IF NOT EXISTS "user_contacts" (
+  "id" text PRIMARY KEY NOT NULL,
+  "ownerId" text NOT NULL,
+  "displayName" text NOT NULL,
+  "phone" text DEFAULT '' NOT NULL,
+  "email" text DEFAULT '' NOT NULL,
+  "matchedUserId" text,
+  "createdAt" timestamp DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "user_contacts_owner_idx" ON "user_contacts" ("ownerId");
+
+CREATE TABLE IF NOT EXISTS "call_logs" (
+  "id" text PRIMARY KEY NOT NULL,
+  "callerId" text NOT NULL,
+  "calleeId" text NOT NULL,
+  "conversationId" text,
+  "callType" text DEFAULT 'voice' NOT NULL,
+  "status" text DEFAULT 'started' NOT NULL,
+  "durationSeconds" integer DEFAULT 0 NOT NULL,
+  "createdAt" timestamp DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "call_logs_caller_idx" ON "call_logs" ("callerId", "createdAt");
+
+CREATE TABLE IF NOT EXISTS "muted_threads" (
+  "id" text PRIMARY KEY NOT NULL,
+  "userId" text NOT NULL,
+  "threadType" text NOT NULL,
+  "threadId" text NOT NULL,
+  "mutedUntil" timestamp,
+  "createdAt" timestamp DEFAULT now() NOT NULL,
+  CONSTRAINT "muted_threads_unique" UNIQUE("userId", "threadType", "threadId")
+);
+CREATE INDEX IF NOT EXISTS "muted_threads_user_idx" ON "muted_threads" ("userId");
+
+CREATE TABLE IF NOT EXISTS "user_settings" (
+  "userId" text PRIMARY KEY NOT NULL,
+  "phone" text DEFAULT '' NOT NULL,
+  "about" text DEFAULT 'Halo! Saya menggunakan HaloChat.' NOT NULL,
+  "lastSeenPrivacy" text DEFAULT 'everyone' NOT NULL,
+  "photoPrivacy" text DEFAULT 'everyone' NOT NULL,
+  "readReceipts" boolean DEFAULT true NOT NULL,
+  "notifyMessages" boolean DEFAULT true NOT NULL,
+  "notifyGroups" boolean DEFAULT true NOT NULL,
+  "notifyCalls" boolean DEFAULT true NOT NULL,
+  "globalSilent" boolean DEFAULT false NOT NULL,
+  "enterToSend" boolean DEFAULT true NOT NULL,
+  "fontSize" text DEFAULT 'normal' NOT NULL,
+  "updatedAt" timestamp DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "app_settings" (
+  "key" text PRIMARY KEY NOT NULL,
+  "value" text NOT NULL,
+  "updatedAt" timestamp DEFAULT now() NOT NULL
+);
+
+INSERT INTO "app_settings" ("key", "value") VALUES
+  ('daily_login_commission', '500'),
+  ('active_group_commission', '1000'),
+  ('active_page_commission', '1500')
+ON CONFLICT ("key") DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS "wallets" (
+  "userId" text PRIMARY KEY NOT NULL,
+  "balance" integer DEFAULT 0 NOT NULL,
+  "lastLoginClaimDate" text DEFAULT '' NOT NULL,
+  "updatedAt" timestamp DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "wallet_transactions" (
+  "id" text PRIMARY KEY NOT NULL,
+  "userId" text NOT NULL,
+  "type" text NOT NULL,
+  "amount" integer NOT NULL,
+  "status" text DEFAULT 'completed' NOT NULL,
+  "referenceId" text,
+  "method" text DEFAULT '' NOT NULL,
+  "destination" text DEFAULT '' NOT NULL,
+  "note" text DEFAULT '' NOT NULL,
+  "createdAt" timestamp DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "wallet_tx_user_idx" ON "wallet_transactions" ("userId", "createdAt");
+CREATE INDEX IF NOT EXISTS "wallet_tx_status_idx" ON "wallet_transactions" ("status", "createdAt");
+
+CREATE TABLE IF NOT EXISTS "commission_claims" (
+  "id" text PRIMARY KEY NOT NULL,
+  "userId" text NOT NULL,
+  "targetType" text NOT NULL,
+  "targetId" text NOT NULL,
+  "claimDate" text NOT NULL,
+  "amount" integer NOT NULL,
+  "createdAt" timestamp DEFAULT now() NOT NULL,
+  CONSTRAINT "commission_claims_unique" UNIQUE("userId", "targetType", "targetId", "claimDate")
+);
+
+CREATE TABLE IF NOT EXISTS "text_ads" (
+  "id" text PRIMARY KEY NOT NULL,
+  "ownerId" text NOT NULL,
+  "title" text NOT NULL,
+  "body" text NOT NULL,
+  "targetUrl" text DEFAULT '' NOT NULL,
+  "placement" text DEFAULT 'all' NOT NULL,
+  "status" text DEFAULT 'active' NOT NULL,
+  "createdAt" timestamp DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "text_ads_placement_idx" ON "text_ads" ("placement", "status");

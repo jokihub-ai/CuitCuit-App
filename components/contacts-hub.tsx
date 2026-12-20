@@ -1,0 +1,144 @@
+'use client'
+
+import { type FormEvent, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { ContactRound, MessageCircle, Smartphone, Trash2, UserPlus } from 'lucide-react'
+import { AppRail } from '@/components/app-rail'
+import { deleteContact, getContacts, syncContacts, type ContactItem } from '@/app/actions/features'
+import { startConversation } from '@/app/actions/chat'
+
+type PickerContact = { name?: string[]; tel?: string[]; email?: string[] }
+type NavigatorWithContacts = Navigator & {
+  contacts?: {
+    select: (props: string[], opts: { multiple: boolean }) => Promise<PickerContact[]>
+  }
+}
+
+export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[] }) {
+  const router = useRouter()
+  const [contacts, setContacts] = useState(initialContacts)
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [email, setEmail] = useState('')
+  const [status, setStatus] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function refresh() {
+    setContacts(await getContacts())
+  }
+
+  async function handleDeviceSync() {
+    setStatus('')
+    const nav = navigator as NavigatorWithContacts
+    if (!nav.contacts?.select) {
+      setStatus('Browser ini belum mendukung Contact Picker otomatis (didukung di Chrome Android). Gunakan tambah manual di bawah.')
+      return
+    }
+    setBusy(true)
+    try {
+      const picked = await nav.contacts.select(['name', 'tel', 'email'], { multiple: true })
+      const entries = picked.map((c) => ({
+        name: c.name?.[0] ?? '',
+        phone: c.tel?.[0] ?? '',
+        email: c.email?.[0] ?? '',
+      }))
+      const res = await syncContacts(entries)
+      await refresh()
+      setStatus(`Berhasil menyinkronkan ${res.added} kontak (${res.matched} terhubung ke akun HaloChat).`)
+    } catch {
+      setStatus('Sinkronisasi kontak dibatalkan atau gagal.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleManualAdd(e: FormEvent) {
+    e.preventDefault()
+    if (!name.trim() && !phone.trim() && !email.trim()) return
+    setBusy(true)
+    setStatus('')
+    try {
+      const res = await syncContacts([{ name, phone, email }])
+      setName('')
+      setPhone('')
+      setEmail('')
+      await refresh()
+      setStatus(res.matched > 0 ? 'Kontak ditambahkan dan cocok dengan pengguna HaloChat.' : 'Kontak tersimpan.')
+    } catch {
+      setStatus('Gagal menambahkan kontak.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleDelete(id: string) {
+    await deleteContact(id)
+    await refresh()
+  }
+
+  async function handleStartChat(userId: string) {
+    await startConversation(userId)
+    router.push('/')
+  }
+
+  return (
+    <main className="hc-shell">
+      <AppRail />
+      <section className="hc-main-area">
+        <header className="hc-page-header">
+          <div>
+            <h1>Kontak Ponsel</h1>
+            <p>Sinkronkan kontak ponsel atau tambahkan manual untuk menemukan teman di HaloChat.</p>
+          </div>
+          <button className="hc-btn-primary" type="button" onClick={() => void handleDeviceSync()} disabled={busy}>
+            <Smartphone size={16} /> Sinkron Kontak Ponsel
+          </button>
+        </header>
+
+        {status && <div className="hc-alert">{status}</div>}
+
+        <div className="hc-card">
+          <h3><UserPlus size={16} /> Tambah Kontak Manual</h3>
+          <form className="hc-form-grid" onSubmit={(e) => void handleManualAdd(e)}>
+            <input placeholder="Nama kontak" value={name} onChange={(e) => setName(e.target.value)} />
+            <input placeholder="Nomor ponsel (mis. +62812...)" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            <input type="email" placeholder="Email (opsional)" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <button className="hc-btn-primary" type="submit" disabled={busy}>Simpan</button>
+          </form>
+        </div>
+
+        <div className="hc-card">
+          <h3><ContactRound size={16} /> Daftar Kontak ({contacts.length})</h3>
+          {contacts.length === 0 ? (
+            <p className="hc-muted">Belum ada kontak tersinkronisasi.</p>
+          ) : (
+            <ul className="hc-list">
+              {contacts.map((c) => (
+                <li key={c.id} className="hc-list-row">
+                  <div>
+                    <strong>{c.displayName}</strong>
+                    <div className="hc-muted">
+                      {[c.phone, c.email].filter(Boolean).join(' · ') || 'Tanpa nomor/email'}
+                    </div>
+                  </div>
+                  <div className="hc-row-actions">
+                    {c.matchedUserId ? (
+                      <button className="hc-btn-small" type="button" onClick={() => void handleStartChat(c.matchedUserId!)}>
+                        <MessageCircle size={14} /> Chat
+                      </button>
+                    ) : (
+                      <span className="hc-pill">Belum terdaftar</span>
+                    )}
+                    <button className="hc-icon-danger" type="button" onClick={() => void handleDelete(c.id)} aria-label="Hapus kontak">
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+    </main>
+  )
+}

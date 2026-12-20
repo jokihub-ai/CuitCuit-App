@@ -1,0 +1,880 @@
+'use server'
+
+import crypto from 'node:crypto'
+import { headers } from 'next/headers'
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
+import { auth } from '@/lib/auth'
+import { db } from '@/lib/db'
+import {
+  appSettings,
+  callLogs,
+  chatGroups,
+  commissionClaims,
+  communityPages,
+  groupMessages,
+  mutedThreads,
+  posts,
+  textAds,
+  userContacts,
+  users,
+  userSettings,
+  wallets,
+  walletTransactions,
+} from '@/lib/db/schema'
+
+function todayKey() {
+  return new Date().toISOString().slice(0, 10)
+}
+
+function makeId(prefix: string) {
+  return `${prefix}_${crypto.randomUUID()}`
+}
+
+async function requireUser() {
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session?.user) throw new Error('Unauthorized')
+  return session.user
+}
+
+function getAdminEmails(): string[] {
+  return (process.env.ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+}
+
+export async function isCurrentUserAdmin(): Promise<boolean> {
+  const user = await requireUser()
+  const admins = getAdminEmails()
+  return admins.length > 0 && admins.includes(user.email.toLowerCase())
+}
+
+async function requireAdmin() {
+  const user = await requireUser()
+  const admins = getAdminEmails()
+  if (!admins.includes(user.email.toLowerCase())) {
+    throw new Error('Akses khusus admin')
+  }
+  return user
+}
+
+async function ensureWallet(userId: string) {
+  await db
+    .insert(wallets)
+    .values({ userId, balance: 0, lastLoginClaimDate: '' })
+    .onConflictDoNothing()
+  const [wallet] = await db.select().from(wallets).where(eq(wallets.userId, userId))
+  return wallet
+}
+
+async function getNumericSetting(key: string, fallback: number): Promise<number> {
+  const [row] = await db.select().from(appSettings).where(eq(appSettings.key, key))
+  if (!row) return fallback
+  const parsed = Number.parseInt(row.value, 10)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback
+}
+
+/* ============================================================
+   1. SINKRON KONTAK PONSEL
+   ============================================================ */
+
+export type ContactItem = {
+  id: string
+  displayName: string
+  phone: string
+  email: string
+  matchedUserId: string | null
+  matchedUserName: string | null
+}
+
+export async function getContacts(): Promise<ContactItem[]> {
+  const user = await requireUser()
+  const rows = await db
+    .select()
+    .from(userContacts)
+    .where(eq(userContacts.ownerId, user.id))
+    .orderBy(desc(userContacts.createdAt))
+    .limit(500)
+
+  const matchedIds = rows.map((r) => r.matchedUserId).filter((v): v is string => Boolean(v))
+  const matchedUsers = matchedIds.length
+    ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, matchedIds))
+    : []
+  const userMap = new Map(matchedUsers.map((u) => [u.id, u.name]))
+
+  return rows.map((r) => ({
+    id: r.id,
+    displayName: r.displayName,
+    phone: r.phone,
+    email: r.email,
+    matchedUserId: r.matchedUserId,
+    matchedUserName: r.matchedUserId ? (userMap.get(r.matchedUserId) ?? null) : null,
+  }))
+}
+
+export async function syncContacts(
+  entries: Array<{ name: string; phone?: string; email?: string }>,
+): Promise<{ added: number; matched: number }> {
+  const user = await requireUser()
+  if (!Array.isArray(entries) || entries.length === 0) return { added: 0, matched: 0 }
+
+  const clean = entries
+    .slice(0, 200)
+    .map((e) => ({
+      name: (e.name ?? '').trim().slice(0, 120),
+      phone: (e.phone ?? '').replace(/[^\d+]/g, '').slice(0, 30),
+      email: (e.email ?? '').trim().toLowerCase().slice(0, 160),
+    }))
+    .filter((e) => e.name || e.phone || e.email)
+
+  const emails = clean.map((e) => e.email).filter(Boolean)
+  const phones = clean.map((e) => e.phone).filter(Boolean)
+
+  const matchedByEmail = new Map<string, string>()
+  if (emails.length > 0) {
+    const found = await db
+      .select({ id: users.id, email: users.email })
+      .from(users)
+      .where(inArray(users.email, emails))
+    for (const u of found) {
+      if (u.id !== user.id) matchedByEmail.set(u.email.toLowerCase(), u.id)
+    }
+  }
+
+  const matchedByPhone = new Map<string, string>()
+  if (phones.length > 0) {
+    const foundSettings = await db
+      .select({ userId: userSettings.userId, phone: userSettings.phone })
+      .from(userSettings)
+      .where(inArray(userSettings.phone, phones))
+    for (const s of foundSettings) {
+      if (s.userId !== user.id && s.phone) matchedByPhone.set(s.phone, s.userId)
+    }
+  }
+
+  let added = 0
+  let matched = 0
+
+  for (const item of clean) {
+    const matchedUserId =
+      (item.email ? matchedByEmail.get(item.email) : undefined) ??
+      (item.phone ? matchedByPhone.get(item.phone) : undefined) ??
+      null
+
+    if (matchedUserId) matched += 1
+
+    await db.insert(userContacts).values({
+      id: makeId('cnt'),
+      ownerId: user.id,
+      displayName: item.name || item.email || item.phone,
+      phone: item.phone,
+      email: item.email,
+      matchedUserId,
+    })
+    added += 1
+  }
+
+  return { added, matched }
+}
+
+export async function deleteContact(contactId: string) {
+  const user = await requireUser()
+  await db
+    .delete(userContacts)
+    .where(and(eq(userContacts.id, contactId), eq(userContacts.ownerId, user.id)))
+}
+
+/* ============================================================
+   2. PANGGILAN SUARA & VIDEO
+   ============================================================ */
+
+export async function startCallLog(params: {
+  calleeId: string
+  conversationId?: string
+  callType: 'voice' | 'video'
+}): Promise<string> {
+  const user = await requireUser()
+  const id = makeId('call')
+  await db.insert(callLogs).values({
+    id,
+    callerId: user.id,
+    calleeId: params.calleeId,
+    conversationId: params.conversationId ?? null,
+    callType: params.callType === 'video' ? 'video' : 'voice',
+    status: 'started',
+    durationSeconds: 0,
+  })
+  return id
+}
+
+export async function endCallLog(callId: string, durationSeconds: number) {
+  const user = await requireUser()
+  const safeDuration = Math.max(0, Math.min(86400, Math.floor(durationSeconds)))
+  await db
+    .update(callLogs)
+    .set({ status: 'ended', durationSeconds: safeDuration })
+    .where(and(eq(callLogs.id, callId), eq(callLogs.callerId, user.id)))
+}
+
+export async function getRecentCallLogs() {
+  const user = await requireUser()
+  return db
+    .select()
+    .from(callLogs)
+    .where(or(eq(callLogs.callerId, user.id), eq(callLogs.calleeId, user.id)))
+    .orderBy(desc(callLogs.createdAt))
+    .limit(30)
+}
+
+/* ============================================================
+   3. MODE SILENT CHAT / GRUP
+   ============================================================ */
+
+export async function getMutedIds(threadType: 'conversation' | 'group'): Promise<string[]> {
+  const user = await requireUser()
+  const rows = await db
+    .select({ threadId: mutedThreads.threadId })
+    .from(mutedThreads)
+    .where(and(eq(mutedThreads.userId, user.id), eq(mutedThreads.threadType, threadType)))
+  return rows.map((r) => r.threadId)
+}
+
+export async function toggleMuteThread(
+  threadType: 'conversation' | 'group',
+  threadId: string,
+): Promise<{ muted: boolean }> {
+  const user = await requireUser()
+  const [existing] = await db
+    .select({ id: mutedThreads.id })
+    .from(mutedThreads)
+    .where(
+      and(
+        eq(mutedThreads.userId, user.id),
+        eq(mutedThreads.threadType, threadType),
+        eq(mutedThreads.threadId, threadId),
+      ),
+    )
+
+  if (existing) {
+    await db.delete(mutedThreads).where(eq(mutedThreads.id, existing.id))
+    return { muted: false }
+  }
+
+  await db.insert(mutedThreads).values({
+    id: makeId('mute'),
+    userId: user.id,
+    threadType,
+    threadId,
+  })
+  return { muted: true }
+}
+
+/* ============================================================
+   5. PENGATURAN ALA WHATSAPP
+   ============================================================ */
+
+export type UserSettingsData = {
+  name: string
+  email: string
+  phone: string
+  about: string
+  lastSeenPrivacy: string
+  photoPrivacy: string
+  readReceipts: boolean
+  notifyMessages: boolean
+  notifyGroups: boolean
+  notifyCalls: boolean
+  globalSilent: boolean
+  enterToSend: boolean
+  fontSize: string
+}
+
+export async function getUserSettings(): Promise<UserSettingsData> {
+  const user = await requireUser()
+  const [row] = await db.select().from(userSettings).where(eq(userSettings.userId, user.id))
+  return {
+    name: user.name,
+    email: user.email,
+    phone: row?.phone ?? '',
+    about: row?.about ?? 'Halo! Saya menggunakan HaloChat.',
+    lastSeenPrivacy: row?.lastSeenPrivacy ?? 'everyone',
+    photoPrivacy: row?.photoPrivacy ?? 'everyone',
+    readReceipts: row?.readReceipts ?? true,
+    notifyMessages: row?.notifyMessages ?? true,
+    notifyGroups: row?.notifyGroups ?? true,
+    notifyCalls: row?.notifyCalls ?? true,
+    globalSilent: row?.globalSilent ?? false,
+    enterToSend: row?.enterToSend ?? true,
+    fontSize: row?.fontSize ?? 'normal',
+  }
+}
+
+export async function updateUserSettings(input: Partial<UserSettingsData>) {
+  const user = await requireUser()
+  if (input.name && input.name.trim()) {
+    await db
+      .update(users)
+      .set({ name: input.name.trim().slice(0, 80), updatedAt: new Date() })
+      .where(eq(users.id, user.id))
+  }
+
+  const values = {
+    userId: user.id,
+    phone: (input.phone ?? '').replace(/[^\d+]/g, '').slice(0, 30),
+    about: (input.about ?? 'Halo! Saya menggunakan HaloChat.').trim().slice(0, 180),
+    lastSeenPrivacy: ['everyone', 'contacts', 'nobody'].includes(input.lastSeenPrivacy ?? '')
+      ? input.lastSeenPrivacy!
+      : 'everyone',
+    photoPrivacy: ['everyone', 'contacts', 'nobody'].includes(input.photoPrivacy ?? '')
+      ? input.photoPrivacy!
+      : 'everyone',
+    readReceipts: Boolean(input.readReceipts ?? true),
+    notifyMessages: Boolean(input.notifyMessages ?? true),
+    notifyGroups: Boolean(input.notifyGroups ?? true),
+    notifyCalls: Boolean(input.notifyCalls ?? true),
+    globalSilent: Boolean(input.globalSilent ?? false),
+    enterToSend: Boolean(input.enterToSend ?? true),
+    fontSize: ['small', 'normal', 'large'].includes(input.fontSize ?? '')
+      ? input.fontSize!
+      : 'normal',
+    updatedAt: new Date(),
+  }
+
+  await db
+    .insert(userSettings)
+    .values(values)
+    .onConflictDoUpdate({
+      target: userSettings.userId,
+      set: values,
+    })
+
+  return { ok: true }
+}
+
+/* ============================================================
+   6, 7, 8, 9. KOMISI, DOMPET, DEPOSIT, PENARIKAN, TRANSFER/GIFT
+   ============================================================ */
+
+export async function getCommissionSettings() {
+  const [dailyLogin, activeGroup, activePage] = await Promise.all([
+    getNumericSetting('daily_login_commission', 500),
+    getNumericSetting('active_group_commission', 1000),
+    getNumericSetting('active_page_commission', 1500),
+  ])
+  return { dailyLogin, activeGroup, activePage }
+}
+
+export async function getWalletOverview() {
+  const user = await requireUser()
+  const wallet = await ensureWallet(user.id)
+  const [rates, transactions, myGroups, myPages, todayClaims] = await Promise.all([
+    getCommissionSettings(),
+    db
+      .select()
+      .from(walletTransactions)
+      .where(eq(walletTransactions.userId, user.id))
+      .orderBy(desc(walletTransactions.createdAt))
+      .limit(50),
+    db.select().from(chatGroups).where(eq(chatGroups.ownerId, user.id)),
+    db.select().from(communityPages).where(eq(communityPages.ownerId, user.id)),
+    db
+      .select()
+      .from(commissionClaims)
+      .where(and(eq(commissionClaims.userId, user.id), eq(commissionClaims.claimDate, todayKey()))),
+  ])
+
+  const claimedSet = new Set(todayClaims.map((c) => `${c.targetType}:${c.targetId}`))
+
+  return {
+    balance: wallet?.balance ?? 0,
+    loginClaimedToday: claimedSet.has('login:daily'),
+    rates,
+    transactions,
+    groups: myGroups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      claimedToday: claimedSet.has(`group:${g.id}`),
+    })),
+    pages: myPages.map((p) => ({
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      claimedToday: claimedSet.has(`page:${p.id}`),
+    })),
+  }
+}
+
+export async function claimDailyLoginCommission() {
+  const user = await requireUser()
+  const amount = await getNumericSetting('daily_login_commission', 500)
+  const date = todayKey()
+  if (amount <= 0) throw new Error('Komisi login harian sedang dinonaktifkan admin.')
+
+  await db.transaction(async (tx) => {
+    await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+    const [inserted] = await tx
+      .insert(commissionClaims)
+      .values({
+        id: makeId('clm'),
+        userId: user.id,
+        targetType: 'login',
+        targetId: 'daily',
+        claimDate: date,
+        amount,
+      })
+      .onConflictDoNothing()
+      .returning()
+
+    if (!inserted) throw new Error('Komisi login hari ini sudah diklaim.')
+
+    await tx
+      .update(wallets)
+      .set({
+        balance: sql`${wallets.balance} + ${amount}`,
+        lastLoginClaimDate: date,
+        updatedAt: new Date(),
+      })
+      .where(eq(wallets.userId, user.id))
+
+    await tx.insert(walletTransactions).values({
+      id: makeId('tx'),
+      userId: user.id,
+      type: 'daily_login',
+      amount,
+      status: 'completed',
+      note: `Komisi login harian (${date})`,
+    })
+  })
+
+  return { amount }
+}
+
+export async function claimGroupCommission(groupId: string) {
+  const user = await requireUser()
+  const [group] = await db
+    .select()
+    .from(chatGroups)
+    .where(and(eq(chatGroups.id, groupId), eq(chatGroups.ownerId, user.id)))
+  if (!group) throw new Error('Grup tidak ditemukan atau Anda bukan pemiliknya.')
+
+  const [activity] = await db
+    .select({ id: groupMessages.id })
+    .from(groupMessages)
+    .where(eq(groupMessages.groupId, groupId))
+    .limit(1)
+  if (!activity) throw new Error('Grup belum memiliki aktivitas pesan.')
+
+  const amount = await getNumericSetting('active_group_commission', 1000)
+  if (amount <= 0) throw new Error('Komisi grup aktif sedang dinonaktifkan.')
+  const date = todayKey()
+
+  await db.transaction(async (tx) => {
+    await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+    const [inserted] = await tx
+      .insert(commissionClaims)
+      .values({
+        id: makeId('clm'),
+        userId: user.id,
+        targetType: 'group',
+        targetId: groupId,
+        claimDate: date,
+        amount,
+      })
+      .onConflictDoNothing()
+      .returning()
+    if (!inserted) throw new Error('Komisi grup ini sudah diklaim hari ini.')
+
+    await tx
+      .update(wallets)
+      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
+      .where(eq(wallets.userId, user.id))
+
+    await tx.insert(walletTransactions).values({
+      id: makeId('tx'),
+      userId: user.id,
+      type: 'group_commission',
+      amount,
+      status: 'completed',
+      referenceId: groupId,
+      note: `Komisi grup aktif: ${group.name}`,
+    })
+  })
+
+  return { amount }
+}
+
+export async function claimPageCommission(pageId: string) {
+  const user = await requireUser()
+  const [page] = await db
+    .select()
+    .from(communityPages)
+    .where(and(eq(communityPages.id, pageId), eq(communityPages.ownerId, user.id)))
+  if (!page) throw new Error('Halaman tidak ditemukan atau Anda bukan pemiliknya.')
+
+  const [activity] = await db
+    .select({ id: posts.id })
+    .from(posts)
+    .where(eq(posts.pageId, pageId))
+    .limit(1)
+  if (!activity) throw new Error('Halaman/fans page belum memiliki postingan aktif.')
+
+  const amount = await getNumericSetting('active_page_commission', 1500)
+  if (amount <= 0) throw new Error('Komisi halaman aktif sedang dinonaktifkan.')
+  const date = todayKey()
+
+  await db.transaction(async (tx) => {
+    await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+    const [inserted] = await tx
+      .insert(commissionClaims)
+      .values({
+        id: makeId('clm'),
+        userId: user.id,
+        targetType: 'page',
+        targetId: pageId,
+        claimDate: date,
+        amount,
+      })
+      .onConflictDoNothing()
+      .returning()
+    if (!inserted) throw new Error('Komisi halaman ini sudah diklaim hari ini.')
+
+    await tx
+      .update(wallets)
+      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
+      .where(eq(wallets.userId, user.id))
+
+    await tx.insert(walletTransactions).values({
+      id: makeId('tx'),
+      userId: user.id,
+      type: 'page_commission',
+      amount,
+      status: 'completed',
+      referenceId: pageId,
+      note: `Komisi fans page aktif: ${page.name}`,
+    })
+  })
+
+  return { amount }
+}
+
+export async function requestDeposit(input: { amount: number; method: string; note?: string }) {
+  const user = await requireUser()
+  const amount = Math.floor(Number(input.amount))
+  if (!Number.isFinite(amount) || amount < 1000) {
+    throw new Error('Minimal deposit Rp1.000.')
+  }
+  await ensureWallet(user.id)
+  await db.insert(walletTransactions).values({
+    id: makeId('dep'),
+    userId: user.id,
+    type: 'deposit',
+    amount,
+    status: 'pending',
+    method: input.method.trim().slice(0, 60) || 'Transfer Bank',
+    note: (input.note ?? '').trim().slice(0, 200),
+  })
+  return { ok: true }
+}
+
+export async function requestWithdraw(input: {
+  amount: number
+  method: string
+  destination: string
+  note?: string
+}) {
+  const user = await requireUser()
+  const amount = Math.floor(Number(input.amount))
+  if (!Number.isFinite(amount) || amount < 10000) {
+    throw new Error('Minimal penarikan Rp10.000.')
+  }
+  if (!input.destination.trim()) {
+    throw new Error('Nomor rekening / e-wallet tujuan wajib diisi.')
+  }
+
+  await db.transaction(async (tx) => {
+    await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+    const [wallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
+    if (!wallet || wallet.balance < amount) {
+      throw new Error('Saldo tidak mencukupi untuk penarikan.')
+    }
+    await tx
+      .update(wallets)
+      .set({ balance: sql`${wallets.balance} - ${amount}`, updatedAt: new Date() })
+      .where(eq(wallets.userId, user.id))
+
+    await tx.insert(walletTransactions).values({
+      id: makeId('wd'),
+      userId: user.id,
+      type: 'withdraw',
+      amount: -amount,
+      status: 'pending',
+      method: input.method.trim().slice(0, 60) || 'Bank/E-Wallet',
+      destination: input.destination.trim().slice(0, 120),
+      note: (input.note ?? '').trim().slice(0, 200),
+    })
+  })
+  return { ok: true }
+}
+
+export async function sendTransferOrGift(input: {
+  recipientEmail: string
+  amount: number
+  kind: 'transfer' | 'gift'
+  giftLabel?: string
+  note?: string
+}) {
+  const user = await requireUser()
+  const amount = Math.floor(Number(input.amount))
+  if (!Number.isFinite(amount) || amount < 100) {
+    throw new Error('Minimal nominal Rp100.')
+  }
+  const email = input.recipientEmail.trim().toLowerCase()
+  if (!email) throw new Error('Email penerima wajib diisi.')
+  if (email === user.email.toLowerCase()) throw new Error('Tidak dapat mengirim ke diri sendiri.')
+
+  const [recipient] = await db.select().from(users).where(eq(users.email, email))
+  if (!recipient) throw new Error('Pengguna dengan email tersebut tidak ditemukan.')
+
+  const label = input.kind === 'gift' ? `Gift ${input.giftLabel || 'Spesial'}` : 'Transfer'
+
+  await db.transaction(async (tx) => {
+    await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+    await tx.insert(wallets).values({ userId: recipient.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+
+    const [senderWallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
+    if (!senderWallet || senderWallet.balance < amount) {
+      throw new Error('Saldo tidak mencukupi.')
+    }
+
+    await tx
+      .update(wallets)
+      .set({ balance: sql`${wallets.balance} - ${amount}`, updatedAt: new Date() })
+      .where(eq(wallets.userId, user.id))
+
+    await tx
+      .update(wallets)
+      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
+      .where(eq(wallets.userId, recipient.id))
+
+    const suffix = input.note?.trim() ? ` — ${input.note.trim().slice(0, 120)}` : ''
+    await tx.insert(walletTransactions).values([
+      {
+        id: makeId('tx'),
+        userId: user.id,
+        type: input.kind === 'gift' ? 'gift_out' : 'transfer_out',
+        amount: -amount,
+        status: 'completed',
+        referenceId: recipient.id,
+        destination: recipient.email,
+        note: `${label} ke ${recipient.name}${suffix}`,
+      },
+      {
+        id: makeId('tx'),
+        userId: recipient.id,
+        type: input.kind === 'gift' ? 'gift_in' : 'transfer_in',
+        amount,
+        status: 'completed',
+        referenceId: user.id,
+        destination: user.email,
+        note: `${label} dari ${user.name}${suffix}`,
+      },
+    ])
+  })
+
+  return { ok: true, recipientName: recipient.name }
+}
+
+/* ============================================================
+   ADMIN PANEL
+   ============================================================ */
+
+export async function updateCommissionSettings(input: {
+  dailyLogin: number
+  activeGroup: number
+  activePage: number
+}) {
+  await requireAdmin()
+  const pairs = [
+    ['daily_login_commission', Math.max(0, Math.floor(Number(input.dailyLogin) || 0))],
+    ['active_group_commission', Math.max(0, Math.floor(Number(input.activeGroup) || 0))],
+    ['active_page_commission', Math.max(0, Math.floor(Number(input.activePage) || 0))],
+  ] as const
+
+  for (const [key, val] of pairs) {
+    await db
+      .insert(appSettings)
+      .values({ key, value: String(val), updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: appSettings.key,
+        set: { value: String(val), updatedAt: new Date() },
+      })
+  }
+  return { ok: true }
+}
+
+export async function getAdminOverview() {
+  await requireAdmin()
+  const [rates, pendingTx, ads] = await Promise.all([
+    getCommissionSettings(),
+    db
+      .select()
+      .from(walletTransactions)
+      .where(eq(walletTransactions.status, 'pending'))
+      .orderBy(desc(walletTransactions.createdAt))
+      .limit(100),
+    db.select().from(textAds).orderBy(desc(textAds.createdAt)).limit(100),
+  ])
+
+  const userIds = pendingTx.map((t) => t.userId)
+  const txUsers = userIds.length
+    ? await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(inArray(users.id, userIds))
+    : []
+  const userMap = new Map(txUsers.map((u) => [u.id, u]))
+
+  return {
+    rates,
+    pendingTransactions: pendingTx.map((t) => ({
+      ...t,
+      userName: userMap.get(t.userId)?.name ?? 'Pengguna',
+      userEmail: userMap.get(t.userId)?.email ?? '-',
+    })),
+    ads,
+  }
+}
+
+export async function reviewWalletTransaction(txId: string, decision: 'approve' | 'reject') {
+  await requireAdmin()
+  await db.transaction(async (tx) => {
+    const [row] = await tx.select().from(walletTransactions).where(eq(walletTransactions.id, txId))
+    if (!row || row.status !== 'pending') throw new Error('Transaksi sudah diproses.')
+
+    if (decision === 'approve') {
+      if (row.type === 'deposit') {
+        await tx.insert(wallets).values({ userId: row.userId, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+        await tx
+          .update(wallets)
+          .set({ balance: sql`${wallets.balance} + ${row.amount}`, updatedAt: new Date() })
+          .where(eq(wallets.userId, row.userId))
+      }
+      await tx
+        .update(walletTransactions)
+        .set({ status: 'completed' })
+        .where(eq(walletTransactions.id, txId))
+    } else {
+      if (row.type === 'withdraw') {
+        const refund = Math.abs(row.amount)
+        await tx
+          .update(wallets)
+          .set({ balance: sql`${wallets.balance} + ${refund}`, updatedAt: new Date() })
+          .where(eq(wallets.userId, row.userId))
+      }
+      await tx
+        .update(walletTransactions)
+        .set({ status: 'rejected' })
+        .where(eq(walletTransactions.id, txId))
+    }
+  })
+  return { ok: true }
+}
+
+/* ============================================================
+   10. IKLAN TEKS (PRIBADI, GRUP, FANSPAGE)
+   ============================================================ */
+
+export type TextAdItem = {
+  id: string
+  ownerId: string
+  title: string
+  body: string
+  targetUrl: string
+  placement: string
+  status: string
+  createdAt: Date
+}
+
+export async function getActiveAds(placement: 'personal' | 'group' | 'fanspage'): Promise<TextAdItem[]> {
+  return db
+    .select()
+    .from(textAds)
+    .where(
+      and(
+        eq(textAds.status, 'active'),
+        or(eq(textAds.placement, placement), eq(textAds.placement, 'all')),
+      ),
+    )
+    .orderBy(desc(textAds.createdAt))
+    .limit(5)
+}
+
+export async function getMyAds(): Promise<TextAdItem[]> {
+  const user = await requireUser()
+  return db
+    .select()
+    .from(textAds)
+    .where(eq(textAds.ownerId, user.id))
+    .orderBy(desc(textAds.createdAt))
+    .limit(50)
+}
+
+export async function createTextAd(input: {
+  title: string
+  body: string
+  targetUrl?: string
+  placement: 'personal' | 'group' | 'fanspage' | 'all'
+}) {
+  const user = await requireUser()
+  const title = input.title.trim().slice(0, 80)
+  const body = input.body.trim().slice(0, 220)
+  if (!title || !body) throw new Error('Judul dan isi iklan wajib diisi.')
+
+  let safeUrl = ''
+  if (input.targetUrl?.trim()) {
+    const raw = input.targetUrl.trim()
+    if (raw.startsWith('https://') || raw.startsWith('http://')) {
+      safeUrl = raw.slice(0, 300)
+    } else {
+      throw new Error('URL tautan harus diawali http:// atau https://')
+    }
+  }
+
+  const placement = ['personal', 'group', 'fanspage', 'all'].includes(input.placement)
+    ? input.placement
+    : 'all'
+
+  await db.insert(textAds).values({
+    id: makeId('ad'),
+    ownerId: user.id,
+    title,
+    body,
+    targetUrl: safeUrl,
+    placement,
+    status: 'active',
+  })
+  return { ok: true }
+}
+
+export async function toggleAdStatus(adId: string) {
+  const user = await requireUser()
+  const admins = getAdminEmails()
+  const isAdmin = admins.includes(user.email.toLowerCase())
+
+  const [ad] = await db.select().from(textAds).where(eq(textAds.id, adId))
+  if (!ad || (!isAdmin && ad.ownerId !== user.id)) throw new Error('Iklan tidak ditemukan.')
+
+  const nextStatus = ad.status === 'active' ? 'paused' : 'active'
+  await db.update(textAds).set({ status: nextStatus }).where(eq(textAds.id, adId))
+  return { status: nextStatus }
+}
+
+export async function deleteTextAd(adId: string) {
+  const user = await requireUser()
+  const admins = getAdminEmails()
+  const isAdmin = admins.includes(user.email.toLowerCase())
+
+  if (isAdmin) {
+    await db.delete(textAds).where(eq(textAds.id, adId))
+  } else {
+    await db.delete(textAds).where(and(eq(textAds.id, adId), eq(textAds.ownerId, user.id)))
+  }
+  return { ok: true }
+}

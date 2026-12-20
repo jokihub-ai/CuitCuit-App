@@ -6,6 +6,8 @@ import useSWR from 'swr'
 import { ArrowLeft, Check, Globe2, ImagePlus, MessageCircle, Plus, Send, Users } from 'lucide-react'
 import { createCommunityPage, createPost, followCommunityPage, getCommunityData, type FeedPost } from '@/app/actions/community'
 import { authClient } from '@/lib/auth-client'
+import { AppRail } from '@/components/app-rail'
+import { AdBanner } from '@/components/ad-banner'
 import { uploadAttachment } from '@/lib/upload-client'
 
 type CommunityData = Awaited<ReturnType<typeof getCommunityData>>
@@ -101,12 +103,9 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
 
   return (
     <main className="community-app">
-      <aside className="app-rail" aria-label="Navigasi utama">
-        <Link className="rail-brand" href="/" aria-label="HaloChat beranda"><MessageCircle size={21} strokeWidth={2.4} /></Link>
-        <div className="rail-actions"><Link className="rail-button" href="/" aria-label="Obrolan"><MessageCircle size={19} /></Link><Link className="rail-button" href="/groups" aria-label="Grup"><Users size={19} /></Link><Link className="rail-button rail-active" href="/community" aria-label="Komunitas"><Globe2 size={19} /><span className="rail-indicator" /></Link></div>
-        <div className="rail-bottom"><button className="rail-button" aria-label="Keluar" onClick={signOut}><ArrowLeft size={18} /></button><span className="avatar avatar-small">{initials(user.name)}</span></div>
-      </aside>
+      <AppRail />
       <div className="community-workspace">
+        <AdBanner placement="fanspage" />
         <header className="community-topbar"><div><span className="section-kicker">RUANG PUBLIK HALOCHAT</span><h1>{focusedPage?.name ?? 'Komunitas'}<span className="heading-period">.</span></h1></div><nav className="section-nav" aria-label="Ruang HaloChat"><Link href="/"><MessageCircle size={14} />Obrolan</Link><Link href="/groups"><Users size={14} />Grup</Link><Link className="section-nav-active" href="/community" aria-current="page"><Globe2 size={14} />Komunitas</Link></nav></header>
         <div className="community-columns">
           <aside className="community-sidebar">

@@ -7,6 +7,10 @@ import { ArrowLeft, CheckCheck, Globe2, MessageCircle, Paperclip, Plus, Search, 
 import { createGroup, getGroupMessages, getGroups, sendGroupMessage, type GroupMessage, type GroupSummary } from '@/app/actions/groups'
 import { searchPeople } from '@/app/actions/chat'
 import { authClient } from '@/lib/auth-client'
+import { AppRail } from '@/components/app-rail'
+import { AdBanner } from '@/components/ad-banner'
+import { getMutedIds, toggleMuteThread } from '@/app/actions/features'
+import { Volume2, VolumeX } from 'lucide-react'
 import { uploadAttachment } from '@/lib/upload-client'
 
 type Person = { id: string; name: string; image: string | null }
@@ -32,6 +36,8 @@ export function GroupsHub({ user, initialGroups }: Props) {
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const { data: mutedGroupIds = [], mutate: mutateMutedGroups } = useSWR<string[]>('muted-groups', () => getMutedIds('group'))
+  const activeGroupMuted = Boolean(activeGroupId && mutedGroupIds.includes(activeGroupId))
   const bottomRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const searchSequence = useRef(0)
@@ -124,15 +130,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
 
   return (
     <main className={`chat-app groups-app ${activeGroupId ? 'has-active-chat' : ''}`}>
-      <aside className="app-rail" aria-label="Navigasi utama">
-        <Link className="rail-brand" href="/" aria-label="HaloChat beranda"><MessageCircle size={21} strokeWidth={2.4} /></Link>
-        <div className="rail-actions">
-          <Link className="rail-button" href="/" aria-label="Obrolan"><MessageCircle size={19} /></Link>
-          <Link className="rail-button rail-active" href="/groups" aria-label="Grup"><Users size={19} /><span className="rail-indicator" /></Link>
-          <Link className="rail-button" href="/community" aria-label="Komunitas"><Globe2 size={19} /></Link>
-        </div>
-        <div className="rail-bottom"><button className="rail-button" aria-label="Keluar" onClick={signOut}><ArrowLeft size={18} /></button><span className="avatar avatar-small">{initials(user.name)}</span></div>
-      </aside>
+      <AppRail />
 
       <section className="inbox-panel" aria-label="Grup percakapan">
         <header className="inbox-header">
@@ -157,7 +155,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
 
       <section className="chat-panel" aria-label={activeGroup ? `Grup ${activeGroup.name}` : 'Ruang grup'}>
         {activeGroup ? <>
-          <header className="chat-header"><button className="mobile-back" aria-label="Kembali ke daftar grup" onClick={() => setActiveGroupId('')}><ArrowLeft size={19} /></button><span className="group-avatar"><Users size={18} /></span><div className="chat-contact"><h2>{activeGroup.name}</h2><span>{activeGroup.memberCount} anggota · {activeGroup.description || 'Ruang obrolan bersama'}</span></div></header>
+          <header className="chat-header"><button className="mobile-back" aria-label="Kembali ke daftar grup" onClick={() => setActiveGroupId('')}><ArrowLeft size={19} /></button><span className="group-avatar"><Users size={18} /></span><div className="chat-contact"><h2>{activeGroup.name}{activeGroupMuted && <VolumeX size={14} style={{ marginLeft: 6, verticalAlign: '-2px', opacity: .65 }} />}</h2><span>{activeGroup.memberCount} anggota · {activeGroup.description || 'Ruang obrolan bersama'}</span></div><div className="chat-header-actions"><button className="icon-button" aria-label={activeGroupMuted ? 'Aktifkan notifikasi grup' : 'Mode silent grup'} title={activeGroupMuted ? 'Aktifkan notifikasi grup' : 'Mode silent grup'} onClick={async () => { const res = await toggleMuteThread('group', activeGroup.id); await mutateMutedGroups(); setNotice(res.muted ? 'Grup disenyapkan.' : 'Notifikasi grup diaktifkan.') }}>{activeGroupMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button></div></header><AdBanner placement="group" />
           <div className="message-area" aria-live="polite"><div className="conversation-intro"><span className="group-avatar group-avatar-large"><Users size={21} /></span><strong>{activeGroup.name}</strong><span>{activeGroup.memberCount} anggota</span><p>Awal dari obrolan bersama yang menyenangkan.</p></div>
             {messages.map((message) => <div key={message.id} className={`message-group-row ${message.senderId === user.id ? 'message-mine' : ''}`}><div className="group-sender-name">{message.senderId === user.id ? 'Kamu' : message.senderName}</div><div className={`message-bubble ${message.senderId === user.id ? 'bubble-mine' : 'bubble-theirs'}`}><p>{message.body}</p>{message.attachment && <a className="message-attachment" href={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} target="_blank" rel="noreferrer">{message.attachment.contentType.startsWith('image/') ? <img src={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} alt={message.attachment.filename} /> : <span className="file-attachment">PDF · {message.attachment.filename}</span>}</a>}<span className="message-meta"><time>{timeLabel(message.createdAt)}</time>{message.senderId === user.id && <CheckCheck size={14} aria-label={message.readAt ? 'Dibaca' : 'Terkirim'} />}</span></div></div>)}<div ref={bottomRef} /></div>
           {notice && <p className="inline-notice" role="status">{notice}</p>}

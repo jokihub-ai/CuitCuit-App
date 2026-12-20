@@ -351,3 +351,64 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   .community-app .post-composer-actions { flex-wrap: wrap; }
   .community-app .post-composer-actions select { order: 3; flex-basis: 100%; }
 }
+
+/* ---------- HaloChat Extended Features ---------- */
+.hc-shell { display: grid; grid-template-columns: 72px minmax(0, 1fr); min-height: 100dvh; background: var(--background); }
+.hc-main-area { max-width: 920px; width: 100%; margin: 0 auto; padding: 28px 24px 56px; display: flex; flex-direction: column; gap: 18px; }
+.hc-page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.hc-page-header h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: -.04em; }
+.hc-page-header p { margin: 0; color: var(--muted-foreground); font-size: 12px; }
+.hc-stack { display: flex; flex-direction: column; gap: 16px; }
+.hc-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.hc-card h3 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.hc-muted { color: var(--muted-foreground); font-size: 12px; }
+.hc-alert { background: var(--accent); color: var(--primary); border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px; font-size: 12px; font-weight: 500; }
+.hc-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.hc-form-grid input, .hc-field-stack input, .hc-field-stack select { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: #fbfcfc; color: var(--foreground); font-size: 12px; outline: none; }
+.hc-form-grid input:focus, .hc-field-stack input:focus, .hc-field-stack select:focus { border-color: var(--primary); }
+.hc-field-stack { display: flex; flex-direction: column; gap: 12px; }
+.hc-field-stack label { display: flex; flex-direction: column; gap: 6px; font-size: 11px; font-weight: 600; color: #3c514d; }
+.hc-toggle-row { flex-direction: row !important; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.hc-toggle-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--primary); }
+.hc-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--primary); color: #fff; font-size: 12px; font-weight: 650; cursor: pointer; text-decoration: none; }
+.hc-btn-primary:disabled { opacity: .55; cursor: not-allowed; }
+.hc-btn-small { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--primary); font-size: 11px; font-weight: 600; cursor: pointer; text-decoration: none; }
+.hc-icon-danger { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--destructive); cursor: pointer; }
+.hc-self-start { align-self: flex-start; }
+.hc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hc-list-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 11px; background: #fbfcfc; font-size: 12px; }
+.hc-row-actions { display: flex; align-items: center; gap: 8px; }
+.hc-pill { font-size: 10px; padding: 4px 8px; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); }
+.hc-balance-pill { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 14px; background: var(--primary); color: #fff; font-size: 15px; font-weight: 700; }
+.hc-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.hc-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--muted-foreground); font-size: 12px; font-weight: 600; cursor: pointer; }
+.hc-tabs button.is-active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.hc-amt-pos { color: #0f766e; font-weight: 700; white-space: nowrap; }
+.hc-amt-neg { color: var(--destructive); font-weight: 700; white-space: nowrap; }
+
+/* Ad Banner */
+.hc-ad-banner { display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: #f3faf8; border-bottom: 1px solid var(--border); font-size: 11px; }
+.hc-ad-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; flex: 0 0 auto; }
+.hc-ad-content { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; flex: 1; color: var(--foreground); }
+.hc-ad-content span { color: var(--muted-foreground); }
+.hc-ad-link { display: inline-flex; align-items: center; gap: 4px; color: var(--primary); font-weight: 650; text-decoration: none; flex: 0 0 auto; }
+
+/* Call Modal */
+.hc-modal-backdrop { position: fixed; inset: 0; z-index: 60; background: #0f1f1cd9; display: grid; place-items: center; padding: 20px; }
+.hc-call-card { width: min(100%, 380px); border-radius: 22px; background: #142824; color: #f1f8f6; padding: 28px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.hc-call-type { font-size: 10px; letter-spacing: .14em; color: #7ed9c3; font-weight: 700; }
+.hc-call-card h2 { margin: 0; font-size: 22px; }
+.hc-call-status { margin: 0; font-size: 12px; color: #b7d2cb; }
+.hc-video-preview { width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; background: #0c1715; }
+.hc-video-preview video { width: 100%; height: 100%; object-fit: cover; }
+.hc-inline-warn { margin: 0; font-size: 11px; color: #f7c97e; }
+.hc-call-controls { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+.hc-circle-btn { display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 999px; background: #26423c; color: #fff; cursor: pointer; }
+.hc-circle-btn.is-off { background: #4a5552; }
+.hc-circle-btn.is-hangup { background: #dc2626; }
+
+@media (max-width: 720px) {
+  .hc-shell { grid-template-columns: 1fr; }
+  .hc-main-area { padding: 18px 14px 48px; }
+  .hc-list-row { flex-direction: column; align-items: flex-start; }
+}

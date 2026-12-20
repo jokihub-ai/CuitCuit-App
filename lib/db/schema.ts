@@ -158,3 +158,119 @@ export const posts = pgTable('posts', {
   index('posts_feed_created_idx').on(table.createdAt),
   index('posts_page_created_idx').on(table.pageId, table.createdAt),
 ])
+
+/* ---------- Fitur Tambahan HaloChat ---------- */
+
+// 1. Sinkron kontak ponsel
+export const userContacts = pgTable('user_contacts', {
+  id: text('id').primaryKey(),
+  ownerId: text('ownerId').notNull(),
+  displayName: text('displayName').notNull(),
+  phone: text('phone').notNull().default(''),
+  email: text('email').notNull().default(''),
+  matchedUserId: text('matchedUserId'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+}, (table) => [
+  index('user_contacts_owner_idx').on(table.ownerId),
+])
+
+// 2. Log panggilan suara & video
+export const callLogs = pgTable('call_logs', {
+  id: text('id').primaryKey(),
+  callerId: text('callerId').notNull(),
+  calleeId: text('calleeId').notNull(),
+  conversationId: text('conversationId'),
+  callType: text('callType').notNull().default('voice'), // 'voice' | 'video'
+  status: text('status').notNull().default('started'), // 'started' | 'ended' | 'missed'
+  durationSeconds: integer('durationSeconds').notNull().default(0),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+}, (table) => [
+  index('call_logs_caller_idx').on(table.callerId, table.createdAt),
+])
+
+// 3. Mode silent chat / grup
+export const mutedThreads = pgTable('muted_threads', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  threadType: text('threadType').notNull(), // 'conversation' | 'group'
+  threadId: text('threadId').notNull(),
+  mutedUntil: timestamp('mutedUntil'),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+}, (table) => [
+  unique('muted_threads_unique').on(table.userId, table.threadType, table.threadId),
+  index('muted_threads_user_idx').on(table.userId),
+])
+
+// 5. Pengaturan ala WhatsApp
+export const userSettings = pgTable('user_settings', {
+  userId: text('userId').primaryKey(),
+  phone: text('phone').notNull().default(''),
+  about: text('about').notNull().default('Halo! Saya menggunakan HaloChat.'),
+  lastSeenPrivacy: text('lastSeenPrivacy').notNull().default('everyone'), // 'everyone' | 'contacts' | 'nobody'
+  photoPrivacy: text('photoPrivacy').notNull().default('everyone'),
+  readReceipts: boolean('readReceipts').notNull().default(true),
+  notifyMessages: boolean('notifyMessages').notNull().default(true),
+  notifyGroups: boolean('notifyGroups').notNull().default(true),
+  notifyCalls: boolean('notifyCalls').notNull().default(true),
+  globalSilent: boolean('globalSilent').notNull().default(false),
+  enterToSend: boolean('enterToSend').notNull().default(true),
+  fontSize: text('fontSize').notNull().default('normal'), // 'small' | 'normal' | 'large'
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+})
+
+// 6. Pengaturan sistem / komisi admin
+export const appSettings = pgTable('app_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+})
+
+// 6, 7, 8, 9. Dompet, komisi, deposit, penarikan, transfer/gift
+export const wallets = pgTable('wallets', {
+  userId: text('userId').primaryKey(),
+  balance: integer('balance').notNull().default(0),
+  lastLoginClaimDate: text('lastLoginClaimDate').notNull().default(''), // YYYY-MM-DD
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+})
+
+export const walletTransactions = pgTable('wallet_transactions', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  type: text('type').notNull(), // 'daily_login' | 'group_commission' | 'page_commission' | 'deposit' | 'withdraw' | 'transfer_in' | 'transfer_out' | 'gift_in' | 'gift_out'
+  amount: integer('amount').notNull(), // positive = credit, negative = debit
+  status: text('status').notNull().default('completed'), // 'pending' | 'completed' | 'rejected'
+  referenceId: text('referenceId'),
+  method: text('method').notNull().default(''),
+  destination: text('destination').notNull().default(''),
+  note: text('note').notNull().default(''),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+}, (table) => [
+  index('wallet_tx_user_idx').on(table.userId, table.createdAt),
+  index('wallet_tx_status_idx').on(table.status, table.createdAt),
+])
+
+export const commissionClaims = pgTable('commission_claims', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  targetType: text('targetType').notNull(), // 'login' | 'group' | 'page'
+  targetId: text('targetId').notNull(),
+  claimDate: text('claimDate').notNull(), // YYYY-MM-DD
+  amount: integer('amount').notNull(),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+}, (table) => [
+  unique('commission_claims_unique').on(table.userId, table.targetType, table.targetId, table.claimDate),
+])
+
+// 10. Iklan teks di halaman pribadi, grup, atau fanspage
+export const textAds = pgTable('text_ads', {
+  id: text('id').primaryKey(),
+  ownerId: text('ownerId').notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  targetUrl: text('targetUrl').notNull().default(''),
+  placement: text('placement').notNull().default('all'), // 'personal' | 'group' | 'fanspage' | 'all'
+  status: text('status').notNull().default('active'), // 'active' | 'paused'
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+}, (table) => [
+  index('text_ads_placement_idx').on(table.placement, table.status),
+])
