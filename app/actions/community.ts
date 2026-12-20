@@ -39,10 +39,10 @@ export type FeedPost = {
   body: string
   createdAt: Date
   attachment: { id: string; filename: string; contentType: string; byteSize: number } | null
-  likeCount: number
-  likedByMe: boolean
-  shareCount: number
-  reactions: PostReactionSummary[]
+  likeCount?: number
+  likedByMe?: boolean
+  shareCount?: number
+  reactions?: PostReactionSummary[]
 }
 
 export async function getCommunityData() {

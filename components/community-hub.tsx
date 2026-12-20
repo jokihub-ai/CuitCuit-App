@@ -172,7 +172,7 @@ ${shareUrl}`).catch(() => undefined)
           aria-pressed={Boolean(post.likedByMe)}
         >
           <Heart size={15} fill={post.likedByMe ? 'currentColor' : 'none'} />
-          <span>Suka{post.likeCount > 0 ? ` (${post.likeCount})` : ''}</span>
+          <span>Suka{(post.likeCount ?? 0) > 0 ? ` (${post.likeCount})` : ''}</span>
         </button>
 
         <div className="hc-reaction-wrap">
@@ -208,7 +208,7 @@ ${shareUrl}`).catch(() => undefined)
           disabled={sharing}
         >
           <Share2 size={15} />
-          <span>Bagikan{post.shareCount > 0 ? ` (${post.shareCount})` : ''}</span>
+          <span>Bagikan{(post.shareCount ?? 0) > 0 ? ` (${post.shareCount})` : ''}</span>
         </button>
       </div>
 
