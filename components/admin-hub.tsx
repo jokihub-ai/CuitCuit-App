@@ -60,6 +60,13 @@ export function AdminHub({
   const [pageMinAgeDays, setPageMinAgeDays] = useState(String(initialExtRates.pageMinAgeDays))
   const [adCost, setAdCost] = useState(String(initial.adCost))
   const [adTargetPerDay, setAdTargetPerDay] = useState(String(initial.adTargetPerDay))
+  const [adDiscounts, setAdDiscounts] = useState<Record<string, number>>(() => ({
+    '1': initial.adDiscounts?.['1'] ?? 0,
+    '3': initial.adDiscounts?.['3'] ?? 0,
+    '7': initial.adDiscounts?.['7'] ?? 0,
+    '14': initial.adDiscounts?.['14'] ?? 0,
+    '30': initial.adDiscounts?.['30'] ?? 0,
+  }))
   const [previewDays, setPreviewDays] = useState<number>(1)
   const [supportEmail, setSupportEmail] = useState(initialSupport.email)
   const [supportPhone, setSupportPhone] = useState(initialSupport.phone)
@@ -71,6 +78,13 @@ export function AdminHub({
   const parsedDailyCost = Math.max(0, Math.floor(Number(adCost) || 0))
   const parsedDailyTarget = Math.max(1, Math.floor(Number(adTargetPerDay) || 1))
   const selectedPackage = AD_DURATION_PACKAGES.find((p) => p.days === previewDays) ?? AD_DURATION_PACKAGES[0]
+
+  function packagePrice(days: number) {
+    const gross = parsedDailyCost * days
+    const discountPct = Math.min(100, Math.max(0, Math.floor(Number(adDiscounts[String(days)]) || 0)))
+    const finalCost = Math.max(0, Math.round((gross * (100 - discountPct)) / 100))
+    return { gross, discountPct, finalCost }
+  }
 
   const pendingAds = data.ads.filter((ad) => ad.status === 'pending')
   const reviewedAds = data.ads.filter((ad) => ad.status !== 'pending')
@@ -129,11 +143,12 @@ export function AdminHub({
     setBusy(true)
     setMsg('')
     try {
-      const res = await updateAdCost(Number(adCost), Number(adTargetPerDay))
+      const res = await updateAdCost(Number(adCost), Number(adTargetPerDay), adDiscounts)
       setAdCost(String(res.adCost))
       if (res.adTargetPerDay !== undefined) setAdTargetPerDay(String(res.adTargetPerDay))
+      if (res.adDiscounts && Object.keys(res.adDiscounts).length > 0) setAdDiscounts(res.adDiscounts)
       await refresh()
-      setMsg(`Paket iklan diperbarui: ${rupiah(res.adCost)} / hari · target ${(res.adTargetPerDay ?? Number(adTargetPerDay)).toLocaleString('id-ID')} tayangan / hari.`)
+      setMsg(`Paket iklan & diskon diperbarui: ${rupiah(res.adCost)} / hari · target ${(res.adTargetPerDay ?? Number(adTargetPerDay)).toLocaleString('id-ID')} tayangan / hari.`)
     } catch {
       setMsg('Gagal memperbarui biaya iklan.')
     } finally {
@@ -161,7 +176,7 @@ export function AdminHub({
           <label>Komisi Grup per Anggota Aktif Harian (Rp, default 100)<input type="number" min={0} value={groupPerActiveMember} onChange={(e) => setGroupPerActiveMember(e.target.value)} /></label>
           <label>Syarat Umur Grup (hari, default 60)<input type="number" min={0} value={groupMinAgeDays} onChange={(e) => setGroupMinAgeDays(e.target.value)} /></label>
           <label>Syarat Minimal Anggota Aktif Harian Grup (default 50)<input type="number" min={0} value={groupMinActiveMembers} onChange={(e) => setGroupMinActiveMembers(e.target.value)} /></label>
-          <label>Komisi Halaman per 1.000 Views (Rp, ala YouTube)<input type="number" min={0} value={pagePer1kViews} onChange={(e) => setPagePer1kViews(e.target.value)} /></label>
+          <label>Komisi Halaman per 1.000 Views (Rp)<input type="number" min={0} value={pagePer1kViews} onChange={(e) => setPagePer1kViews(e.target.value)} /></label>
           <label>Syarat Umur Halaman / Fans Page (hari, default 60)<input type="number" min={0} value={pageMinAgeDays} onChange={(e) => setPageMinAgeDays(e.target.value)} /></label>
           <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Komisi & Syarat</button>
         </form>
@@ -209,22 +224,37 @@ export function AdminHub({
               })}
             </div>
 
-            <div style={{ fontSize: 13, color: '#0f172a', padding: '8px 10px', borderRadius: 8, background: '#ffffff', border: '1px solid var(--border, #e2e8f0)' }}>
-              Paket <strong>{selectedPackage.label}</strong>: Biaya <strong>{parsedDailyCost === 0 ? 'Gratis' : rupiah(parsedDailyCost * selectedPackage.days)}</strong> · Target <strong>{(parsedDailyTarget * selectedPackage.days).toLocaleString('id-ID')} tayangan</strong>
-            </div>
+            {(() => {
+              const sel = packagePrice(selectedPackage.days)
+              return (
+                <div style={{ fontSize: 13, color: '#0f172a', padding: '8px 10px', borderRadius: 8, background: '#ffffff', border: '1px solid var(--border, #e2e8f0)' }}>
+                  Paket <strong>{selectedPackage.label}</strong>: Biaya{' '}
+                  {sel.discountPct > 0 && sel.gross > 0 && (
+                    <span style={{ textDecoration: 'line-through', color: '#64748b', marginRight: 6 }}>{rupiah(sel.gross)}</span>
+                  )}
+                  <strong>{sel.finalCost === 0 ? 'Gratis' : rupiah(sel.finalCost)}</strong>
+                  {sel.discountPct > 0 && (
+                    <span style={{ color: '#0f766e', marginLeft: 6 }}>(Diskon {sel.discountPct}%)</span>
+                  )}
+                  {' '}· Target <strong>{(parsedDailyTarget * selectedPackage.days).toLocaleString('id-ID')} tayangan</strong>
+                </div>
+              )
+            })()}
 
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border, #e2e8f0)' }}>
                     <th style={{ padding: '6px 8px' }}>Paket Durasi</th>
-                    <th style={{ padding: '6px 8px' }}>Biaya Otomatis</th>
+                    <th style={{ padding: '6px 8px' }}>Diskon (%)</th>
+                    <th style={{ padding: '6px 8px' }}>Biaya Akhir</th>
                     <th style={{ padding: '6px 8px' }}>Target Tayangan</th>
                   </tr>
                 </thead>
                 <tbody>
                   {AD_DURATION_PACKAGES.map((pkg) => {
                     const active = pkg.days === previewDays
+                    const info = packagePrice(pkg.days)
                     return (
                       <tr
                         key={pkg.days}
@@ -237,7 +267,30 @@ export function AdminHub({
                         }}
                       >
                         <td style={{ padding: '6px 8px' }}>{pkg.label}</td>
-                        <td style={{ padding: '6px 8px' }}>{parsedDailyCost === 0 ? 'Gratis' : rupiah(parsedDailyCost * pkg.days)}</td>
+                        <td style={{ padding: '6px 8px' }} onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={adDiscounts[String(pkg.days)] ?? 0}
+                            onChange={(e) =>
+                              setAdDiscounts((prev) => ({
+                                ...prev,
+                                [String(pkg.days)]: Math.min(100, Math.max(0, Math.floor(Number(e.target.value) || 0))),
+                              }))
+                            }
+                            style={{ width: 72, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border, #cbd5e1)', fontSize: 13 }}
+                            aria-label={`Diskon persen untuk ${pkg.label}`}
+                          />
+                        </td>
+                        <td style={{ padding: '6px 8px' }}>
+                          {info.discountPct > 0 && info.gross > 0 && (
+                            <span style={{ textDecoration: 'line-through', color: '#64748b', marginRight: 6, fontSize: 12 }}>
+                              {rupiah(info.gross)}
+                            </span>
+                          )}
+                          <span>{info.finalCost === 0 ? 'Gratis' : rupiah(info.finalCost)}</span>
+                        </td>
                         <td style={{ padding: '6px 8px' }}>{(parsedDailyTarget * pkg.days).toLocaleString('id-ID')} tayangan</td>
                       </tr>
                     )

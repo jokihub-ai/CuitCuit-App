@@ -227,7 +227,7 @@ export function WalletHub({
                 <h3>Komisi Halaman / Fans Page ({rupiah(elig.rates.pagePer1kViews)} / 1.000 views)</h3>
                 <Link className="hc-btn-small" href="/community/manage"><Settings size={13} /> Kelola Halaman</Link>
               </div>
-              <p className="hc-muted">Syarat: umur halaman &ge; {elig.rates.pageMinAgeDays} hari. Komisi dihitung berdasarkan jumlah views ala YouTube.</p>
+              <p className="hc-muted">Syarat: umur halaman &ge; {elig.rates.pageMinAgeDays} hari.</p>
               {elig.pages.length === 0 ? (
                 <p className="hc-muted">Buat halaman / fans page terlebih dahulu di menu Halaman.</p>
               ) : (

@@ -718,12 +718,23 @@ export async function updateCommissionSettings(input: {
   return { ok: true }
 }
 
+export async function getAdDiscounts(): Promise<Record<string, number>> {
+  const keys = [1, 3, 7, 14, 30]
+  const values = await Promise.all(keys.map((d) => getNumericSetting(`ad_discount_${d}`, 0)))
+  const out: Record<string, number> = {}
+  keys.forEach((d, idx) => {
+    out[String(d)] = Math.min(100, Math.max(0, values[idx] ?? 0))
+  })
+  return out
+}
+
 export async function getAdminOverview() {
   await requireAdmin()
-  const [rates, adCost, adTargetPerDay, pendingTx, ads] = await Promise.all([
+  const [rates, adCost, adTargetPerDay, adDiscounts, pendingTx, ads] = await Promise.all([
     getCommissionSettings(),
     getNumericSetting('ad_cost', 10000),
     getNumericSetting('ad_target_impressions_per_day', 1000),
+    getAdDiscounts(),
     db
       .select()
       .from(walletTransactions)
@@ -743,6 +754,7 @@ export async function getAdminOverview() {
     rates,
     adCost,
     adTargetPerDay,
+    adDiscounts,
     pendingTransactions: pendingTx.map((t) => ({
       ...t,
       userName: userMap.get(t.userId)?.name ?? 'Pengguna',
@@ -817,16 +829,25 @@ export async function getAdCost(): Promise<number> {
   return getNumericSetting('ad_cost', 10000)
 }
 
-export async function getAdPackageConfig(): Promise<{ baseCostPerDay: number; baseImpressionsPerDay: number }> {
+export async function getAdPackageConfig(): Promise<{
+  baseCostPerDay: number
+  baseImpressionsPerDay: number
+  discounts: Record<string, number>
+}> {
   await ensureFeatureTables()
-  const [baseCostPerDay, baseImpressionsPerDay] = await Promise.all([
+  const [baseCostPerDay, baseImpressionsPerDay, discounts] = await Promise.all([
     getNumericSetting('ad_cost', 10000),
     getNumericSetting('ad_target_impressions_per_day', 1000),
+    getAdDiscounts(),
   ])
-  return { baseCostPerDay, baseImpressionsPerDay }
+  return { baseCostPerDay, baseImpressionsPerDay, discounts }
 }
 
-export async function updateAdCost(cost: number, targetImpressionsPerDay?: number) {
+export async function updateAdCost(
+  cost: number,
+  targetImpressionsPerDay?: number,
+  discounts?: Record<string, number>,
+) {
   await requireAdmin()
   const parsed = Math.max(0, Math.floor(Number(cost) || 0))
   await db
@@ -847,7 +868,21 @@ export async function updateAdCost(cost: number, targetImpressionsPerDay?: numbe
         set: { value: String(parsedTarget), updatedAt: new Date() },
       })
   }
-  return { ok: true, adCost: parsed, adTargetPerDay: parsedTarget }
+  const savedDiscounts: Record<string, number> = {}
+  if (discounts) {
+    for (const days of [1, 3, 7, 14, 30]) {
+      const pct = Math.min(100, Math.max(0, Math.floor(Number(discounts[String(days)]) || 0)))
+      savedDiscounts[String(days)] = pct
+      await db
+        .insert(appSettings)
+        .values({ key: `ad_discount_${days}`, value: String(pct), updatedAt: new Date() })
+        .onConflictDoUpdate({
+          target: appSettings.key,
+          set: { value: String(pct), updatedAt: new Date() },
+        })
+    }
+  }
+  return { ok: true, adCost: parsed, adTargetPerDay: parsedTarget, adDiscounts: savedDiscounts }
 }
 
 export async function getCurrentWalletBalance(): Promise<number> {
@@ -964,6 +999,7 @@ export async function createTextAd(input: {
   await db.transaction(async (tx) => {
     const [costRow] = await tx.select().from(appSettings).where(eq(appSettings.key, 'ad_cost'))
     const [targetRow] = await tx.select().from(appSettings).where(eq(appSettings.key, 'ad_target_impressions_per_day'))
+    const [discountRow] = await tx.select().from(appSettings).where(eq(appSettings.key, `ad_discount_${durationDays}`))
 
     const parsedCost = costRow ? Number.parseInt(costRow.value, 10) : 10000
     const baseCostPerDay = Number.isFinite(parsedCost) && parsedCost >= 0 ? parsedCost : 10000
@@ -971,7 +1007,11 @@ export async function createTextAd(input: {
     const parsedTarget = targetRow ? Number.parseInt(targetRow.value, 10) : 1000
     const baseTargetPerDay = Number.isFinite(parsedTarget) && parsedTarget >= 1 ? parsedTarget : 1000
 
-    chargedCost = baseCostPerDay * durationDays
+    const parsedDiscount = discountRow ? Number.parseInt(discountRow.value, 10) : 0
+    const discountPct = Number.isFinite(parsedDiscount) ? Math.min(100, Math.max(0, parsedDiscount)) : 0
+
+    const grossCost = baseCostPerDay * durationDays
+    chargedCost = Math.max(0, Math.round((grossCost * (100 - discountPct)) / 100))
     targetImpressions = baseTargetPerDay * durationDays
 
     await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()

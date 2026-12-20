@@ -65,16 +65,19 @@ export function AdsHub({
   initialAds,
   initialBaseCost,
   initialBaseTarget,
+  initialDiscounts = {},
   initialBalance,
 }: {
   initialAds: TextAdItem[]
   initialBaseCost: number
   initialBaseTarget: number
+  initialDiscounts?: Record<string, number>
   initialBalance: number
 }) {
   const [ads, setAds] = useState(initialAds)
   const [baseCost, setBaseCost] = useState(initialBaseCost)
   const [baseTarget, setBaseTarget] = useState(initialBaseTarget)
+  const [discounts, setDiscounts] = useState<Record<string, number>>(initialDiscounts)
   const [balance, setBalance] = useState(initialBalance)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
@@ -84,7 +87,15 @@ export function AdsHub({
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const totalCost = baseCost * durationDays
+  function calcPrice(days: number) {
+    const gross = baseCost * days
+    const discountPct = Math.min(100, Math.max(0, Math.floor(Number(discounts[String(days)]) || 0)))
+    const finalCost = Math.max(0, Math.round((gross * (100 - discountPct)) / 100))
+    return { gross, discountPct, finalCost }
+  }
+
+  const selectedPrice = calcPrice(durationDays)
+  const totalCost = selectedPrice.finalCost
   const totalTarget = baseTarget * durationDays
   const insufficientBalance = totalCost > 0 && balance < totalCost
 
@@ -97,6 +108,7 @@ export function AdsHub({
     setAds(nextAds)
     setBaseCost(nextConfig.baseCostPerDay)
     setBaseTarget(nextConfig.baseImpressionsPerDay)
+    setDiscounts(nextConfig.discounts ?? {})
     setBalance(nextBalance)
   }
 
@@ -154,15 +166,28 @@ export function AdsHub({
           </label>
           <label>Pilih Durasi & Target Tayangan
             <select value={durationDays} onChange={(e) => setDurationDays(Number(e.target.value))}>
-              {DURATIONS.map((d) => (
-                <option key={d.days} value={d.days}>
-                  {d.label} — {baseCost > 0 ? rupiah(baseCost * d.days) : 'Gratis'} (target {(baseTarget * d.days).toLocaleString('id-ID')} tayangan)
-                </option>
-              ))}
+              {DURATIONS.map((d) => {
+                const p = calcPrice(d.days)
+                const priceText = p.finalCost > 0
+                  ? `${rupiah(p.finalCost)}${p.discountPct > 0 ? ` (Diskon ${p.discountPct}%)` : ''}`
+                  : 'Gratis'
+                return (
+                  <option key={d.days} value={d.days}>
+                    {d.label} — {priceText} (target {(baseTarget * d.days).toLocaleString('id-ID')} tayangan)
+                  </option>
+                )
+              })}
             </select>
           </label>
           <div className="hc-muted" style={{ fontSize: 13 }}>
-            Ringkasan: <strong>{durationLabel(durationDays)}</strong> · Target <strong>{totalTarget.toLocaleString('id-ID')} tayangan</strong> · Biaya <strong>{totalCost > 0 ? rupiah(totalCost) : 'Gratis'}</strong>
+            Ringkasan: <strong>{durationLabel(durationDays)}</strong> · Target <strong>{totalTarget.toLocaleString('id-ID')} tayangan</strong> · Biaya{' '}
+            {selectedPrice.discountPct > 0 && selectedPrice.gross > 0 && (
+              <span style={{ textDecoration: 'line-through', marginRight: 4 }}>{rupiah(selectedPrice.gross)}</span>
+            )}
+            <strong>{totalCost > 0 ? rupiah(totalCost) : 'Gratis'}</strong>
+            {selectedPrice.discountPct > 0 && (
+              <span style={{ color: '#0f766e', marginLeft: 4 }}>(Diskon {selectedPrice.discountPct}%)</span>
+            )}
             {insufficientBalance && (
               <> · Saldo tidak cukup. <Link href="/wallet" style={{ textDecoration: 'underline' }}>Isi saldo di Dompet</Link></>
             )}

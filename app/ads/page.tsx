@@ -17,6 +17,7 @@ export default async function AdsPage() {
       initialAds={ads}
       initialBaseCost={config.baseCostPerDay}
       initialBaseTarget={config.baseImpressionsPerDay}
+      initialDiscounts={config.discounts}
       initialBalance={balance}
     />
   )
