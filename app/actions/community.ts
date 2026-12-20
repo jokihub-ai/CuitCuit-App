@@ -19,6 +19,9 @@ export type CommunityPageSummary = {
   name: string
   slug: string
   description: string
+  avatarUrl: string
+  bannerUrl: string
+  privacy: string
   followerCount: number
   isFollowing: boolean
 }
@@ -72,16 +75,28 @@ export async function getCommunityData() {
     .orderBy(desc(posts.createdAt))
     .limit(100)
 
-  const communityPagesResult: CommunityPageSummary[] = pages.map((page) => ({
-    id: page.id,
-    ownerId: page.ownerId,
-    name: page.name,
-    slug: page.slug,
-    description: page.description,
-    followerCount: followerCounts.get(page.id) ?? 0,
-    isFollowing: followed.has(page.id),
-  }))
-  const feed: FeedPost[] = postRows.map((post) => ({
+  const visiblePageIds = new Set(
+    pages
+      .filter((p) => p.privacy !== 'private' || p.ownerId === user.id || followed.has(p.id))
+      .map((p) => p.id),
+  )
+  const communityPagesResult: CommunityPageSummary[] = pages
+    .filter((p) => visiblePageIds.has(p.id))
+    .map((page) => ({
+      id: page.id,
+      ownerId: page.ownerId,
+      name: page.name,
+      slug: page.slug,
+      description: page.description,
+      avatarUrl: page.avatarUrl,
+      bannerUrl: page.bannerUrl,
+      privacy: page.privacy,
+      followerCount: followerCounts.get(page.id) ?? 0,
+      isFollowing: followed.has(page.id),
+    }))
+  const feed: FeedPost[] = postRows
+    .filter((post) => !post.pageId || visiblePageIds.has(post.pageId))
+    .map((post) => ({
     id: post.id,
     authorId: post.authorId,
     authorName: post.authorName,
@@ -97,7 +112,7 @@ export async function getCommunityData() {
   return { pages: communityPagesResult, feed }
 }
 
-export async function createCommunityPage(name: string, description: string) {
+export async function createCommunityPage(name: string, description: string, privacy: 'public' | 'private' = 'public') {
   const user = await requireUser()
   const cleanName = typeof name === 'string' ? name.trim() : ''
   const cleanDescription = typeof description === 'string' ? description.trim() : ''
@@ -111,6 +126,7 @@ export async function createCommunityPage(name: string, description: string) {
     name: cleanName,
     slug,
     description: cleanDescription,
+    privacy: privacy === 'private' ? 'private' : 'public',
     shareToken: crypto.randomUUID().replace(/-/g, ''),
   }).returning({ id: communityPages.id, slug: communityPages.slug })
   return page
@@ -178,6 +194,7 @@ export type PageSearchResult = {
   name: string
   slug: string
   description: string
+  privacy: string
   followerCount: number
   isFollowing: boolean
   pendingInvitationId: string | null
@@ -220,16 +237,19 @@ export async function searchPagesByName(query: string): Promise<PageSearchResult
   }
   const inviteMap = new Map(invites.map((i) => [i.targetId, i.id]))
 
-  return found.map((p) => ({
-    id: p.id,
-    ownerId: p.ownerId,
-    name: p.name,
-    slug: p.slug,
-    description: p.description,
-    followerCount: countMap.get(p.id) ?? 0,
-    isFollowing: followSet.has(p.id),
-    pendingInvitationId: inviteMap.get(p.id) ?? null,
-  }))
+  return found
+    .filter((p) => p.privacy !== 'private' || p.ownerId === user.id || followSet.has(p.id) || inviteMap.has(p.id))
+    .map((p) => ({
+      id: p.id,
+      ownerId: p.ownerId,
+      name: p.name,
+      slug: p.slug,
+      description: p.description,
+      privacy: p.privacy,
+      followerCount: countMap.get(p.id) ?? 0,
+      isFollowing: followSet.has(p.id),
+      pendingInvitationId: inviteMap.get(p.id) ?? null,
+    }))
 }
 
 export async function getPageByShareToken(token: string) {

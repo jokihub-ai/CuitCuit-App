@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import useSWR from 'swr'
 import {
   ArrowLeft, Check, CheckCheck, Globe2, MessageCircle, Paperclip, Plus,
-  Phone, Search, Send, Share2, UserPlus, Users, Video, Volume2, VolumeX, X,
+  Phone, Search, Send, Settings, Share2, UserPlus, Users, Video, Volume2, VolumeX, X,
 } from 'lucide-react'
 import {
   createGroup,
@@ -51,6 +51,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
   const [inviteTarget, setInviteTarget] = useState('')
   const [groupName, setGroupName] = useState('')
   const [description, setDescription] = useState('')
+  const [groupPrivacy, setGroupPrivacy] = useState<'public' | 'private'>('public')
   const [query, setQuery] = useState('')
   const [people, setPeople] = useState<Person[]>([])
   const [selectedIds, setSelectedIds] = useState<string[]>([])
@@ -130,7 +131,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
     setBusy(true)
     setNotice('')
     try {
-      const id = await createGroup(groupName, description, selectedIds)
+      const id = await createGroup(groupName, description, selectedIds, groupPrivacy)
       await mutateGroups()
       setActiveGroupId(id)
       setShowCreate(false)
@@ -235,7 +236,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
 
       <section className="inbox-panel" aria-label="Grup percakapan">
         <header className="inbox-header">
-          <div className="inbox-heading"><div><span className="section-kicker">RUANG BERSAMA</span><h1>Grup<span className="heading-period">.</span></h1></div><button className="new-chat-button" aria-label="Buat grup baru" onClick={() => { setShowCreate((value) => !value); setNotice('') }}><Plus size={19} /></button></div>
+          <div className="inbox-heading"><div><span className="section-kicker">RUANG BERSAMA</span><h1>Grup<span className="heading-period">.</span></h1></div><div style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Link className="new-chat-button" href="/groups/manage" aria-label="Pengaturan grup" title="Pengaturan grup (logo, banner, dll)"><Settings size={17} /></Link><button className="new-chat-button" aria-label="Buat grup baru" onClick={() => { setShowCreate((value) => !value); setNotice('') }}><Plus size={19} /></button></div></div>
           <nav className="section-nav" aria-label="Ruang HaloChat"><Link href="/"><MessageCircle size={14} />Obrolan</Link><Link className="section-nav-active" href="/groups" aria-current="page"><Users size={14} />Grup</Link><Link href="/community"><Globe2 size={14} />Komunitas</Link></nav>
           <label className="search-box" htmlFor="group-name-search">
             <Search size={16} aria-hidden="true" />
@@ -268,6 +269,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
             <div className="create-form-top"><strong>Grup baru</strong><button type="button" className="clear-search" aria-label="Tutup formulir" onClick={() => setShowCreate(false)}><X size={16} /></button></div>
             <label className="form-field"><span>Nama grup</span><input required minLength={2} maxLength={60} value={groupName} onChange={(event) => setGroupName(event.target.value)} placeholder="Misalnya: Tim akhir pekan" /></label>
             <label className="form-field"><span>Deskripsi</span><input maxLength={240} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Tentang grup ini" /></label>
+            <label className="form-field"><span>Privasi</span><select value={groupPrivacy} onChange={(e) => setGroupPrivacy(e.target.value as 'public' | 'private')}><option value="public">Publik (Muncul di pencarian)</option><option value="private">Privat (Hanya lewat link / undangan)</option></select></label>
             <label className="search-box"><Search size={15} /><input value={query} onChange={(event) => void findPeople(event.target.value)} placeholder="Cari anggota (email atau nomor HP)" /></label>
             <div className="invite-list">{people.map((person) => <button key={person.id} type="button" className={`invite-person ${selectedIds.includes(person.id) ? 'invite-selected' : ''}`} onClick={() => setSelectedIds((items) => items.includes(person.id) ? items.filter((id) => id !== person.id) : [...items, person.id])}><span className="avatar avatar-small">{initials(person.name)}</span><span><strong>{person.name}</strong><small>Undang ke grup</small></span><span className="invite-check">{selectedIds.includes(person.id) ? 'Diundang' : '+'}</span></button>)}</div>
             {selectedIds.length > 0 && <p className="selected-count">{selectedIds.length} orang akan dikirim undangan</p>}
@@ -295,7 +297,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
                 </div>
               ))}
             </div>
-          ) : groups.length ? groups.map((group) => <button key={group.id} className={`conversation-row ${activeGroupId === group.id ? 'conversation-selected' : ''}`} onClick={() => { setActiveGroupId(group.id); setShowInvite(false); setNotice('') }}><span className="group-avatar"><Users size={18} /></span><span className="conversation-copy"><span className="conversation-top"><strong>{group.name}</strong><time>{group.memberCount}</time></span><span className="conversation-bottom"><span>{group.description || `${group.memberCount} anggota`}</span></span></span></button>) : <div className="inbox-empty"><span className="empty-icon"><Users size={21} /></span><strong>Belum ada grup</strong><p>Buat ruang bersama dan undang teman-temanmu.</p><button className="welcome-cta" onClick={() => setShowCreate(true)}>Buat grup <Plus size={16} /></button></div>}
+          ) : groups.length ? groups.map((group) => <button key={group.id} className={`conversation-row ${activeGroupId === group.id ? 'conversation-selected' : ''}`} onClick={() => { setActiveGroupId(group.id); setShowInvite(false); setNotice('') }}><span className="group-avatar" style={{ overflow: 'hidden' }}>{group.avatarUrl ? <img src={group.avatarUrl} alt={group.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Users size={18} />}</span><span className="conversation-copy"><span className="conversation-top"><strong>{group.name}</strong><time>{group.memberCount}</time></span><span className="conversation-bottom"><span>{group.description || `${group.memberCount} anggota`}</span></span></span></button>) : <div className="inbox-empty"><span className="empty-icon"><Users size={21} /></span><strong>Belum ada grup</strong><p>Buat ruang bersama dan undang teman-temanmu.</p><button className="welcome-cta" onClick={() => setShowCreate(true)}>Buat grup <Plus size={16} /></button></div>}
         </div>
         <footer className="profile-strip"><span className="avatar avatar-small">{initials(user.name)}</span><span className="profile-copy"><strong>{user.name}</strong><small>{user.email}</small></span><span className="profile-menu" onClick={signOut} title="Keluar"><Users size={17} /></span></footer>
       </section>
@@ -304,17 +306,20 @@ export function GroupsHub({ user, initialGroups }: Props) {
         {activeGroup ? <>
           <header className="chat-header">
             <button className="mobile-back" aria-label="Kembali ke daftar grup" onClick={() => setActiveGroupId('')}><ArrowLeft size={19} /></button>
-            <span className="group-avatar"><Users size={18} /></span>
+            <span className="group-avatar" style={{ overflow: 'hidden' }}>{activeGroup.avatarUrl ? <img src={activeGroup.avatarUrl} alt={activeGroup.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Users size={18} />}</span>
             <div className="chat-contact">
               <h2>{activeGroup.name}{activeGroupMuted && <VolumeX size={14} style={{ marginLeft: 6, verticalAlign: '-2px', opacity: .65 }} />}</h2>
-              <span>{activeGroup.memberCount} anggota · {activeGroup.description || 'Ruang obrolan bersama'}</span>
+              <span>{activeGroup.memberCount} anggota · {activeGroup.privacy === 'private' ? 'Privat' : 'Publik'} · {activeGroup.description || 'Ruang obrolan bersama'}</span>
             </div>
             <div className="chat-header-actions">
               <button className="icon-button" aria-label="Panggilan suara grup" title="Panggilan suara grup" onClick={async () => { setActiveCall('voice'); try { await sendGroupMessage(activeGroup.id, '📞 Memulai panggilan suara grup'); await mutateMessages() } catch {} }}><Phone size={18} /></button>
               <button className="icon-button" aria-label="Panggilan video grup" title="Panggilan video grup" onClick={async () => { setActiveCall('video'); try { await sendGroupMessage(activeGroup.id, '🎥 Memulai panggilan video grup'); await mutateMessages() } catch {} }}><Video size={18} /></button>
               <button className="icon-button" aria-label="Bagikan link grup" title="Bagikan link grup" onClick={() => void handleShareGroup()}><Share2 size={18} /></button>
               {activeGroup.ownerId === user.id && (
-                <button className="icon-button" aria-label="Undang anggota" title="Undang anggota (email/HP)" onClick={() => setShowInvite((v) => !v)}><UserPlus size={18} /></button>
+                <>
+                  <button className="icon-button" aria-label="Undang anggota" title="Undang anggota (email/HP)" onClick={() => setShowInvite((v) => !v)}><UserPlus size={18} /></button>
+                  <Link className="icon-button" href="/groups/manage" aria-label="Pengaturan grup" title="Pengaturan grup (logo, banner, dll)"><Settings size={18} /></Link>
+                </>
               )}
               <button className="icon-button" aria-label={activeGroupMuted ? 'Aktifkan notifikasi grup' : 'Mode silent grup'} title={activeGroupMuted ? 'Aktifkan notifikasi grup' : 'Mode silent grup'} onClick={async () => { const res = await toggleMuteThread('group', activeGroup.id); await mutateMutedGroups(); setNotice(res.muted ? 'Grup disenyapkan.' : 'Notifikasi grup diaktifkan.') }}>{activeGroupMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
             </div>
@@ -327,7 +332,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
             </form>
           )}
           <AdBanner placement="group" />
-          <div className="message-area" aria-live="polite"><div className="conversation-intro"><span className="group-avatar group-avatar-large"><Users size={21} /></span><strong>{activeGroup.name}</strong><span>{activeGroup.memberCount} anggota</span><p>Awal dari obrolan bersama yang menyenangkan.</p></div>
+          <div className="message-area" aria-live="polite"><div className="conversation-intro" style={activeGroup.bannerUrl ? { backgroundImage: `linear-gradient(rgba(0,0,0,0.42), rgba(0,0,0,0.62)), url(${activeGroup.bannerUrl})`, backgroundSize: 'cover', backgroundPosition: 'center', color: '#fff', borderRadius: 16, padding: 20 } : undefined}><span className="group-avatar group-avatar-large" style={{ overflow: 'hidden' }}>{activeGroup.avatarUrl ? <img src={activeGroup.avatarUrl} alt={activeGroup.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Users size={21} />}</span><strong>{activeGroup.name}</strong><span>{activeGroup.memberCount} anggota</span><p>Awal dari obrolan bersama yang menyenangkan.</p></div>
             {messages.map((message) => <div key={message.id} className={`message-group-row ${message.senderId === user.id ? 'message-mine' : ''}`}><div className="group-sender-name">{message.senderId === user.id ? 'Kamu' : <button type="button" onClick={() => setProfileUserId(message.senderId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit', color: 'inherit', textDecoration: 'underline' }}>{message.senderName}</button>}</div><div className={`message-bubble ${message.senderId === user.id ? 'bubble-mine' : 'bubble-theirs'}`}><p>{message.body}</p>{message.attachment && <a className="message-attachment" href={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} target="_blank" rel="noreferrer">{message.attachment.contentType.startsWith('image/') ? <img src={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} alt={message.attachment.filename} /> : <span className="file-attachment">PDF · {message.attachment.filename}</span>}</a>}<span className="message-meta"><time>{timeLabel(message.createdAt)}</time>{message.senderId === user.id && <CheckCheck size={14} aria-label={message.readAt ? 'Dibaca' : 'Terkirim'} />}</span></div></div>)}<div ref={bottomRef} /></div>
           {notice && <p className="inline-notice" role="status">{notice}</p>}
           <form className="composer" onSubmit={(event) => void submitMessage(event)}><input ref={fileRef} className="file-input-hidden" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-label="Pilih lampiran" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} /><button type="button" className="composer-tool" aria-label="Lampirkan file" onClick={() => fileRef.current?.click()}><Paperclip size={19} /></button><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleKey} rows={1} maxLength={4000} aria-label="Tulis pesan grup" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis pesan grup…'} /><button type="submit" className="send-button" aria-label="Kirim pesan grup" disabled={(!draft.trim() && !pendingFile) || busy}><Send size={17} /></button></form>

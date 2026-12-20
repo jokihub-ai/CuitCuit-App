@@ -121,6 +121,7 @@ ALTER TABLE "chat_group_members" ADD COLUMN IF NOT EXISTS "isMuted" boolean DEFA
 ALTER TABLE "community_pages" ADD COLUMN IF NOT EXISTS "avatarUrl" text DEFAULT '' NOT NULL;
 ALTER TABLE "community_pages" ADD COLUMN IF NOT EXISTS "bannerUrl" text DEFAULT '' NOT NULL;
 ALTER TABLE "community_pages" ADD COLUMN IF NOT EXISTS "category" text DEFAULT 'Komunitas' NOT NULL;
+ALTER TABLE "community_pages" ADD COLUMN IF NOT EXISTS "privacy" text DEFAULT 'public' NOT NULL;
 ALTER TABLE "community_pages" ADD COLUMN IF NOT EXISTS "viewCount" integer DEFAULT 0 NOT NULL;
 
 CREATE TABLE IF NOT EXISTS "bank_accounts" (

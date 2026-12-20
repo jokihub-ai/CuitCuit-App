@@ -18,6 +18,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
   const [name, setName] = useState(current?.name ?? '')
   const [description, setDescription] = useState(current?.description ?? '')
   const [category, setCategory] = useState(current?.category ?? 'Komunitas')
+  const [privacy, setPrivacy] = useState<'public' | 'private'>(current?.privacy === 'private' ? 'private' : 'public')
   const [avatarUrl, setAvatarUrl] = useState(current?.avatarUrl ?? '')
   const [bannerUrl, setBannerUrl] = useState(current?.bannerUrl ?? '')
   const [msg, setMsg] = useState('')
@@ -28,6 +29,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
     setName(p.name)
     setDescription(p.description)
     setCategory(p.category)
+    setPrivacy(p.privacy === 'private' ? 'private' : 'public')
     setAvatarUrl(p.avatarUrl)
     setBannerUrl(p.bannerUrl)
     setMsg('')
@@ -58,6 +60,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
         name,
         description,
         category,
+        privacy,
         avatarUrl,
         bannerUrl,
       })
@@ -106,7 +109,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
                     </div>
                     <div style={{ paddingBottom: 4 }}>
                       <strong style={{ fontSize: 16 }}>{name}</strong>
-                      <div className="hc-muted">@{current.slug} · {category} · Umur {current.ageDays}/60 hari · <Eye size={12} style={{ display: 'inline', verticalAlign: '-2px' }} /> {current.viewCount.toLocaleString('id-ID')} views</div>
+                      <div className="hc-muted">@{current.slug} · {category} · {privacy === 'private' ? 'Halaman Privat' : 'Halaman Publik'} · Umur {current.ageDays}/60 hari · <Eye size={12} style={{ display: 'inline', verticalAlign: '-2px' }} /> {current.viewCount.toLocaleString('id-ID')} views</div>
                     </div>
                   </div>
                 </div>
@@ -115,6 +118,12 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
                   <h3>Pengaturan Halaman</h3>
                   <label>Nama Halaman<input value={name} onChange={(e) => setName(e.target.value)} required /></label>
                   <label>Deskripsi<input value={description} onChange={(e) => setDescription(e.target.value)} /></label>
+                  <label>Privasi Halaman
+                    <select value={privacy} onChange={(e) => setPrivacy(e.target.value as 'public' | 'private')}>
+                      <option value="public">Publik (Muncul di daftar & pencarian komunitas)</option>
+                      <option value="private">Privat (Hanya pemilik, pengikut, atau lewat link/undangan)</option>
+                    </select>
+                  </label>
                   <label>Kategori
                     <select value={category} onChange={(e) => setCategory(e.target.value)}>
                       <option value="Komunitas">Komunitas</option>

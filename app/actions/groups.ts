@@ -18,6 +18,9 @@ export type GroupSummary = {
   name: string
   description: string
   ownerId: string
+  avatarUrl: string
+  bannerUrl: string
+  privacy: string
   updatedAt: Date
   memberCount: number
 }
@@ -48,7 +51,7 @@ export async function getGroups(): Promise<GroupSummary[]> {
   return groups.map((group) => ({ ...group, memberCount: countByGroup.get(group.id) ?? 0 }))
 }
 
-export async function createGroup(name: string, description: string, memberIds: string[]) {
+export async function createGroup(name: string, description: string, memberIds: string[], privacy: 'public' | 'private' = 'public') {
   const user = await requireUser()
   const cleanName = typeof name === 'string' ? name.trim() : ''
   const cleanDescription = typeof description === 'string' ? description.trim() : ''
@@ -72,6 +75,7 @@ export async function createGroup(name: string, description: string, memberIds: 
       name: cleanName,
       description: cleanDescription,
       ownerId: user.id,
+      privacy: privacy === 'private' ? 'private' : 'public',
       shareToken: crypto.randomUUID().replace(/-/g, ''),
     })
     await tx.insert(chatGroupMembers).values({
@@ -231,15 +235,17 @@ export async function searchGroupsByName(query: string): Promise<GroupSearchResu
   }
   const inviteMap = new Map(invites.map((i) => [i.targetId, i.id]))
 
-  return found.map((grp) => ({
-    id: grp.id,
-    name: grp.name,
-    description: grp.description,
-    privacy: grp.privacy,
-    memberCount: countMap.get(grp.id) ?? 0,
-    isMember: memberSet.has(grp.id),
-    pendingInvitationId: inviteMap.get(grp.id) ?? null,
-  }))
+  return found
+    .filter((grp) => grp.privacy !== 'private' || memberSet.has(grp.id) || inviteMap.has(grp.id))
+    .map((grp) => ({
+      id: grp.id,
+      name: grp.name,
+      description: grp.description,
+      privacy: grp.privacy,
+      memberCount: countMap.get(grp.id) ?? 0,
+      isMember: memberSet.has(grp.id),
+      pendingInvitationId: inviteMap.get(grp.id) ?? null,
+    }))
 }
 
 export async function getGroupByShareToken(token: string) {

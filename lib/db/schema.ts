@@ -141,6 +141,7 @@ export const communityPages = pgTable('community_pages', {
   avatarUrl: text('avatarUrl').notNull().default(''),
   bannerUrl: text('bannerUrl').notNull().default(''),
   category: text('category').notNull().default('Komunitas'),
+  privacy: text('privacy').notNull().default('public'),
   viewCount: integer('viewCount').notNull().default(0),
   shareToken: text('shareToken').notNull().default(''),
   createdAt: timestamp('createdAt').notNull().defaultNow(),

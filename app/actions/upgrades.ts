@@ -310,6 +310,7 @@ export type PageManageItem = {
   slug: string
   description: string
   category: string
+  privacy: string
   avatarUrl: string
   bannerUrl: string
   viewCount: number
@@ -330,6 +331,7 @@ export async function getMyPagesForManage(): Promise<PageManageItem[]> {
     slug: p.slug,
     description: p.description,
     category: p.category,
+    privacy: p.privacy,
     avatarUrl: p.avatarUrl,
     bannerUrl: p.bannerUrl,
     viewCount: p.viewCount,
@@ -342,6 +344,7 @@ export async function updatePageSettings(input: {
   name: string
   description: string
   category: string
+  privacy?: 'public' | 'private'
   avatarUrl?: string
   bannerUrl?: string
 }) {
@@ -358,6 +361,7 @@ export async function updatePageSettings(input: {
       name: input.name.trim().slice(0, 80) || page.name,
       description: input.description.trim().slice(0, 400),
       category: input.category.trim().slice(0, 40) || 'Komunitas',
+      privacy: input.privacy === 'private' ? 'private' : input.privacy === 'public' ? 'public' : page.privacy,
       avatarUrl: input.avatarUrl !== undefined ? sanitizeImageUrl(input.avatarUrl) : page.avatarUrl,
       bannerUrl: input.bannerUrl !== undefined ? sanitizeImageUrl(input.bannerUrl) : page.bannerUrl,
       updatedAt: new Date(),

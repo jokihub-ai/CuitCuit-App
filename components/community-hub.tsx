@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRef, useState, type FormEvent } from 'react'
 import useSWR from 'swr'
-import { ArrowLeft, Check, Globe2, ImagePlus, MessageCircle, Plus, Search, Send, Share2, UserPlus, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, Globe2, ImagePlus, MessageCircle, Plus, Search, Send, Settings, Share2, UserPlus, Users, X } from 'lucide-react'
 import {
   createCommunityPage,
   createPost,
@@ -51,6 +51,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
   const [showPageForm, setShowPageForm] = useState(false)
   const [pageName, setPageName] = useState('')
   const [pageDescription, setPageDescription] = useState('')
+  const [pagePrivacy, setPagePrivacy] = useState<'public' | 'private'>('public')
   const [pageQuery, setPageQuery] = useState('')
   const [pageResults, setPageResults] = useState<PageSearchResult[]>([])
   const [searchingPages, setSearchingPages] = useState(false)
@@ -104,7 +105,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
     setBusy(true)
     setNotice('')
     try {
-      await createCommunityPage(pageName, pageDescription)
+      await createCommunityPage(pageName, pageDescription, pagePrivacy)
       await mutate()
       setPageName('')
       setPageDescription('')
@@ -199,13 +200,17 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
             {focusedPage ? (
               <section className="page-profile-card">
                 <Link href="/community" className="back-to-community"><ArrowLeft size={14} /> Semua halaman</Link>
-                <span className="page-emblem"><Globe2 size={21} /></span>
+                {focusedPage.bannerUrl && <div style={{ width: '100%', height: 110, borderRadius: 12, marginBottom: 10, background: `center/cover url(${focusedPage.bannerUrl})` }} />}
+                <span className="page-emblem" style={{ overflow: 'hidden' }}>{focusedPage.avatarUrl ? <img src={focusedPage.avatarUrl} alt={focusedPage.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={21} />}</span>
                 <span className="section-kicker">HALAMAN KOMUNITAS</span>
                 <h2>{focusedPage.name}</h2>
                 <p>{focusedPage.description || 'Halaman untuk berbagi kabar dan membangun komunitas.'}</p>
-                <div className="page-count"><Users size={15} />{focusedPage.followerCount} pengikut</div>
+                <div className="page-count"><Users size={15} />{focusedPage.followerCount} pengikut · {focusedPage.privacy === 'private' ? 'Privat' : 'Publik'}</div>
                 {focusedPage.ownerId === user.id ? (
                   <div className="hc-field-stack" style={{ marginTop: 12, width: '100%' }}>
+                    <Link className="hc-btn-small" href="/community/manage">
+                      <Settings size={14} /> Pengaturan Halaman (Logo/Banner)
+                    </Link>
                     <button type="button" className="hc-btn-small" onClick={() => void handleSharePage(focusedPage.id)}>
                       <Share2 size={14} /> Bagikan Link Halaman
                     </button>
@@ -224,7 +229,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
               </section>
             ) : (
               <>
-                <div className="community-sidebar-heading"><div><span className="section-kicker">TEMUKAN HALAMAN</span><h2>Halaman</h2></div><button className="new-chat-button" aria-label="Buat halaman komunitas" onClick={() => setShowPageForm((value) => !value)}><Plus size={18} /></button></div>
+                <div className="community-sidebar-heading"><div><span className="section-kicker">TEMUKAN HALAMAN</span><h2>Halaman</h2></div><div style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Link className="new-chat-button" href="/community/manage" aria-label="Pengaturan halaman" title="Pengaturan halaman (logo, banner, dll)"><Settings size={16} /></Link><button className="new-chat-button" aria-label="Buat halaman komunitas" onClick={() => setShowPageForm((value) => !value)}><Plus size={18} /></button></div></div>
                 <label className="search-box" htmlFor="page-name-search" style={{ marginBottom: 10 }}>
                   <Search size={15} aria-hidden="true" />
                   <input id="page-name-search" type="search" value={pageQuery} onChange={(e) => void findPages(e.target.value)} placeholder="Cari nama halaman" autoComplete="off" />
@@ -246,7 +251,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
                   </div>
                 )}
 
-                {showPageForm && <form className="page-create-form" onSubmit={(event) => void submitPage(event)}><label className="form-field"><span>Nama halaman</span><input required minLength={2} maxLength={60} value={pageName} onChange={(event) => setPageName(event.target.value)} placeholder="Nama komunitas" /></label><label className="form-field"><span>Deskripsi</span><textarea maxLength={240} rows={3} value={pageDescription} onChange={(event) => setPageDescription(event.target.value)} placeholder="Apa yang dibagikan halaman ini?" /></label><button className="auth-submit" disabled={busy}>{busy ? 'Membuat…' : 'Buat halaman'}</button></form>}
+                {showPageForm && <form className="page-create-form" onSubmit={(event) => void submitPage(event)}><label className="form-field"><span>Nama halaman</span><input required minLength={2} maxLength={60} value={pageName} onChange={(event) => setPageName(event.target.value)} placeholder="Nama komunitas" /></label><label className="form-field"><span>Deskripsi</span><textarea maxLength={240} rows={3} value={pageDescription} onChange={(event) => setPageDescription(event.target.value)} placeholder="Apa yang dibagikan halaman ini?" /></label><label className="form-field"><span>Privasi</span><select value={pagePrivacy} onChange={(e) => setPagePrivacy(e.target.value as 'public' | 'private')}><option value="public">Publik (Muncul di daftar & pencarian)</option><option value="private">Privat (Hanya lewat link / undangan)</option></select></label><button className="auth-submit" disabled={busy}>{busy ? 'Membuat…' : 'Buat halaman'}</button></form>}
 
                 {showingPageSearch ? (
                   <div className="page-list">
@@ -273,7 +278,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
                     {data.pages.length ? data.pages.map((page) => (
                       <article key={page.id} className="page-list-item">
                         <Link href={`/community/${page.slug}`} className="page-list-link">
-                          <span className="page-emblem page-emblem-small"><Globe2 size={16} /></span>
+                          <span className="page-emblem page-emblem-small" style={{ overflow: 'hidden' }}>{page.avatarUrl ? <img src={page.avatarUrl} alt={page.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={16} />}</span>
                           <span><strong>{page.name}</strong><small>{page.followerCount} pengikut</small></span>
                         </Link>
                         {page.ownerId === user.id ? (
