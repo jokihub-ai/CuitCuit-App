@@ -4,7 +4,8 @@ import crypto from 'node:crypto'
 import { headers } from 'next/headers'
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
-import { db } from '@/lib/db'
+import { db, pool } from '@/lib/db'
+import { ensurePageModeratorsTable } from '@/app/actions/moderators'
 import { maskEmail } from '@/lib/utils'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
 import {
@@ -212,6 +213,7 @@ export type GroupManageItem = {
   privacy: string
   ageDays: number
   activeMembers: number
+  myRole: 'owner' | 'moderator'
   members: Array<{
     memberId: string
     userId: string
@@ -224,11 +226,30 @@ export type GroupManageItem = {
 
 export async function getMyGroupsForManage(): Promise<GroupManageItem[]> {
   const user = await requireUser()
-  const groups = await db
+  const modRows = await db
+    .select({ groupId: chatGroupMembers.groupId })
+    .from(chatGroupMembers)
+    .where(and(eq(chatGroupMembers.userId, user.id), eq(chatGroupMembers.role, 'moderator')))
+  const modGroupIds = modRows.map((r) => r.groupId)
+
+  const ownedGroups = await db
     .select()
     .from(chatGroups)
     .where(eq(chatGroups.ownerId, user.id))
     .orderBy(desc(chatGroups.createdAt))
+  const modGroups = modGroupIds.length
+    ? await db
+        .select()
+        .from(chatGroups)
+        .where(inArray(chatGroups.id, modGroupIds))
+        .orderBy(desc(chatGroups.createdAt))
+    : []
+  const groupSeen = new Set<string>()
+  const groups = [...ownedGroups, ...modGroups].filter((g) => {
+    if (groupSeen.has(g.id)) return false
+    groupSeen.add(g.id)
+    return true
+  })
 
   if (groups.length === 0) return []
   const groupIds = groups.map((g) => g.id)
@@ -263,6 +284,7 @@ export async function getMyGroupsForManage(): Promise<GroupManageItem[]> {
     privacy: g.privacy,
     ageDays: daysSince(g.createdAt),
     activeMembers: activeByGroup.get(g.id)?.size ?? 0,
+    myRole: g.ownerId === user.id ? 'owner' : 'moderator',
     members: members
       .filter((m) => m.groupId === g.id)
       .map((m) => ({
@@ -310,16 +332,27 @@ export async function updateGroupSettings(input: {
 export async function toggleMuteGroupMember(groupId: string, targetUserId: string) {
   const user = await requireUser()
   const [group] = await db
-    .select({ id: chatGroups.id })
+    .select({ id: chatGroups.id, ownerId: chatGroups.ownerId })
     .from(chatGroups)
-    .where(and(eq(chatGroups.id, groupId), eq(chatGroups.ownerId, user.id)))
-  if (!group) throw new Error('Hanya pemilik grup yang dapat membisukan anggota.')
+    .where(eq(chatGroups.id, groupId))
+  if (!group) throw new Error('Grup tidak ditemukan.')
+
+  const isOwner = group.ownerId === user.id
+  if (!isOwner) {
+    const [mod] = await db
+      .select({ id: chatGroupMembers.id })
+      .from(chatGroupMembers)
+      .where(and(eq(chatGroupMembers.groupId, groupId), eq(chatGroupMembers.userId, user.id), eq(chatGroupMembers.role, 'moderator')))
+    if (!mod) throw new Error('Hanya pemilik atau moderator grup yang dapat membisukan anggota.')
+  }
 
   const [member] = await db
     .select()
     .from(chatGroupMembers)
     .where(and(eq(chatGroupMembers.groupId, groupId), eq(chatGroupMembers.userId, targetUserId)))
   if (!member) throw new Error('Anggota tidak ditemukan.')
+  if (member.role === 'owner') throw new Error('Tidak dapat membisukan pemilik grup.')
+  if (!isOwner && member.role === 'moderator') throw new Error('Moderator tidak dapat membisukan sesama moderator.')
 
   const nextMuted = !member.isMuted
   await db
@@ -333,10 +366,26 @@ export async function removeGroupMember(groupId: string, targetUserId: string) {
   const user = await requireUser()
   if (targetUserId === user.id) throw new Error('Tidak dapat mengeluarkan diri sendiri.')
   const [group] = await db
-    .select({ id: chatGroups.id })
+    .select({ id: chatGroups.id, ownerId: chatGroups.ownerId })
     .from(chatGroups)
-    .where(and(eq(chatGroups.id, groupId), eq(chatGroups.ownerId, user.id)))
-  if (!group) throw new Error('Hanya pemilik grup yang dapat mengeluarkan anggota.')
+    .where(eq(chatGroups.id, groupId))
+  if (!group) throw new Error('Grup tidak ditemukan.')
+
+  const isOwner = group.ownerId === user.id
+  if (!isOwner) {
+    const [mod] = await db
+      .select({ id: chatGroupMembers.id })
+      .from(chatGroupMembers)
+      .where(and(eq(chatGroupMembers.groupId, groupId), eq(chatGroupMembers.userId, user.id), eq(chatGroupMembers.role, 'moderator')))
+    if (!mod) throw new Error('Hanya pemilik atau moderator grup yang dapat mengeluarkan anggota.')
+  }
+
+  const [target] = await db
+    .select({ role: chatGroupMembers.role })
+    .from(chatGroupMembers)
+    .where(and(eq(chatGroupMembers.groupId, groupId), eq(chatGroupMembers.userId, targetUserId)))
+  if (target?.role === 'owner') throw new Error('Tidak dapat mengeluarkan pemilik grup.')
+  if (!isOwner && target?.role === 'moderator') throw new Error('Moderator tidak dapat mengeluarkan sesama moderator.')
 
   await db
     .delete(chatGroupMembers)
@@ -359,15 +408,38 @@ export type PageManageItem = {
   bannerUrl: string
   viewCount: number
   ageDays: number
+  myRole: 'owner' | 'moderator'
 }
 
 export async function getMyPagesForManage(): Promise<PageManageItem[]> {
   const user = await requireUser()
-  const rows = await db
+  await ensurePageModeratorsTable()
+
+  const modRes = await pool.query<{ pageId: string }>(
+    `SELECT "pageId" FROM "page_moderators" WHERE "userId" = $1`,
+    [user.id],
+  )
+  const modPageIds = modRes.rows.map((r) => r.pageId)
+
+  const ownedRows = await db
     .select()
     .from(communityPages)
     .where(eq(communityPages.ownerId, user.id))
     .orderBy(desc(communityPages.createdAt))
+  const modRows = modPageIds.length
+    ? await db
+        .select()
+        .from(communityPages)
+        .where(inArray(communityPages.id, modPageIds))
+        .orderBy(desc(communityPages.createdAt))
+    : []
+
+  const seen = new Set<string>()
+  const rows = [...ownedRows, ...modRows].filter((p) => {
+    if (seen.has(p.id)) return false
+    seen.add(p.id)
+    return true
+  })
 
   return rows.map((p) => ({
     id: p.id,
@@ -380,6 +452,7 @@ export async function getMyPagesForManage(): Promise<PageManageItem[]> {
     bannerUrl: p.bannerUrl,
     viewCount: p.viewCount,
     ageDays: daysSince(p.createdAt),
+    myRole: p.ownerId === user.id ? 'owner' : 'moderator',
   }))
 }
 
@@ -396,8 +469,18 @@ export async function updatePageSettings(input: {
   const [page] = await db
     .select()
     .from(communityPages)
-    .where(and(eq(communityPages.id, input.pageId), eq(communityPages.ownerId, user.id)))
-  if (!page) throw new Error('Halaman tidak ditemukan atau Anda bukan pemiliknya.')
+    .where(eq(communityPages.id, input.pageId))
+  if (!page) throw new Error('Halaman tidak ditemukan.')
+  if (page.ownerId !== user.id) {
+    await ensurePageModeratorsTable()
+    const modCheck = await pool.query<{ id: string }>(
+      `SELECT "id" FROM "page_moderators" WHERE "pageId" = $1 AND "userId" = $2 LIMIT 1`,
+      [input.pageId, user.id],
+    )
+    if (modCheck.rows.length === 0) {
+      throw new Error('Hanya pemilik atau moderator halaman yang dapat mengubah pengaturan.')
+    }
+  }
 
   await db
     .update(communityPages)

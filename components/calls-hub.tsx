@@ -3,12 +3,13 @@
 import { type FormEvent, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  ContactRound, MessageCircle, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing,
+  Check, ContactRound, MessageCircle, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing,
   Search, Smartphone, Trash2, UserPlus, Users, Video, X,
 } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import { CallModal } from '@/components/call-modal'
 import { GroupCallModal } from '@/components/group-call-modal'
+import { MultiCallModal } from '@/components/multi-call-modal'
 import { getCallHistory, type CallHistoryItem } from '@/app/actions/calls'
 import { startConversation } from '@/app/actions/chat'
 import {
@@ -38,6 +39,12 @@ type ActiveGroupCall = {
   kind: 'group'
   groupId: string
   groupName: string
+  callType: 'voice' | 'video'
+}
+
+type ActiveMultiCall = {
+  kind: 'multi'
+  calleeIds: string[]
   callType: 'voice' | 'video'
 }
 
@@ -85,8 +92,10 @@ export function CallsHub({
   const [contacts, setContacts] = useState<ContactItem[]>(initialContacts)
   const [filter, setFilter] = useState<CallFilter>('all')
   const [query, setQuery] = useState('')
-  const [activeCall, setActiveCall] = useState<ActivePersonalCall | ActiveGroupCall | null>(null)
+  const [activeCall, setActiveCall] = useState<ActivePersonalCall | ActiveGroupCall | ActiveMultiCall | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [multiPickerOpen, setMultiPickerOpen] = useState(false)
+  const [selectedPeerIds, setSelectedPeerIds] = useState<string[]>([])
 
   // Contacts form state
   const [name, setName] = useState('')
@@ -115,6 +124,28 @@ export function CallsHub({
       || (c.email ?? '').toLowerCase().includes(q),
     )
   }, [contacts, query])
+
+  const matchedContacts = useMemo(
+    () => contacts.filter((c) => Boolean(c.matchedUserId)),
+    [contacts],
+  )
+
+  function toggleSelectPeer(userId: string) {
+    setSelectedPeerIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId],
+    )
+  }
+
+  function startMultiCall(callType: 'voice' | 'video') {
+    if (selectedPeerIds.length === 0) return
+    setMultiPickerOpen(false)
+    setActiveCall({
+      kind: 'multi',
+      calleeIds: selectedPeerIds,
+      callType,
+    })
+    setSelectedPeerIds([])
+  }
 
   async function refreshHistory() {
     setRefreshing(true)
@@ -223,14 +254,23 @@ export function CallsHub({
             <p>Riwayat panggilan suara/video serta daftar kontak ponsel dalam satu tempat.</p>
           </div>
           {tab === 'history' ? (
-            <button
-              type="button"
-              className="hc-btn-small"
-              onClick={() => void refreshHistory()}
-              disabled={refreshing}
-            >
-              {refreshing ? 'Memuat…' : 'Segarkan'}
-            </button>
+            <div className="hc-row-actions">
+              <button
+                type="button"
+                className="hc-btn-primary"
+                onClick={() => { setSelectedPeerIds([]); setMultiPickerOpen(true) }}
+              >
+                <Users size={15} /> Panggil Banyak
+              </button>
+              <button
+                type="button"
+                className="hc-btn-small"
+                onClick={() => void refreshHistory()}
+                disabled={refreshing}
+              >
+                {refreshing ? 'Memuat…' : 'Segarkan'}
+              </button>
+            </div>
           ) : (
             <button
               type="button"
@@ -534,6 +574,96 @@ export function CallsHub({
           callType={activeCall.callType}
           onClose={handleCloseCall}
         />
+      )}
+
+      {activeCall?.kind === 'multi' && (
+        <MultiCallModal
+          currentUserId={currentUserId}
+          callType={activeCall.callType}
+          mode="outgoing"
+          calleeIds={activeCall.calleeIds}
+          onClose={handleCloseCall}
+        />
+      )}
+
+      {multiPickerOpen && (
+        <div
+          className="hc-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pilih beberapa kontak untuk dipanggil sekaligus"
+          onClick={() => setMultiPickerOpen(false)}
+        >
+          <div className="hc-multi-picker-card" onClick={(e) => e.stopPropagation()}>
+            <div className="hc-multi-picker-head">
+              <div>
+                <h3>Panggil Banyak Orang</h3>
+                <p className="hc-muted">Pilih hingga 8 kontak (misal 4 orang sekaligus) dalam 1 panggilan.</p>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setMultiPickerOpen(false)}
+                aria-label="Tutup"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {matchedContacts.length === 0 ? (
+              <p className="hc-muted">
+                Belum ada kontak yang terhubung ke akun Cuit Cuit. Sinkronkan atau tambahkan kontak terlebih dahulu.
+              </p>
+            ) : (
+              <ul className="hc-multi-picker-list">
+                {matchedContacts.map((c) => {
+                  const uid = c.matchedUserId!
+                  const checked = selectedPeerIds.includes(uid)
+                  return (
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        className={`hc-multi-picker-item ${checked ? 'is-selected' : ''}`}
+                        onClick={() => toggleSelectPeer(uid)}
+                      >
+                        <span className="avatar avatar-small">{initials(c.displayName)}</span>
+                        <span className="hc-multi-picker-copy">
+                          <strong>{c.displayName}</strong>
+                          <small>{c.phone || (c.email ? maskEmail(c.email) : 'Anggota Cuit Cuit')}</small>
+                        </span>
+                        <span className={`hc-check-circle ${checked ? 'is-checked' : ''}`}>
+                          {checked && <Check size={13} />}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+
+            <div className="hc-multi-picker-footer">
+              <span className="hc-muted">{selectedPeerIds.length} dipilih</span>
+              <div className="hc-row-actions">
+                <button
+                  type="button"
+                  className="hc-btn-small"
+                  disabled={selectedPeerIds.length === 0}
+                  onClick={() => startMultiCall('voice')}
+                >
+                  <Phone size={14} /> Suara
+                </button>
+                <button
+                  type="button"
+                  className="hc-btn-primary"
+                  disabled={selectedPeerIds.length === 0}
+                  onClick={() => startMultiCall('video')}
+                >
+                  <Video size={14} /> Video
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   )

@@ -1017,3 +1017,500 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .hc-circle-btn.is-answer {
   background: #16a34a;
 }
+
+
+/* ---------- WhatsApp-Style Call UI & Mobile Fullscreen ---------- */
+@keyframes wa-ring-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(37, 211, 102, 0.45); }
+  70% { box-shadow: 0 0 0 22px rgba(37, 211, 102, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(37, 211, 102, 0); }
+}
+
+.hc-wa-call-card {
+  position: relative;
+  overflow: hidden;
+  padding: 26px 22px;
+  background: linear-gradient(180deg, #0b141a 0%, #102a25 55%, #0b141a 100%);
+}
+
+.hc-wa-call-card.is-video {
+  padding: 0;
+  min-height: 460px;
+  width: min(100%, 420px);
+}
+
+.hc-wa-call-top {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.hc-wa-call-card.is-video .hc-wa-call-top {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  padding: 22px 16px 36px;
+  background: linear-gradient(180deg, rgba(11, 20, 26, 0.82) 0%, rgba(11, 20, 26, 0) 100%);
+}
+
+.hc-wa-call-top h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
+}
+
+.hc-wa-voice-center {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  padding: 28px 0;
+}
+
+.hc-wa-avatar {
+  width: 86px;
+  height: 86px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #108b78, #0f766e);
+  color: #ffffff;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+}
+
+.hc-wa-avatar-lg {
+  width: 112px;
+  height: 112px;
+  font-size: 36px;
+}
+
+.hc-wa-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hc-wa-avatar.is-ringing {
+  animation: wa-ring-pulse 1.8s ease-out infinite;
+}
+
+.hc-wa-video-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 460px;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: #0b141a;
+}
+
+.hc-wa-call-card.is-video .hc-video-waiting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: #cbd5e1;
+  font-size: 13px;
+}
+
+.hc-wa-pip {
+  top: 78px;
+  right: 12px;
+  bottom: auto;
+  width: 96px;
+  height: 132px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.78);
+  z-index: 4;
+}
+
+.hc-wa-call-bottom {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.hc-wa-call-card.is-video .hc-wa-call-bottom {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 28px 16px 22px;
+  background: linear-gradient(0deg, rgba(11, 20, 26, 0.86) 0%, rgba(11, 20, 26, 0) 100%);
+}
+
+.hc-wa-warn-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 300px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 28, 0.78);
+}
+
+.hc-wa-dock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 0;
+  padding: 12px 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.hc-wa-btn {
+  width: 54px;
+  height: 54px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.hc-wa-btn.is-off {
+  background: #ffffff;
+  color: #0b141a;
+}
+
+.hc-wa-btn.is-hangup {
+  background: #ea0038;
+  color: #ffffff;
+}
+
+.hc-wa-btn-lg {
+  width: 64px;
+  height: 64px;
+}
+
+.hc-wa-btn-lg.is-hangup {
+  background: #ea0038;
+  color: #ffffff;
+}
+
+.hc-wa-btn-lg.is-answer {
+  background: #25d366;
+  color: #ffffff;
+}
+
+.hc-wa-incoming-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 54px;
+  margin-top: 0;
+}
+
+.hc-wa-action-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #e2e8f0;
+}
+
+@media (max-width: 720px) {
+  .hc-wa-call-backdrop,
+  .hc-wa-incoming {
+    padding: 0 !important;
+    align-items: stretch;
+    justify-items: stretch;
+    background: #0b141a;
+  }
+
+  .hc-wa-call-card,
+  .hc-wa-call-card.is-video,
+  .hc-wa-incoming-card {
+    width: 100vw;
+    max-width: 100vw !important;
+    height: 100dvh;
+    min-height: 100dvh;
+    border-radius: 0;
+    justify-content: space-between;
+    padding: calc(34px + env(safe-area-inset-top, 0px)) 20px calc(28px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(180deg, #0b141a 0%, #102a25 55%, #0b141a 100%);
+  }
+
+  .hc-wa-call-card.is-video {
+    padding: 0;
+  }
+
+  .hc-wa-call-card.is-video .hc-wa-video-stage {
+    width: 100vw;
+    height: 100dvh;
+    min-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .hc-wa-call-card.is-video .hc-wa-call-top {
+    padding: calc(28px + env(safe-area-inset-top, 0px)) 20px 40px;
+  }
+
+  .hc-wa-call-card.is-video .hc-wa-call-bottom {
+    padding: 36px 20px calc(28px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .hc-wa-pip {
+    top: calc(96px + env(safe-area-inset-top, 0px));
+    right: 14px;
+    width: 104px;
+    height: 148px;
+    border-radius: 16px;
+  }
+
+  .hc-wa-avatar-lg {
+    width: 138px;
+    height: 138px;
+    font-size: 44px;
+  }
+
+  .hc-wa-call-top h2 {
+    font-size: 28px;
+  }
+
+  .hc-wa-dock {
+    width: min(100%, 300px);
+    padding: 14px 20px;
+    gap: 22px;
+  }
+
+  .hc-wa-btn {
+    width: 58px;
+    height: 58px;
+  }
+
+  .hc-wa-btn-lg {
+    width: 68px;
+    height: 68px;
+  }
+
+  .hc-wa-incoming-actions {
+    gap: 72px;
+  }
+}
+
+
+/* ---------- Multi-Party Call Grid & Picker ---------- */
+.hc-multi-call-card {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 560px);
+  min-height: 520px;
+  padding: 18px 14px 20px;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.hc-multi-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.hc-multi-grid {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 8px;
+  min-height: 280px;
+  width: 100%;
+  align-content: stretch;
+}
+
+.hc-multi-tile {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #132c27;
+  display: grid;
+  place-items: center;
+  min-height: 140px;
+}
+
+.hc-multi-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hc-multi-video.is-mirror {
+  transform: scaleX(-1);
+}
+
+.hc-multi-avatar-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.hc-multi-status {
+  font-size: 11px;
+  color: #b7d2cb;
+}
+
+.hc-multi-label {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(11, 20, 26, 0.72);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.hc-multi-bottom {
+  position: relative !important;
+  padding: 8px 0 0 !important;
+  background: none !important;
+}
+
+.hc-multi-picker-card {
+  width: min(100%, 420px);
+  max-height: 82dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
+}
+
+.hc-multi-picker-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hc-multi-picker-head h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+
+.hc-multi-picker-head p {
+  margin: 0;
+}
+
+.hc-multi-picker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  max-height: 46dvh;
+}
+
+.hc-multi-picker-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 11px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: #fbfcfc;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hc-multi-picker-item.is-selected {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+
+.hc-multi-picker-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.hc-multi-picker-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.hc-multi-picker-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.hc-check-circle {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 2px solid #cbd5e1;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: #fff;
+}
+
+.hc-check-circle.is-checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.hc-multi-picker-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 720px) {
+  .hc-multi-call-card {
+    width: 100vw;
+    height: 100dvh;
+    min-height: 100dvh;
+    border-radius: 0;
+    padding: calc(18px + env(safe-area-inset-top, 0px)) 10px calc(22px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .hc-multi-grid {
+    gap: 6px;
+  }
+
+  .hc-multi-tile {
+    border-radius: 14px;
+    min-height: 0;
+  }
+}

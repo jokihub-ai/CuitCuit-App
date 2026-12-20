@@ -4,11 +4,12 @@ import { type ChangeEvent, type FormEvent, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft, MessageCircle, Phone, Save, Settings, UserMinus, Volume2, VolumeX,
+  ArrowLeft, MessageCircle, Phone, Save, Settings, Shield, ShieldOff, UserMinus, Volume2, VolumeX,
 } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import { CallModal } from '@/components/call-modal'
 import { startConversation } from '@/app/actions/chat'
+import { setGroupMemberRole } from '@/app/actions/moderators'
 import {
   getMyGroupsForManage,
   removeGroupMember,
@@ -180,7 +181,12 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
                     {current.members.map((m) => (
                       <li key={m.memberId} className="hc-list-row">
                         <div>
-                          <strong>{m.name} {m.role === 'owner' && <span className="hc-pill">Admin</span>} {m.isMuted && <span className="hc-pill">Dibisukan</span>}</strong>
+                          <strong>
+                            {m.name}{' '}
+                            {m.role === 'owner' && <span className="hc-pill">Admin</span>}{' '}
+                            {m.role === 'moderator' && <span className="hc-pill" style={{ background: 'var(--accent)', color: 'var(--primary)' }}>Moderator</span>}{' '}
+                            {m.isMuted && <span className="hc-pill">Dibisukan</span>}
+                          </strong>
                           <div className="hc-muted">{maskEmail(m.email)}</div>
                         </div>
                         {m.role !== 'owner' && (
@@ -203,10 +209,37 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
                             >
                               <Phone size={13} /> Call
                             </button>
+                            {current.myRole === 'owner' && (
+                              <button
+                                type="button"
+                                className="hc-btn-small"
+                                title={m.role === 'moderator' ? `Lepas moderator ${m.name}` : `Jadikan ${m.name} moderator`}
+                                onClick={async () => {
+                                  try {
+                                    const nextRole = m.role === 'moderator' ? 'member' : 'moderator'
+                                    await setGroupMemberRole(current.id, m.userId, nextRole)
+                                    await refresh()
+                                    setMsg(nextRole === 'moderator' ? `${m.name} kini menjadi moderator grup.` : `Status moderator ${m.name} dilepas.`)
+                                  } catch (err) {
+                                    setMsg(err instanceof Error ? err.message : 'Gagal mengubah peran anggota.')
+                                  }
+                                }}
+                              >
+                                {m.role === 'moderator' ? <><ShieldOff size={13} /> Lepas Mod</> : <><Shield size={13} /> Jadikan Mod</>}
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="hc-btn-small"
-                              onClick={async () => { await toggleMuteGroupMember(current.id, m.userId); await refresh(); setMsg(`Status bisu ${m.name} diperbarui.`) }}
+                              onClick={async () => {
+                                try {
+                                  await toggleMuteGroupMember(current.id, m.userId)
+                                  await refresh()
+                                  setMsg(`Status bisu ${m.name} diperbarui.`)
+                                } catch (err) {
+                                  setMsg(err instanceof Error ? err.message : 'Gagal membisukan anggota.')
+                                }
+                              }}
                             >
                               {m.isMuted ? <><Volume2 size={13} /> Unmute</> : <><VolumeX size={13} /> Mute</>}
                             </button>
@@ -215,7 +248,15 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
                               className="hc-icon-danger"
                               title="Keluarkan dari grup"
                               aria-label={`Keluarkan ${m.name} dari grup`}
-                              onClick={async () => { await removeGroupMember(current.id, m.userId); await refresh(); setMsg(`${m.name} dikeluarkan dari grup.`) }}
+                              onClick={async () => {
+                                try {
+                                  await removeGroupMember(current.id, m.userId)
+                                  await refresh()
+                                  setMsg(`${m.name} dikeluarkan dari grup.`)
+                                } catch (err) {
+                                  setMsg(err instanceof Error ? err.message : 'Gagal mengeluarkan anggota.')
+                                }
+                              }}
                             >
                               <UserMinus size={14} />
                             </button>

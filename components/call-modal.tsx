@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Mic, MicOff, PhoneOff, RefreshCw, Video, VideoOff } from 'lucide-react'
 import {
   initiateWebRTCCall,
-  pollCallSignals,
+  pollCallState,
   sendCallSignal,
+  sendIceCandidatesBatch,
   updateWebRTCCallStatus,
 } from '@/app/actions/webrtc'
 import { describeMediaError } from '@/lib/media-permissions'
@@ -21,11 +22,25 @@ type CallModalProps = {
 }
 
 const RTC_CONFIG: RTCConfiguration = {
+  iceCandidatePoolSize: 4,
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
   ],
+}
+
+const VIDEO_CONSTRAINTS: MediaTrackConstraints = {
+  width: { ideal: 640, max: 1280 },
+  height: { ideal: 480, max: 720 },
+  frameRate: { ideal: 24, max: 30 },
+  facingMode: 'user',
+}
+
+const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
 }
 
 function formatDuration(sec: number) {
@@ -59,31 +74,61 @@ export function CallModal({
   const remoteAudioRef = useRef<HTMLAudioElement>(null)
 
   const localStreamRef = useRef<MediaStream | null>(null)
+  const remoteStreamRef = useRef<MediaStream | null>(null)
   const pcRef = useRef<RTCPeerConnection | null>(null)
   const callIdRef = useRef<string | null>(existingCallId ?? null)
   const seenSignalIdsRef = useRef<Set<string>>(new Set())
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([])
+  const outgoingIceQueueRef = useRef<string[]>([])
+  const iceFlushTimerRef = useRef<number | null>(null)
   const remoteDescSetRef = useRef(false)
+  const pollInFlightRef = useRef(false)
   const mountedRef = useRef(true)
   const endedRef = useRef(false)
 
-  const cleanupPeer = useCallback(() => {
-    try {
-      pcRef.current?.close()
-    } catch {
-      // Ignore close error
-    }
-    pcRef.current = null
-    localStreamRef.current?.getTracks().forEach((t) => t.stop())
-    localStreamRef.current = null
-    remoteDescSetRef.current = false
-    pendingIceRef.current = []
+  const stopTracks = useCallback((stream: MediaStream | null) => {
+    stream?.getTracks().forEach((t) => {
+      try {
+        t.stop()
+      } catch {
+        // Ignore
+      }
+    })
   }, [])
 
+  const cleanupPeer = useCallback(() => {
+    if (iceFlushTimerRef.current !== null) {
+      window.clearTimeout(iceFlushTimerRef.current)
+      iceFlushTimerRef.current = null
+    }
+    outgoingIceQueueRef.current = []
+    if (pcRef.current) {
+      pcRef.current.onicecandidate = null
+      pcRef.current.ontrack = null
+      pcRef.current.onconnectionstatechange = null
+      pcRef.current.oniceconnectionstatechange = null
+      try {
+        pcRef.current.close()
+      } catch {
+        // Ignore close error
+      }
+      pcRef.current = null
+    }
+    stopTracks(localStreamRef.current)
+    localStreamRef.current = null
+    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null
+    if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null
+    if (localVideoRef.current) localVideoRef.current.srcObject = null
+    remoteStreamRef.current = null
+    remoteDescSetRef.current = false
+    pendingIceRef.current = []
+  }, [stopTracks])
+
   const finishCallLocally = useCallback(
-    (finalStatus: string, delayMs = 900) => {
+    (finalStatus: string, delayMs = 600) => {
       if (endedRef.current) return
       endedRef.current = true
+      setConnected(false)
       setStatus(finalStatus)
       cleanupPeer()
       window.setTimeout(() => {
@@ -91,6 +136,34 @@ export function CallModal({
       }, delayMs)
     },
     [cleanupPeer, onClose],
+  )
+
+  const flushOutgoingIce = useCallback(() => {
+    if (iceFlushTimerRef.current !== null) {
+      window.clearTimeout(iceFlushTimerRef.current)
+      iceFlushTimerRef.current = null
+    }
+    const callId = callIdRef.current
+    if (!callId || endedRef.current || outgoingIceQueueRef.current.length === 0) return
+    const batch = outgoingIceQueueRef.current.splice(0, outgoingIceQueueRef.current.length)
+    void sendIceCandidatesBatch({
+      callId,
+      recipientId: peerId,
+      candidates: batch,
+    }).catch(() => undefined)
+  }, [peerId])
+
+  const queueOutgoingIce = useCallback(
+    (candidate: RTCIceCandidate) => {
+      outgoingIceQueueRef.current.push(JSON.stringify(candidate.toJSON()))
+      // Batch candidates within 120ms to cut HTTP round-trips dramatically
+      if (iceFlushTimerRef.current === null) {
+        iceFlushTimerRef.current = window.setTimeout(() => {
+          flushOutgoingIce()
+        }, 120)
+      }
+    },
+    [flushOutgoingIce],
   )
 
   const acquireLocalStream = useCallback(async (): Promise<MediaStream | null> => {
@@ -106,16 +179,15 @@ export function CallModal({
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: callType === 'video',
+      return await navigator.mediaDevices.getUserMedia({
+        audio: AUDIO_CONSTRAINTS,
+        video: callType === 'video' ? VIDEO_CONSTRAINTS : false,
       })
-      return stream
     } catch (err) {
       if (callType === 'video') {
         try {
           const audioOnly = await navigator.mediaDevices.getUserMedia({
-            audio: true,
+            audio: AUDIO_CONSTRAINTS,
             video: false,
           })
           setMediaWarning('Kamera tidak dapat diakses. Panggilan dilanjutkan dengan suara saja.')
@@ -148,12 +220,37 @@ export function CallModal({
     cleanupPeer()
     seenSignalIdsRef.current.clear()
 
-    // 1. Obtain local media (may be null if denied, caller can retry)
-    const localStream = await acquireLocalStream()
-    if (!mountedRef.current || endedRef.current) {
-      localStream?.getTracks().forEach((t) => t.stop())
+    // Start local media and call creation in parallel to minimize call setup delay
+    const mediaPromise = acquireLocalStream()
+    const callIdPromise = callIdRef.current
+      ? Promise.resolve(callIdRef.current)
+      : mode === 'outgoing'
+        ? initiateWebRTCCall({ calleeId: peerId, conversationId, callType }).then((r) => r.callId)
+        : Promise.reject(new Error('missing-call-id'))
+
+    let localStream: MediaStream | null = null
+    let activeCallId: string | null = null
+
+    try {
+      const [stream, id] = await Promise.all([mediaPromise, callIdPromise])
+      localStream = stream
+      activeCallId = id
+    } catch {
+      const stream = await mediaPromise.catch(() => null)
+      stopTracks(stream)
+      if (!mountedRef.current || endedRef.current) return
+      setStatus('Gagal menghubungi server')
+      setRetrying(false)
       return
     }
+
+    if (!mountedRef.current || endedRef.current) {
+      stopTracks(localStream)
+      return
+    }
+
+    callIdRef.current = activeCallId
+
     if (localStream) {
       localStreamRef.current = localStream
       if (localVideoRef.current) {
@@ -161,38 +258,12 @@ export function CallModal({
       }
     }
 
-    // 2. Ensure callId exists
-    if (!callIdRef.current) {
-      if (mode === 'outgoing') {
-        try {
-          const res = await initiateWebRTCCall({
-            calleeId: peerId,
-            conversationId,
-            callType,
-          })
-          callIdRef.current = res.callId
-        } catch {
-          setStatus('Gagal menghubungi server')
-          setRetrying(false)
-          return
-        }
-      } else {
-        setStatus('ID panggilan tidak ditemukan')
-        setRetrying(false)
-        return
-      }
-    }
-
-    const activeCallId = callIdRef.current
-
-    // 3. Create RTCPeerConnection
     const pc = new RTCPeerConnection(RTC_CONFIG)
     pcRef.current = pc
 
     if (localStream) {
-      localStream.getTracks().forEach((track) => pc.addTrack(track, localStream))
+      localStream.getTracks().forEach((track) => pc.addTrack(track, localStream!))
     } else {
-      // Still allow receiving remote media while waiting for retry
       pc.addTransceiver('audio', { direction: 'recvonly' })
       if (callType === 'video') {
         pc.addTransceiver('video', { direction: 'recvonly' })
@@ -201,23 +272,26 @@ export function CallModal({
 
     pc.onicecandidate = (event) => {
       if (event.candidate && !endedRef.current) {
-        void sendCallSignal({
-          callId: activeCallId,
-          recipientId: peerId,
-          signalType: 'ice',
-          payload: JSON.stringify(event.candidate.toJSON()),
-        }).catch(() => undefined)
+        queueOutgoingIce(event.candidate)
+      } else if (!event.candidate) {
+        flushOutgoingIce()
       }
     }
 
     pc.ontrack = (event) => {
-      const [remoteStream] = event.streams
-      if (!remoteStream) return
+      if (!remoteStreamRef.current) {
+        remoteStreamRef.current = event.streams?.[0] ?? new MediaStream()
+      }
+      const remoteStream = remoteStreamRef.current
+      if (!remoteStream.getTracks().includes(event.track)) {
+        remoteStream.addTrack(event.track)
+      }
+
       if (remoteAudioRef.current) {
         remoteAudioRef.current.srcObject = remoteStream
         void remoteAudioRef.current.play().catch(() => undefined)
       }
-      if (remoteVideoRef.current && remoteStream.getVideoTracks().length > 0) {
+      if (event.track.kind === 'video' && remoteVideoRef.current) {
         remoteVideoRef.current.srcObject = remoteStream
         void remoteVideoRef.current.play().catch(() => undefined)
         setHasRemoteVideo(true)
@@ -229,12 +303,23 @@ export function CallModal({
       if (state === 'connected') {
         setConnected(true)
         setStatus('Terhubung')
-      } else if (state === 'disconnected' || state === 'failed') {
-        if (!endedRef.current) setStatus('Koneksi terputus…')
+      } else if (state === 'failed') {
+        if (!endedRef.current) finishCallLocally('Koneksi gagal', 800)
+      } else if (state === 'disconnected') {
+        if (!endedRef.current) setStatus('Menghubungkan ulang…')
       }
     }
 
-    // 4. Caller creates & sends SDP Offer
+    pc.oniceconnectionstatechange = () => {
+      const state = pc.iceConnectionState
+      if (state === 'connected' || state === 'completed') {
+        setConnected(true)
+        setStatus('Terhubung')
+      } else if (state === 'failed') {
+        if (!endedRef.current) finishCallLocally('Koneksi terputus', 800)
+      }
+    }
+
     if (mode === 'outgoing') {
       try {
         const offer = await pc.createOffer({
@@ -257,26 +342,47 @@ export function CallModal({
     }
 
     setRetrying(false)
-  }, [acquireLocalStream, callType, cleanupPeer, conversationId, mode, peerId])
+  }, [
+    acquireLocalStream,
+    callType,
+    cleanupPeer,
+    conversationId,
+    finishCallLocally,
+    flushOutgoingIce,
+    mode,
+    peerId,
+    queueOutgoingIce,
+    stopTracks,
+  ])
 
   useEffect(() => {
     mountedRef.current = true
     endedRef.current = false
     void startSession()
 
-    // Poll signaling messages from the other party every 1.2s
-    const poller = window.setInterval(async () => {
+    const pollTick = async () => {
       const activeCallId = callIdRef.current
       const pc = pcRef.current
-      if (!activeCallId || !pc || endedRef.current) return
+      if (!activeCallId || !pc || endedRef.current || pollInFlightRef.current) return
 
+      pollInFlightRef.current = true
       try {
-        const signals = await pollCallSignals({
+        const state = await pollCallState({
           callId: activeCallId,
           seenIds: Array.from(seenSignalIdsRef.current),
         })
 
-        for (const sig of signals) {
+        // Authoritative DB check: immediately stop if the other party ended/rejected/missed
+        if (state.callStatus === 'rejected') {
+          finishCallLocally('Panggilan ditolak')
+          return
+        }
+        if (state.callStatus === 'ended' || state.callStatus === 'missed') {
+          finishCallLocally('Panggilan berakhir')
+          return
+        }
+
+        for (const sig of state.signals) {
           seenSignalIdsRef.current.add(sig.id)
 
           if (sig.signalType === 'reject') {
@@ -291,21 +397,25 @@ export function CallModal({
 
           if (sig.signalType === 'offer' && mode === 'incoming') {
             const offer = JSON.parse(sig.payload) as RTCSessionDescriptionInit
-            await pc.setRemoteDescription(new RTCSessionDescription(offer))
-            remoteDescSetRef.current = true
-            await flushPendingIce(pc)
+            if (pc.signalingState === 'stable' && !remoteDescSetRef.current) {
+              await pc.setRemoteDescription(new RTCSessionDescription(offer))
+              remoteDescSetRef.current = true
+              await flushPendingIce(pc)
 
-            const answer = await pc.createAnswer()
-            await pc.setLocalDescription(answer)
-            await sendCallSignal({
-              callId: activeCallId,
-              recipientId: peerId,
-              signalType: 'answer',
-              payload: JSON.stringify(answer),
-            })
-            await updateWebRTCCallStatus({ callId: activeCallId, status: 'active' }).catch(() => undefined)
-            setConnected(true)
-            setStatus('Terhubung')
+              const answer = await pc.createAnswer()
+              await pc.setLocalDescription(answer)
+              await Promise.all([
+                sendCallSignal({
+                  callId: activeCallId,
+                  recipientId: peerId,
+                  signalType: 'answer',
+                  payload: JSON.stringify(answer),
+                }),
+                updateWebRTCCallStatus({ callId: activeCallId, status: 'active' }).catch(() => undefined),
+              ])
+              setConnected(true)
+              setStatus('Terhubung')
+            }
           }
 
           if (sig.signalType === 'answer' && mode === 'outgoing') {
@@ -334,8 +444,15 @@ export function CallModal({
         }
       } catch {
         // Ignore transient poll error
+      } finally {
+        pollInFlightRef.current = false
       }
-    }, 1200)
+    }
+
+    // Fast 400ms polling with in-flight lock cuts answer & hangup delay sharply
+    const poller = window.setInterval(() => {
+      void pollTick()
+    }, 400)
 
     return () => {
       mountedRef.current = false
@@ -344,7 +461,24 @@ export function CallModal({
     }
   }, [cleanupPeer, finishCallLocally, flushPendingIce, mode, peerId, startSession])
 
-  // Call duration counter starts once connected
+  // Auto-timeout outgoing call after 45s if unanswered
+  useEffect(() => {
+    if (mode !== 'outgoing' || connected) return
+    const timeout = window.setTimeout(() => {
+      if (endedRef.current || connected) return
+      const activeCallId = callIdRef.current
+      if (activeCallId) {
+        void Promise.allSettled([
+          sendCallSignal({ callId: activeCallId, recipientId: peerId, signalType: 'hangup' }),
+          updateWebRTCCallStatus({ callId: activeCallId, status: 'missed', durationSeconds: 0 }),
+        ])
+      }
+      finishCallLocally('Tidak ada jawaban', 900)
+    }, 45_000)
+    return () => window.clearTimeout(timeout)
+  }, [connected, finishCallLocally, mode, peerId])
+
+  // Duration timer starts once connected
   useEffect(() => {
     if (!connected) return
     const timer = window.setInterval(() => {
@@ -370,38 +504,44 @@ export function CallModal({
   }
 
   async function handleHangUp() {
+    if (endedRef.current) return
     endedRef.current = true
     const activeCallId = callIdRef.current
+    const finalStatus = connected ? 'ended' : 'missed'
+    setStatus('Mengakhiri…')
     cleanupPeer()
+
     if (activeCallId) {
-      await sendCallSignal({
-        callId: activeCallId,
-        recipientId: peerId,
-        signalType: 'hangup',
-      }).catch(() => undefined)
-      await updateWebRTCCallStatus({
-        callId: activeCallId,
-        status: connected ? 'ended' : 'missed',
-        durationSeconds: seconds,
-      }).catch(() => undefined)
+      await Promise.allSettled([
+        sendCallSignal({
+          callId: activeCallId,
+          recipientId: peerId,
+          signalType: 'hangup',
+        }),
+        updateWebRTCCallStatus({
+          callId: activeCallId,
+          status: finalStatus,
+          durationSeconds: seconds,
+        }),
+      ])
     }
     onClose()
   }
 
-  return (
-    <div className="hc-modal-backdrop" role="dialog" aria-modal="true" aria-label={`Panggilan dengan ${peerName}`}>
-      <div className="hc-call-card">
-        <span className="hc-call-type">{callType === 'video' ? 'PANGGILAN VIDEO' : 'PANGGILAN SUARA'}</span>
-        <h2>{peerName}</h2>
-        <p className="hc-call-status">
-          {status}{connected ? ` · ${formatDuration(seconds)}` : ''}
-        </p>
+  const peerInitials = peerName.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || 'C'
 
-        {/* Remote audio plays automatically for both voice & video calls */}
+  return (
+    <div
+      className={`hc-modal-backdrop hc-wa-call-backdrop ${callType === 'video' ? 'is-video' : 'is-voice'}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Panggilan dengan ${peerName}`}
+    >
+      <div className={`hc-call-card hc-wa-call-card ${callType === 'video' ? 'is-video' : 'is-voice'}`}>
         <audio ref={remoteAudioRef} autoPlay playsInline />
 
         {callType === 'video' && (
-          <div className="hc-video-preview hc-video-stage">
+          <div className="hc-video-preview hc-video-stage hc-wa-video-stage">
             <video
               ref={remoteVideoRef}
               autoPlay
@@ -411,6 +551,9 @@ export function CallModal({
             />
             {!hasRemoteVideo && (
               <div className="hc-video-waiting">
+                <div className={`hc-wa-avatar ${!connected ? 'is-ringing' : ''}`}>
+                  {peerInitials}
+                </div>
                 <span>Menunggu video {peerName}…</span>
               </div>
             )}
@@ -419,52 +562,72 @@ export function CallModal({
               autoPlay
               muted
               playsInline
-              className="hc-video-local-pip"
+              className="hc-video-local-pip hc-wa-pip"
             />
           </div>
         )}
 
-        {mediaWarning && (
-          <>
-            <p className="hc-inline-warn">{mediaWarning}</p>
-            <button
-              type="button"
-              className="hc-btn-small"
-              onClick={() => void startSession()}
-              disabled={retrying}
-            >
-              <RefreshCw size={13} /> {retrying ? 'Meminta izin…' : 'Coba Lagi'}
-            </button>
-          </>
+        <div className="hc-wa-call-top">
+          <span className="hc-call-type">
+            {callType === 'video' ? 'PANGGILAN VIDEO' : 'PANGGILAN SUARA'}
+          </span>
+          <h2>{peerName}</h2>
+          <p className="hc-call-status">
+            {status}{connected ? ` · ${formatDuration(seconds)}` : ''}
+          </p>
+        </div>
+
+        {callType === 'voice' && (
+          <div className="hc-wa-voice-center">
+            <div className={`hc-wa-avatar hc-wa-avatar-lg ${!connected ? 'is-ringing' : ''}`}>
+              {peerInitials}
+            </div>
+          </div>
         )}
 
-        <div className="hc-call-controls">
-          <button
-            type="button"
-            className={`hc-circle-btn ${!micOn ? 'is-off' : ''}`}
-            onClick={toggleMic}
-            aria-label={micOn ? 'Matikan mikrofon' : 'Nyalakan mikrofon'}
-          >
-            {micOn ? <Mic size={19} /> : <MicOff size={19} />}
-          </button>
-          {callType === 'video' && (
+        <div className="hc-wa-call-bottom">
+          {mediaWarning && (
+            <div className="hc-wa-warn-box">
+              <p className="hc-inline-warn">{mediaWarning}</p>
+              <button
+                type="button"
+                className="hc-btn-small"
+                onClick={() => void startSession()}
+                disabled={retrying}
+              >
+                <RefreshCw size={13} /> {retrying ? 'Meminta izin…' : 'Coba Lagi'}
+              </button>
+            </div>
+          )}
+
+          <div className="hc-call-controls hc-wa-dock">
             <button
               type="button"
-              className={`hc-circle-btn ${!camOn ? 'is-off' : ''}`}
-              onClick={toggleCam}
-              aria-label={camOn ? 'Matikan kamera' : 'Nyalakan kamera'}
+              className={`hc-circle-btn hc-wa-btn ${!micOn ? 'is-off' : ''}`}
+              onClick={toggleMic}
+              aria-label={micOn ? 'Matikan mikrofon' : 'Nyalakan mikrofon'}
             >
-              {camOn ? <Video size={19} /> : <VideoOff size={19} />}
+              {micOn ? <Mic size={22} /> : <MicOff size={22} />}
             </button>
-          )}
-          <button
-            type="button"
-            className="hc-circle-btn is-hangup"
-            onClick={() => void handleHangUp()}
-            aria-label="Akhiri panggilan"
-          >
-            <PhoneOff size={19} />
-          </button>
+            {callType === 'video' && (
+              <button
+                type="button"
+                className={`hc-circle-btn hc-wa-btn ${!camOn ? 'is-off' : ''}`}
+                onClick={toggleCam}
+                aria-label={camOn ? 'Matikan kamera' : 'Nyalakan kamera'}
+              >
+                {camOn ? <Video size={22} /> : <VideoOff size={22} />}
+              </button>
+            )}
+            <button
+              type="button"
+              className="hc-circle-btn hc-wa-btn is-hangup"
+              onClick={() => void handleHangUp()}
+              aria-label="Akhiri panggilan"
+            >
+              <PhoneOff size={22} />
+            </button>
+          </div>
         </div>
       </div>
     </div>

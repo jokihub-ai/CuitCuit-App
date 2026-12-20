@@ -1,9 +1,15 @@
 'use client'
 
-import { type ChangeEvent, type FormEvent, useState } from 'react'
+import { type ChangeEvent, type FormEvent, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Eye, Save, Settings } from 'lucide-react'
+import { ArrowLeft, Eye, Save, Settings, Shield, Trash2, UserPlus } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
+import {
+  addPageModeratorByEmail,
+  getPageModerators,
+  removePageModerator,
+  type PageModeratorItem,
+} from '@/app/actions/moderators'
 import {
   getMyPagesForManage,
   updatePageSettings,
@@ -23,6 +29,29 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
   const [bannerUrl, setBannerUrl] = useState(current?.bannerUrl ?? '')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+
+  // Multi-moderator state
+  const [moderators, setModerators] = useState<PageModeratorItem[]>([])
+  const [modEmail, setModEmail] = useState('')
+  const [modBusy, setModBusy] = useState(false)
+
+  useEffect(() => {
+    if (!selectedId) {
+      setModerators([])
+      return
+    }
+    let active = true
+    getPageModerators(selectedId)
+      .then((list) => {
+        if (active) setModerators(list)
+      })
+      .catch(() => {
+        if (active) setModerators([])
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedId])
 
   function selectPage(p: PageManageItem) {
     setSelectedId(p.id)
@@ -73,6 +102,38 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
     }
   }
 
+  async function handleAddModerator(e: FormEvent) {
+    e.preventDefault()
+    if (!current || !modEmail.trim()) return
+    setModBusy(true)
+    setMsg('')
+    try {
+      const res = await addPageModeratorByEmail(current.id, modEmail)
+      setModEmail('')
+      setModerators(await getPageModerators(current.id))
+      setMsg(`${res.name} berhasil ditambahkan sebagai moderator halaman.`)
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Gagal menambahkan moderator.')
+    } finally {
+      setModBusy(false)
+    }
+  }
+
+  async function handleRemoveModerator(targetUserId: string, modName: string) {
+    if (!current) return
+    setModBusy(true)
+    setMsg('')
+    try {
+      await removePageModerator(current.id, targetUserId)
+      setModerators(await getPageModerators(current.id))
+      setMsg(`${modName} dihapus dari daftar moderator.`)
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Gagal menghapus moderator.')
+    } finally {
+      setModBusy(false)
+    }
+  }
+
   return (
     <main className="hc-shell">
       <AppRail />
@@ -80,7 +141,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
         <header className="hc-page-header">
           <div>
             <h1><Settings size={20} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Kelola Halaman / Fans Page</h1>
-            <p>Atur foto profil, banner, kategori, deskripsi, dan pantau jumlah views ala Facebook & YouTube.</p>
+            <p>Atur foto profil, banner, kategori, deskripsi, moderator, dan pantau jumlah views.</p>
           </div>
           <Link className="hc-btn-small" href="/community"><ArrowLeft size={14} /> Kembali ke Halaman</Link>
         </header>
@@ -88,7 +149,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
         {msg && <div className="hc-alert">{msg}</div>}
 
         {pages.length === 0 ? (
-          <div className="hc-card"><p className="hc-muted">Anda belum memiliki halaman / fans page.</p></div>
+          <div className="hc-card"><p className="hc-muted">Anda belum memiliki halaman / fans page untuk dikelola.</p></div>
         ) : (
           <>
             <div className="hc-tabs">
@@ -108,7 +169,12 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
                       {avatarUrl ? <img src={avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : name.slice(0, 2).toUpperCase()}
                     </div>
                     <div style={{ paddingBottom: 4 }}>
-                      <strong style={{ fontSize: 16 }}>{name}</strong>
+                      <strong style={{ fontSize: 16 }}>
+                        {name}{' '}
+                        <span className="hc-pill" style={{ background: 'var(--accent)', color: 'var(--primary)' }}>
+                          {current.myRole === 'owner' ? 'Pemilik' : 'Moderator'}
+                        </span>
+                      </strong>
                       <div className="hc-muted">@{current.slug} · {category} · {privacy === 'private' ? 'Halaman Privat' : 'Halaman Publik'} · Umur {current.ageDays}/60 hari · <Eye size={12} style={{ display: 'inline', verticalAlign: '-2px' }} /> {current.viewCount.toLocaleString('id-ID')} views</div>
                     </div>
                   </div>
@@ -120,7 +186,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
                   <label>Deskripsi<input value={description} onChange={(e) => setDescription(e.target.value)} /></label>
                   <label>Privasi Halaman
                     <select value={privacy} onChange={(e) => setPrivacy(e.target.value as 'public' | 'private')}>
-                      <option value="public">Publik (Muncul di daftar & pencarian komunitas)</option>
+                      <option value="public">Publik (Muncul di daftar &amp; pencarian komunitas)</option>
                       <option value="private">Privat (Hanya pemilik, pengikut, atau lewat link/undangan)</option>
                     </select>
                   </label>
@@ -128,8 +194,8 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
                     <select value={category} onChange={(e) => setCategory(e.target.value)}>
                       <option value="Komunitas">Komunitas</option>
                       <option value="Kreator Digital">Kreator Digital</option>
-                      <option value="Bisnis & Brand">Bisnis & Brand</option>
-                      <option value="Berita & Media">Berita & Media</option>
+                      <option value="Bisnis & Brand">Bisnis &amp; Brand</option>
+                      <option value="Berita & Media">Berita &amp; Media</option>
                       <option value="Hiburan">Hiburan</option>
                     </select>
                   </label>
@@ -143,6 +209,62 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
                   </label>
                   <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}><Save size={15} /> Simpan Pengaturan</button>
                 </form>
+
+                <div className="hc-card">
+                  <h3><Shield size={16} /> Moderator Halaman ({moderators.length})</h3>
+                  <p className="hc-muted" style={{ margin: 0 }}>
+                    Tambahkan lebih dari satu moderator untuk membantu mengelola halaman ini.
+                  </p>
+
+                  {current.myRole === 'owner' && (
+                    <form className="hc-form-grid" onSubmit={(e) => void handleAddModerator(e)}>
+                      <input
+                        type="email"
+                        placeholder="Email pengguna Cuit Cuit (mis. teman@gmail.com)"
+                        value={modEmail}
+                        onChange={(e) => setModEmail(e.target.value)}
+                        required
+                      />
+                      <button type="submit" className="hc-btn-primary" disabled={modBusy}>
+                        <UserPlus size={15} /> Tambah Moderator
+                      </button>
+                    </form>
+                  )}
+
+                  {moderators.length === 0 ? (
+                    <p className="hc-muted">Belum ada moderator tambahan di halaman ini.</p>
+                  ) : (
+                    <ul className="hc-list">
+                      {moderators.map((mod) => (
+                        <li key={mod.id} className="hc-list-row">
+                          <div>
+                            <strong>
+                              {mod.name}{' '}
+                              <span className="hc-pill" style={{ background: 'var(--accent)', color: 'var(--primary)' }}>
+                                Moderator
+                              </span>
+                            </strong>
+                            <div className="hc-muted">{mod.maskedEmail}</div>
+                          </div>
+                          {current.myRole === 'owner' && (
+                            <div className="hc-row-actions">
+                              <button
+                                type="button"
+                                className="hc-icon-danger"
+                                title={`Hapus moderator ${mod.name}`}
+                                aria-label={`Hapus moderator ${mod.name}`}
+                                disabled={modBusy}
+                                onClick={() => void handleRemoveModerator(mod.userId, mod.name)}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </div>
             )}
           </>

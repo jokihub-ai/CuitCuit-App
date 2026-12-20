@@ -19,14 +19,28 @@ export type CallSignalRecord = {
   createdAt: string
 }
 
+export type CallPollState = {
+  callStatus: 'started' | 'active' | 'ended' | 'missed' | 'rejected'
+  signals: CallSignalRecord[]
+}
+
 export type IncomingCallInfo = {
   callId: string
   callerId: string
+  calleeId: string
   callerName: string
   callerImage: string | null
   conversationId: string | null
+  isMultiCall: boolean
+  roomId: string | null
   callType: 'voice' | 'video'
   createdAt: string
+}
+
+export type MultiCallParticipant = {
+  userId: string
+  name: string
+  image: string | null
 }
 
 let signalsTableReady: Promise<void> | null = null
@@ -118,31 +132,73 @@ export async function sendCallSignal(params: {
   )
 }
 
-export async function pollCallSignals(params: {
+export async function sendIceCandidatesBatch(params: {
   callId: string
-  seenIds: string[]
-}): Promise<CallSignalRecord[]> {
+  recipientId: string
+  candidates: string[]
+}): Promise<void> {
+  if (params.candidates.length === 0) return
   const user = await requireUser()
   await ensureCallSignalsTable()
 
-  const result = await pool.query<{
-    id: string
-    callId: string
-    senderId: string
-    recipientId: string
-    signalType: SignalType
-    payload: string
-    createdAt: Date | string
-  }>(
-    `SELECT "id", "callId", "senderId", "recipientId", "signalType", "payload", "createdAt"
-     FROM "call_signals"
-     WHERE "callId" = $1 AND "senderId" <> $2
-     ORDER BY "createdAt" ASC`,
-    [params.callId, user.id],
+  const valuesSql: string[] = []
+  const args: string[] = []
+  let idx = 1
+  for (const payload of params.candidates) {
+    valuesSql.push(`($${idx++}, $${idx++}, $${idx++}, $${idx++}, 'ice', $${idx++})`)
+    args.push(makeId('sig'), params.callId, user.id, params.recipientId, payload)
+  }
+
+  await pool.query(
+    `INSERT INTO "call_signals" ("id", "callId", "senderId", "recipientId", "signalType", "payload")
+     VALUES ${valuesSql.join(', ')}`,
+    args,
   )
+}
+
+export async function pollCallState(params: {
+  callId: string
+  seenIds: string[]
+}): Promise<CallPollState> {
+  const user = await requireUser()
+  await ensureCallSignalsTable()
+
+  const [statusRes, signalRes] = await Promise.all([
+    pool.query<{ status: string }>(
+      `SELECT "status" FROM "call_logs" WHERE "id" = $1 LIMIT 1`,
+      [params.callId],
+    ),
+    pool.query<{
+      id: string
+      callId: string
+      senderId: string
+      recipientId: string
+      signalType: SignalType
+      payload: string
+      createdAt: Date | string
+    }>(
+      `SELECT "id", "callId", "senderId", "recipientId", "signalType", "payload", "createdAt"
+       FROM "call_signals"
+       WHERE "callId" = $1 AND "senderId" <> $2
+       ORDER BY "createdAt" ASC`,
+      [params.callId, user.id],
+    ),
+  ])
+
+  const rawStatus = statusRes.rows[0]?.status ?? 'ended'
+  const callStatus: CallPollState['callStatus'] =
+    rawStatus === 'active'
+      ? 'active'
+      : rawStatus === 'started'
+        ? 'started'
+        : rawStatus === 'rejected'
+          ? 'rejected'
+          : rawStatus === 'missed'
+            ? 'missed'
+            : 'ended'
 
   const seenSet = new Set(params.seenIds)
-  return result.rows
+  const signals = signalRes.rows
     .filter((row) => !seenSet.has(row.id))
     .map((row) => ({
       id: row.id,
@@ -156,6 +212,16 @@ export async function pollCallSignals(params: {
           ? row.createdAt.toISOString()
           : String(row.createdAt),
     }))
+
+  return { callStatus, signals }
+}
+
+export async function pollCallSignals(params: {
+  callId: string
+  seenIds: string[]
+}): Promise<CallSignalRecord[]> {
+  const state = await pollCallState(params)
+  return state.signals
 }
 
 export async function getIncomingCall(): Promise<IncomingCallInfo | null> {
@@ -164,7 +230,7 @@ export async function getIncomingCall(): Promise<IncomingCallInfo | null> {
 
   try {
     await ensureCallSignalsTable()
-    const cutoff = new Date(Date.now() - 60_000)
+    const cutoff = new Date(Date.now() - 55_000)
 
     const [row] = await db
       .select()
@@ -187,12 +253,16 @@ export async function getIncomingCall(): Promise<IncomingCallInfo | null> {
       .where(eq(users.id, row.callerId))
       .limit(1)
 
+    const isMultiCall = Boolean(row.conversationId?.startsWith('mcall_'))
     return {
       callId: row.id,
       callerId: row.callerId,
+      calleeId: user.id,
       callerName: caller?.name ?? 'Pengguna Cuit Cuit',
       callerImage: caller?.image ?? null,
       conversationId: row.conversationId ?? null,
+      isMultiCall,
+      roomId: isMultiCall ? row.conversationId : null,
       callType: row.callType === 'video' ? 'video' : 'voice',
       createdAt:
         row.createdAt instanceof Date
@@ -231,4 +301,157 @@ export async function updateWebRTCCallStatus(params: {
         or(eq(callLogs.callerId, user.id), eq(callLogs.calleeId, user.id)),
       ),
     )
+}
+
+
+export async function initiateMultiWebRTCCall(params: {
+  calleeIds: string[]
+  callType: 'voice' | 'video'
+}): Promise<{ roomId: string; participants: MultiCallParticipant[] }> {
+  const user = await requireUser()
+  await ensureCallSignalsTable()
+
+  const uniqueCallees = Array.from(
+    new Set(params.calleeIds.map((id) => id.trim()).filter((id) => id && id !== user.id)),
+  ).slice(0, 8)
+
+  if (uniqueCallees.length === 0) {
+    throw new Error('Pilih minimal 1 kontak untuk dipanggil.')
+  }
+
+  const roomId = makeId('mcall')
+  const safeType = params.callType === 'video' ? 'video' : 'voice'
+
+  await Promise.all(
+    uniqueCallees.map((calleeId) =>
+      db.insert(callLogs).values({
+        id: makeId('call'),
+        callerId: user.id,
+        calleeId,
+        conversationId: roomId,
+        callType: safeType,
+        status: 'started',
+        durationSeconds: 0,
+      }),
+    ),
+  )
+
+  const allIds = [user.id, ...uniqueCallees]
+  const userRows = await pool.query<{ id: string; name: string; image: string | null }>(
+    `SELECT "id", "name", "image" FROM "user" WHERE "id" = ANY($1::text[])`,
+    [allIds],
+  )
+  const map = new Map(userRows.rows.map((r) => [r.id, r]))
+  const participants: MultiCallParticipant[] = allIds.map((id) => ({
+    userId: id,
+    name: map.get(id)?.name ?? 'Pengguna Cuit Cuit',
+    image: map.get(id)?.image ?? null,
+  }))
+
+  return { roomId, participants }
+}
+
+export async function getMultiCallParticipants(roomId: string): Promise<MultiCallParticipant[]> {
+  await requireUser()
+  const rows = await pool.query<{ callerId: string; calleeId: string }>(
+    `SELECT "callerId", "calleeId" FROM "call_logs" WHERE "conversationId" = $1`,
+    [roomId],
+  )
+  const ids = new Set<string>()
+  for (const r of rows.rows) {
+    if (r.callerId) ids.add(r.callerId)
+    if (r.calleeId) ids.add(r.calleeId)
+  }
+  if (ids.size === 0) return []
+  const userRows = await pool.query<{ id: string; name: string; image: string | null }>(
+    `SELECT "id", "name", "image" FROM "user" WHERE "id" = ANY($1::text[])`,
+    [Array.from(ids)],
+  )
+  return userRows.rows.map((r) => ({
+    userId: r.id,
+    name: r.name,
+    image: r.image ?? null,
+  }))
+}
+
+export async function pollMultiCallSignals(params: {
+  roomId: string
+  seenIds: string[]
+}): Promise<{ signals: CallSignalRecord[]; activeCount: number }> {
+  const user = await requireUser()
+  await ensureCallSignalsTable()
+
+  const [signalRes, countRes] = await Promise.all([
+    pool.query<{
+      id: string
+      callId: string
+      senderId: string
+      recipientId: string
+      signalType: SignalType
+      payload: string
+      createdAt: Date | string
+    }>(
+      `SELECT "id", "callId", "senderId", "recipientId", "signalType", "payload", "createdAt"
+       FROM "call_signals"
+       WHERE "callId" = $1
+         AND "senderId" <> $2
+         AND ("recipientId" = $2 OR "recipientId" = '*')
+       ORDER BY "createdAt" ASC`,
+      [params.roomId, user.id],
+    ),
+    pool.query<{ cnt: string }>(
+      `SELECT COUNT(*)::text AS cnt
+       FROM "call_logs"
+       WHERE "conversationId" = $1 AND "status" IN ('started', 'active')`,
+      [params.roomId],
+    ),
+  ])
+
+  const seenSet = new Set(params.seenIds)
+  const signals = signalRes.rows
+    .filter((row) => !seenSet.has(row.id))
+    .map((row) => ({
+      id: row.id,
+      callId: row.callId,
+      senderId: row.senderId,
+      recipientId: row.recipientId,
+      signalType: row.signalType,
+      payload: row.payload,
+      createdAt:
+        row.createdAt instanceof Date
+          ? row.createdAt.toISOString()
+          : String(row.createdAt),
+    }))
+
+  return {
+    signals,
+    activeCount: Number(countRes.rows[0]?.cnt ?? 0),
+  }
+}
+
+export async function updateMultiCallMemberStatus(params: {
+  roomId: string
+  status: 'active' | 'ended' | 'missed' | 'rejected'
+  durationSeconds?: number
+}): Promise<void> {
+  const user = await requireUser()
+  const safeDuration =
+    typeof params.durationSeconds === 'number'
+      ? Math.max(0, Math.min(86400, Math.floor(params.durationSeconds)))
+      : 0
+
+  if (params.status === 'active') {
+    await pool.query(
+      `UPDATE "call_logs" SET "status" = 'active'
+       WHERE "conversationId" = $1 AND ("calleeId" = $2 OR "callerId" = $2)`,
+      [params.roomId, user.id],
+    )
+    return
+  }
+
+  await pool.query(
+    `UPDATE "call_logs" SET "status" = $3, "durationSeconds" = GREATEST("durationSeconds", $4)
+     WHERE "conversationId" = $1 AND ("calleeId" = $2 OR "callerId" = $2)`,
+    [params.roomId, user.id, params.status, safeDuration],
+  )
 }
