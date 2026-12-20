@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRef, useState, type FormEvent } from 'react'
 import useSWR from 'swr'
-import { ArrowLeft, Check, Gift, Globe2, ImagePlus, MessageCircle, Plus, Search, Send, Settings, Share2, UserPlus, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, Gift, Globe2, Heart, ImagePlus, Lock, MessageCircle, Plus, Search, Send, Settings, Share2, SmilePlus, UserPlus, Users, X } from 'lucide-react'
 import {
   createCommunityPage,
   createPost,
@@ -13,6 +13,8 @@ import {
   type FeedPost,
   type PageSearchResult,
 } from '@/app/actions/community'
+import { recordPostShare, togglePostReaction } from '@/app/actions/post-interactions'
+import { getActivePromotions, type PromotedEntityItem } from '@/app/actions/promotions'
 import {
   getMyInvitations,
   getOrCreatePageShareToken,
@@ -38,14 +40,187 @@ function postTime(value: Date | string) {
   return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
 
-function PostCard({ post, ownId, onOpenProfile }: { post: FeedPost; ownId: string; onOpenProfile: (userId: string) => void }) {
+const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🔥']
+
+function PostCard({
+  post,
+  ownId,
+  onOpenProfile,
+  onRefresh,
+  onNotify,
+}: {
+  post: FeedPost
+  ownId: string
+  onOpenProfile: (userId: string) => void
+  onRefresh: () => void
+  onNotify: (msg: string) => void
+}) {
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [reacting, setReacting] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const displayAvatar = post.pageId ? post.pageAvatarUrl : post.authorImage
+
+  async function handleReaction(emoji: string) {
+    if (reacting) return
+    setReacting(true)
+    setPickerOpen(false)
+    try {
+      const res = await togglePostReaction({ postId: post.id, emoji })
+      if (!res.ok) {
+        onNotify(res.error)
+      } else {
+        onRefresh()
+      }
+    } finally {
+      setReacting(false)
+    }
+  }
+
+  async function handleShare() {
+    if (sharing) return
+    setSharing(true)
+    try {
+      const shareUrl = post.pageSlug
+        ? `${window.location.origin}/community/${post.pageSlug}`
+        : `${window.location.origin}/community`
+      const shareText = `${post.pageName ?? post.authorName}: ${post.body.slice(0, 120)}`
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        try {
+          await navigator.share({ title: post.pageName ?? post.authorName, text: shareText, url: shareUrl })
+        } catch {
+          // User canceled native share dialog; fallback to copy link below
+        }
+      } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(`${shareText}
+${shareUrl}`).catch(() => undefined)
+      }
+      const res = await recordPostShare(post.id)
+      if (!res.ok) {
+        onNotify(res.error)
+      } else {
+        onNotify('Postingan dibagikan & tautan disalin.')
+        onRefresh()
+      }
+    } finally {
+      setSharing(false)
+    }
+  }
+
   return (
     <article className="post-card">
-      <div className="post-head"><span className="avatar avatar-small" style={{ overflow: 'hidden' }}>{displayAvatar ? <img src={displayAvatar} alt={post.pageName ?? post.authorName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : initials(post.pageName ?? post.authorName)}</span><div className="post-byline"><button type="button" onClick={() => onOpenProfile(post.authorId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit', textAlign: 'left' }}><strong>{post.pageName ?? post.authorName}</strong></button><span>{post.pageName ? `Halaman komunitas · ${post.authorName}` : 'Postingan komunitas'} <i>·</i> {postTime(post.createdAt)}</span></div></div>
+      <div className="post-head">
+        <span className="avatar avatar-small" style={{ overflow: 'hidden' }}>
+          {displayAvatar ? (
+            <img src={displayAvatar} alt={post.pageName ?? post.authorName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          ) : (
+            initials(post.pageName ?? post.authorName)
+          )}
+        </span>
+        <div className="post-byline">
+          <button
+            type="button"
+            onClick={() => onOpenProfile(post.authorId)}
+            style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit', textAlign: 'left' }}
+          >
+            <strong>{post.pageName ?? post.authorName}</strong>
+          </button>
+          <span>
+            {post.pageName ? `Halaman · ${post.authorName}` : 'Status pribadi'} <i>·</i> {postTime(post.createdAt)}
+          </span>
+        </div>
+      </div>
       {post.body && <p className="post-body">{post.body}</p>}
-      {post.attachment && <div className="post-media">{post.attachment.contentType.startsWith('image/') ? <img src={`/api/file?id=${encodeURIComponent(post.attachment.id)}`} alt={post.attachment.filename} /> : <a href={`/api/file?id=${encodeURIComponent(post.attachment.id)}`} target="_blank" rel="noreferrer" className="post-file"><ImagePlus size={18} /><span><strong>{post.attachment.filename}</strong><small>PDF · buka lampiran</small></span></a>}</div>}
-      <div className="post-footer"><span><Globe2 size={14} /> Terlihat oleh anggota Cuit Cuit</span>{post.authorId === ownId && <span className="post-owner">Postinganmu</span>}</div>
+      {post.attachment && (
+        <div className="post-media">
+          {post.attachment.contentType.startsWith('image/') ? (
+            <img src={`/api/file?id=${encodeURIComponent(post.attachment.id)}`} alt={post.attachment.filename} />
+          ) : (
+            <a href={`/api/file?id=${encodeURIComponent(post.attachment.id)}`} target="_blank" rel="noreferrer" className="post-file">
+              <ImagePlus size={18} />
+              <span>
+                <strong>{post.attachment.filename}</strong>
+                <small>PDF · buka lampiran</small>
+              </span>
+            </a>
+          )}
+        </div>
+      )}
+
+      {(post.reactions ?? []).length > 0 && (
+        <div className="hc-reaction-chips">
+          {(post.reactions ?? []).map((r) => (
+            <button
+              key={r.emoji}
+              type="button"
+              className={`hc-reaction-chip ${r.mine ? 'is-active' : ''}`}
+              onClick={() => void handleReaction(r.emoji)}
+              disabled={reacting}
+            >
+              <span>{r.emoji}</span>
+              <span>{r.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="hc-post-actions">
+        <button
+          type="button"
+          className={`hc-post-action-btn ${post.likedByMe ? 'is-liked' : ''}`}
+          onClick={() => void handleReaction('LIKE')}
+          disabled={reacting}
+          aria-pressed={Boolean(post.likedByMe)}
+        >
+          <Heart size={15} fill={post.likedByMe ? 'currentColor' : 'none'} />
+          <span>Suka{post.likeCount > 0 ? ` (${post.likeCount})` : ''}</span>
+        </button>
+
+        <div className="hc-reaction-wrap">
+          <button
+            type="button"
+            className="hc-post-action-btn"
+            onClick={() => setPickerOpen((o) => !o)}
+            aria-expanded={pickerOpen}
+          >
+            <SmilePlus size={15} />
+            <span>Ekspresi</span>
+          </button>
+          {pickerOpen && (
+            <div className="hc-reaction-popover" role="menu" aria-label="Pilih ekspresi emoji">
+              {QUICK_REACTIONS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  className="hc-reaction-emoji-btn"
+                  onClick={() => void handleReaction(emoji)}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          className="hc-post-action-btn"
+          onClick={() => void handleShare()}
+          disabled={sharing}
+        >
+          <Share2 size={15} />
+          <span>Bagikan{post.shareCount > 0 ? ` (${post.shareCount})` : ''}</span>
+        </button>
+      </div>
+
+      <div className="post-footer">
+        <span>
+          <Lock size={13} />{' '}
+          {post.pageId
+            ? 'Khusus pengikut halaman'
+            : 'Teman & kontak yang menyimpan nomor Anda'}
+        </span>
+        {post.authorId === ownId && <span className="post-owner">Postinganmu</span>}
+      </div>
     </article>
   )
 }
@@ -75,6 +250,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
     () => getCommunityData(),
     { fallbackData: initialData, refreshInterval: 15000, revalidateOnFocus: true },
   )
+  const { data: promotedPages = [] } = useSWR<PromotedEntityItem[]>('promoted-pages', () => getActivePromotions('page'), { refreshInterval: 30000 })
   const { data: invitations = [], mutate: mutateInvitations } = useSWR<InvitationItem[]>(
     'my-page-invitations',
     () => getMyInvitations('page'),
@@ -293,6 +469,24 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
                   </div>
                 ) : (
                   <div className="page-list">
+                    {promotedPages.length > 0 && (
+                      <div className="hc-sponsor-section">
+                        <p className="list-caption">HALAMAN DISPONSORI</p>
+                        {promotedPages.filter((sp) => sp.entityType === 'page').slice(0, 4).map((sp) => (
+                          <article key={sp.id} className="page-list-item hc-sponsor-card">
+                            <Link href={sp.slug ? `/community/${sp.slug}` : '/community'} className="page-list-link">
+                              <span className="page-emblem page-emblem-small" style={{ overflow: 'hidden' }}>
+                                {sp.avatarUrl ? <img src={sp.avatarUrl} alt={sp.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={16} />}
+                              </span>
+                              <span>
+                                <strong>{sp.name} <span className="hc-sponsor-badge">Disponsori</span></strong>
+                                <small>{sp.tagline || `${sp.count} pengikut`}</small>
+                              </span>
+                            </Link>
+                          </article>
+                        ))}
+                      </div>
+                    )}
                     {data.pages.length ? data.pages.map((page) => (
                       <article key={page.id} className="page-list-item">
                         <Link href={`/community/${page.slug}`} className="page-list-link">
@@ -319,7 +513,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
           <section className="community-feed" aria-label="Feed komunitas">
             {!focusedPage && <form className="post-composer" onSubmit={(event) => void submitPost(event)}><div className="post-composer-head"><span className="avatar avatar-small" style={{ overflow: 'hidden' }}>{user.image ? <img src={user.image} alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : initials(user.name)}</span><span><strong>{user.name}</strong><small>Bagikan sesuatu ke komunitas</small></span></div><textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={3} maxLength={2000} aria-label="Tulis postingan" placeholder="Apa yang ingin kamu bagikan?" />{pendingFile && <div className="post-pending-file"><ImagePlus size={15} /><span>{pendingFile.name}</span><button type="button" onClick={() => setPendingFile(null)} aria-label="Hapus lampiran">×</button></div>}<div className="post-composer-actions"><label className="attach-post-button"><ImagePlus size={16} />Lampiran<input ref={fileInputRef} type="file" className="file-input-hidden" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} /></label><select aria-label="Posting sebagai" value={selectedPageId} onChange={(event) => setSelectedPageId(event.target.value)}><option value="">Profil pribadi</option>{myPages.map((page) => <option key={page.id} value={page.id}>{page.name}</option>)}</select><button className="post-submit" disabled={busy || (!draft.trim() && !pendingFile)}>{busy ? 'Mengirim…' : 'Terbitkan'}<Send size={15} /></button></div></form>}
             {focusedPage && <div className="focused-page-heading"><span className="section-kicker">KABAR TERBARU</span><h2>Postingan dari {focusedPage.name}</h2></div>}
-            <div className="feed-list">{feed.length ? feed.map((post) => <PostCard key={post.id} post={post} ownId={user.id} onOpenProfile={setProfileUserId} />) : <div className="feed-empty"><span className="empty-icon"><Globe2 size={20} /></span><strong>{focusedPage ? 'Belum ada postingan' : 'Feed masih baru'}</strong><p>{focusedPage ? 'Postingan dari halaman ini akan tampil di sini.' : 'Buat halaman, ikuti komunitas, atau bagikan kabar pertamamu.'}</p></div>}</div>
+            <div className="feed-list">{feed.length ? feed.map((post) => <PostCard key={post.id} post={post} ownId={user.id} onOpenProfile={setProfileUserId} onRefresh={() => void mutate()} onNotify={setNotice} />) : <div className="feed-empty"><span className="empty-icon"><Globe2 size={20} /></span><strong>{focusedPage ? 'Belum ada postingan' : 'Feed masih baru'}</strong><p>{focusedPage ? 'Postingan dari halaman ini akan tampil di sini.' : 'Buat halaman, ikuti komunitas, atau bagikan kabar pertamamu.'}</p></div>}</div>
           </section>
         </div>
       </div>

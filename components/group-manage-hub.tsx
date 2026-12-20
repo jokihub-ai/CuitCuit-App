@@ -4,10 +4,11 @@ import { type ChangeEvent, type FormEvent, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft, MessageCircle, Phone, Save, Settings, Shield, ShieldOff, UserMinus, Volume2, VolumeX,
+  ArrowLeft, Megaphone, MessageCircle, Phone, Save, Settings, Shield, ShieldOff, UserMinus, Volume2, VolumeX,
 } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import { useActiveCall } from '@/components/active-call-provider'
+import { PromoteEntityModal } from '@/components/promote-entity-modal'
 import { startConversation } from '@/app/actions/chat'
 import { setGroupMemberRole } from '@/app/actions/moderators'
 import {
@@ -39,6 +40,7 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
   const [bannerUrl, setBannerUrl] = useState(current?.bannerUrl ?? '')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [showPromo, setShowPromo] = useState(false)
   const { startSingleCall } = useActiveCall()
 
   function selectGroup(g: GroupManageItem) {
@@ -172,7 +174,10 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
                     <input placeholder="https://..." value={bannerUrl.startsWith('data:') ? '' : bannerUrl} onChange={(e) => setBannerUrl(e.target.value)} />
                     <input type="file" accept="image/*" onChange={(e) => handleFile(e, setBannerUrl)} />
                   </label>
-                  <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}><Save size={15} /> Simpan Pengaturan</button>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    <button type="submit" className="hc-btn-primary" disabled={busy}><Save size={15} /> Simpan Pengaturan</button>
+                    <button type="button" className="hc-btn-small hc-promo-cta" onClick={() => setShowPromo(true)}><Megaphone size={14} /> Iklankan Grup</button>
+                  </div>
                 </form>
 
                 <div className="hc-card">
@@ -271,7 +276,15 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
           </>
         )}
       </section>
-
+      {showPromo && current && (
+        <PromoteEntityModal
+          entityType="group"
+          entityId={current.id}
+          entityName={current.name}
+          onClose={() => setShowPromo(false)}
+          onSuccess={(m) => setMsg(m)}
+        />
+      )}
     </main>
   )
 }

@@ -3,6 +3,7 @@
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
+import { getEligibleFriendAndContactIds, loadPostInteractions, type PostReactionSummary } from '@/app/actions/post-interactions'
 import { attachments, communityPages, entityInvitations, pageFollows, posts, users } from '@/lib/db/schema'
 import { and, desc, eq, ilike, inArray } from 'drizzle-orm'
 import { headers } from 'next/headers'
@@ -38,6 +39,10 @@ export type FeedPost = {
   body: string
   createdAt: Date
   attachment: { id: string; filename: string; contentType: string; byteSize: number } | null
+  likeCount: number
+  likedByMe: boolean
+  shareCount: number
+  reactions: PostReactionSummary[]
 }
 
 export async function getCommunityData() {
@@ -79,11 +84,21 @@ export async function getCommunityData() {
     .orderBy(desc(posts.createdAt))
     .limit(100)
 
+  // Pages visible in the sidebar directory (public pages or owned/followed private pages)
   const visiblePageIds = new Set(
     pages
       .filter((p) => p.privacy !== 'private' || p.ownerId === user.id || followed.has(p.id))
       .map((p) => p.id),
   )
+  // Page POSTS are strictly visible ONLY to followers (and the page owner)
+  const followedOrOwnedPageIds = new Set(
+    pages
+      .filter((p) => p.ownerId === user.id || followed.has(p.id))
+      .map((p) => p.id),
+  )
+  // Personal STATUS posts are visible ONLY to friends & contacts who saved our number (plus self)
+  const friendAndContactIds = await getEligibleFriendAndContactIds(user.id)
+
   const communityPagesResult: CommunityPageSummary[] = pages
     .filter((p) => visiblePageIds.has(p.id))
     .map((page) => ({
@@ -98,23 +113,44 @@ export async function getCommunityData() {
       followerCount: followerCounts.get(page.id) ?? 0,
       isFollowing: followed.has(page.id),
     }))
-  const feed: FeedPost[] = postRows
-    .filter((post) => !post.pageId || visiblePageIds.has(post.pageId))
-    .map((post) => ({
-    id: post.id,
-    authorId: post.authorId,
-    authorName: post.authorName,
-    authorImage: post.authorImage ?? null,
-    pageId: post.pageId,
-    pageName: post.pageName,
-    pageSlug: post.pageSlug,
-    pageAvatarUrl: post.pageAvatarUrl ?? null,
-    body: post.body,
-    createdAt: post.createdAt,
-    attachment: post.attachmentId && post.attachmentName && post.attachmentType
-      ? { id: post.attachmentId, filename: post.attachmentName, contentType: post.attachmentType, byteSize: post.attachmentSize ?? 0 }
-      : null,
-  }))
+
+  const filteredPosts = postRows.filter((post) => {
+    if (post.pageId) return followedOrOwnedPageIds.has(post.pageId)
+    return friendAndContactIds.has(post.authorId)
+  })
+
+  const interactionsMap = await loadPostInteractions(
+    filteredPosts.map((p) => p.id),
+    user.id,
+  )
+
+  const feed: FeedPost[] = filteredPosts.map((post) => {
+    const inter = interactionsMap[post.id] ?? {
+      likeCount: 0,
+      likedByMe: false,
+      shareCount: 0,
+      reactions: [],
+    }
+    return {
+      id: post.id,
+      authorId: post.authorId,
+      authorName: post.authorName,
+      authorImage: post.authorImage ?? null,
+      pageId: post.pageId,
+      pageName: post.pageName,
+      pageSlug: post.pageSlug,
+      pageAvatarUrl: post.pageAvatarUrl ?? null,
+      body: post.body,
+      createdAt: post.createdAt,
+      attachment: post.attachmentId && post.attachmentName && post.attachmentType
+        ? { id: post.attachmentId, filename: post.attachmentName, contentType: post.attachmentType, byteSize: post.attachmentSize ?? 0 }
+        : null,
+      likeCount: inter.likeCount,
+      likedByMe: inter.likedByMe,
+      shareCount: inter.shareCount,
+      reactions: inter.reactions,
+    }
+  })
   return { pages: communityPagesResult, feed }
 }
 

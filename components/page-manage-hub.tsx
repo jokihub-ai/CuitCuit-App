@@ -2,8 +2,9 @@
 
 import { type ChangeEvent, type FormEvent, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Eye, Save, Settings, Shield, Trash2, UserPlus } from 'lucide-react'
+import { ArrowLeft, Eye, Megaphone, Save, Settings, Shield, Trash2, UserPlus } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
+import { PromoteEntityModal } from '@/components/promote-entity-modal'
 import {
   addPageModeratorByEmail,
   getPageModerators,
@@ -29,6 +30,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
   const [bannerUrl, setBannerUrl] = useState(current?.bannerUrl ?? '')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [showPromo, setShowPromo] = useState(false)
 
   // Multi-moderator state
   const [moderators, setModerators] = useState<PageModeratorItem[]>([])
@@ -207,7 +209,10 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
                     <input placeholder="https://..." value={bannerUrl.startsWith('data:') ? '' : bannerUrl} onChange={(e) => setBannerUrl(e.target.value)} />
                     <input type="file" accept="image/*" onChange={(e) => handleFile(e, setBannerUrl)} />
                   </label>
-                  <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}><Save size={15} /> Simpan Pengaturan</button>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    <button type="submit" className="hc-btn-primary" disabled={busy}><Save size={15} /> Simpan Pengaturan</button>
+                    <button type="button" className="hc-btn-small hc-promo-cta" onClick={() => setShowPromo(true)}><Megaphone size={14} /> Iklankan Halaman</button>
+                  </div>
                 </form>
 
                 <div className="hc-card">
@@ -270,6 +275,15 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
           </>
         )}
       </section>
+      {showPromo && current && (
+        <PromoteEntityModal
+          entityType="page"
+          entityId={current.id}
+          entityName={current.name}
+          onClose={() => setShowPromo(false)}
+          onSuccess={(m) => setMsg(m)}
+        />
+      )}
     </main>
   )
 }

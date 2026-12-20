@@ -32,6 +32,7 @@ import { getMutedIds, toggleMuteThread } from '@/app/actions/features'
 import { uploadAttachment } from '@/lib/upload-client'
 import { PublicProfileModal } from '@/components/public-profile-modal'
 import { GroupCallModal } from '@/components/group-call-modal'
+import { getActivePromotions, type PromotedEntityItem } from '@/app/actions/promotions'
 import { GroupGiftModal } from '@/components/group-gift-modal'
 import { EmojiPickerButton } from '@/components/emoji-picker'
 import { EntityProfileModal } from '@/components/entity-profile-modal'
@@ -74,6 +75,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
   const longPressTimerRef = useRef<number | null>(null)
 
   const { data: mutedGroupIds = [], mutate: mutateMutedGroups } = useSWR<string[]>('muted-groups', () => getMutedIds('group'))
+  const { data: promotedGroups = [] } = useSWR<PromotedEntityItem[]>('promoted-groups', () => getActivePromotions('group'), { refreshInterval: 30000 })
   const { data: invitations = [], mutate: mutateInvitations } = useSWR<InvitationItem[]>(
     'my-group-invitations',
     () => getMyInvitations('group'),
@@ -278,6 +280,22 @@ export function GroupsHub({ user, initialGroups }: Props) {
         </header>
 
         <div className="conversation-list">
+          {!showCreate && promotedGroups.length > 0 && !showingGroupSearch && (
+            <div className="hc-sponsor-section" style={{ padding: '0 10px 8px' }}>
+              <p className="list-caption">GRUP DISPONSORI</p>
+              {promotedGroups.filter((sg) => sg.entityType === 'group').slice(0, 4).map((sg) => (
+                <div key={sg.id} className="hc-sponsor-card" style={{ padding: '8px 10px', borderRadius: 10, marginBottom: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <strong style={{ fontSize: 13 }}>{sg.name}</strong>
+                    <span className="hc-sponsor-badge">Disponsori</span>
+                  </div>
+                  <small style={{ color: '#475569', fontSize: 11, display: 'block', marginTop: 2 }}>
+                    {sg.tagline || `${sg.count} anggota`}
+                  </small>
+                </div>
+              ))}
+            </div>
+          )}
           {!showCreate && invitations.length > 0 && !showingGroupSearch && (
             <div className="directory-results" style={{ borderBottom: '1px solid var(--border, #e5e7eb)', paddingBottom: 8, marginBottom: 8 }}>
               <p className="list-caption">UNDANGAN GRUP ({invitations.length})</p>

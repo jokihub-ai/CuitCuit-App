@@ -2307,3 +2307,195 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .hc-call-mini-btn.is-hangup {
   background: #ef4444;
 }
+
+/* Post Like, Emoji Reaction & Share Controls */
+.hc-reaction-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.hc-reaction-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #d8e2e0);
+  background: #f8fafc;
+  color: var(--foreground, #0f172a);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hc-reaction-chip.is-active {
+  background: #e6f7f5;
+  border-color: var(--primary, #0f766e);
+  color: var(--primary, #0f766e);
+}
+
+.hc-post-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border, #e5ecea);
+}
+
+.hc-post-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted-foreground, #475569);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hc-post-action-btn:hover {
+  background: #f1f5f9;
+  color: var(--foreground, #0f172a);
+}
+
+.hc-post-action-btn.is-liked {
+  color: #e11d48;
+  background: #fff1f2;
+}
+
+.hc-reaction-wrap {
+  position: relative;
+}
+
+.hc-reaction-popover {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--border, #d8e2e0);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
+}
+
+.hc-reaction-emoji-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 18px;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.hc-reaction-emoji-btn:hover {
+  transform: scale(1.22);
+  background: #f1f5f9;
+}
+
+/* Group & Page Promotions (Sponsored Listings) */
+.hc-promo-cta {
+  border-color: #f59e0b;
+  color: #b45309;
+  background: #fffbeb;
+}
+
+.hc-promo-cta:hover {
+  background: #fef3c7;
+}
+
+.hc-promo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hc-promo-plan {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #d8e2e0);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--foreground, #0f172a);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.hc-promo-plan span {
+  font-size: 12px;
+  color: var(--muted-foreground, #64748b);
+}
+
+.hc-promo-plan.is-selected {
+  border-color: #0f766e;
+  background: #f0fdfa;
+  color: #0f766e;
+}
+
+.hc-promo-plan.is-selected span {
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.hc-sponsor-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.hc-sponsor-card {
+  border: 1px solid #fde68a !important;
+  background: #fffbeb !important;
+}
+
+.hc-sponsor-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+/* Smooth fade for rotating text ad banner */
+.hc-ad-banner {
+  animation: hc-ad-fade 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes hc-ad-fade {
+  from {
+    opacity: 0.35;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
