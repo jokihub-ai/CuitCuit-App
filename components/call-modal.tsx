@@ -1,7 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Mic, MicOff, PhoneOff, RefreshCw, Video, VideoOff } from 'lucide-react'
+import {
+  Mic, MicOff, Minimize2, PhoneOff, RefreshCw, SwitchCamera,
+  Video, VideoOff, Volume2, VolumeX,
+} from 'lucide-react'
 import {
   initiateWebRTCCall,
   pollCallState,
@@ -31,17 +34,19 @@ const RTC_CONFIG: RTCConfiguration = {
   ],
 }
 
-const VIDEO_CONSTRAINTS: MediaTrackConstraints = {
-  width: { ideal: 640, max: 1280 },
-  height: { ideal: 480, max: 720 },
-  frameRate: { ideal: 24, max: 30 },
-  facingMode: 'user',
-}
-
 const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
   echoCancellation: true,
   noiseSuppression: true,
   autoGainControl: true,
+}
+
+function makeVideoConstraints(facing: 'user' | 'environment'): MediaTrackConstraints {
+  return {
+    width: { ideal: 640, max: 1280 },
+    height: { ideal: 480, max: 720 },
+    frameRate: { ideal: 24, max: 30 },
+    facingMode: facing,
+  }
 }
 
 function formatDuration(sec: number) {
@@ -54,18 +59,21 @@ export function CallModal({
   peerId,
   peerName,
   conversationId,
-  callType,
+  callType: initialCallType,
   mode = 'outgoing',
   existingCallId,
   onClose,
 }: CallModalProps) {
+  const [currentType, setCurrentType] = useState<'voice' | 'video'>(initialCallType)
   const [micOn, setMicOn] = useState(true)
-  const [camOn, setCamOn] = useState(callType === 'video')
+  const [camOn, setCamOn] = useState(initialCallType === 'video')
+  const [speakerOn, setSpeakerOn] = useState(true)
+  const [facing, setFacing] = useState<'user' | 'environment'>('user')
   const [seconds, setSeconds] = useState(0)
   const [connected, setConnected] = useState(false)
   const [hasRemoteVideo, setHasRemoteVideo] = useState(false)
   const [status, setStatus] = useState(
-    mode === 'incoming' ? 'Menghubungkan…' : 'Memanggil…',
+    mode === 'incoming' ? 'Menghubungkan…' : 'Menunggu • •',
   )
   const [mediaWarning, setMediaWarning] = useState('')
   const [retrying, setRetrying] = useState(false)
@@ -86,6 +94,8 @@ export function CallModal({
   const pollInFlightRef = useRef(false)
   const mountedRef = useRef(true)
   const endedRef = useRef(false)
+
+  const isVideo = currentType === 'video'
 
   const stopTracks = useCallback((stream: MediaStream | null) => {
     stream?.getTracks().forEach((t) => {
@@ -157,7 +167,6 @@ export function CallModal({
   const queueOutgoingIce = useCallback(
     (candidate: RTCIceCandidate) => {
       outgoingIceQueueRef.current.push(JSON.stringify(candidate.toJSON()))
-      // Batch candidates within 120ms to cut HTTP round-trips dramatically
       if (iceFlushTimerRef.current === null) {
         iceFlushTimerRef.current = window.setTimeout(() => {
           flushOutgoingIce()
@@ -167,7 +176,7 @@ export function CallModal({
     [flushOutgoingIce],
   )
 
-  const acquireLocalStream = useCallback(async (): Promise<MediaStream | null> => {
+  const acquireLocalStream = useCallback(async (wantVideo: boolean): Promise<MediaStream | null> => {
     setMediaWarning('')
 
     if (typeof window !== 'undefined' && !window.isSecureContext) {
@@ -182,10 +191,10 @@ export function CallModal({
     try {
       return await navigator.mediaDevices.getUserMedia({
         audio: AUDIO_CONSTRAINTS,
-        video: callType === 'video' ? VIDEO_CONSTRAINTS : false,
+        video: wantVideo ? makeVideoConstraints('user') : false,
       })
     } catch (err) {
-      if (callType === 'video') {
+      if (wantVideo) {
         try {
           const audioOnly = await navigator.mediaDevices.getUserMedia({
             audio: AUDIO_CONSTRAINTS,
@@ -198,10 +207,10 @@ export function CallModal({
           // Fall through
         }
       }
-      setMediaWarning(describeMediaError(err, callType === 'video'))
+      setMediaWarning(describeMediaError(err, wantVideo))
       return null
     }
-  }, [callType])
+  }, [])
 
   const flushPendingIce = useCallback(async (pc: RTCPeerConnection) => {
     if (!remoteDescSetRef.current) return
@@ -221,12 +230,11 @@ export function CallModal({
     cleanupPeer()
     seenSignalIdsRef.current.clear()
 
-    // Start local media and call creation in parallel to minimize call setup delay
-    const mediaPromise = acquireLocalStream()
+    const mediaPromise = acquireLocalStream(initialCallType === 'video')
     const callIdPromise = callIdRef.current
       ? Promise.resolve(callIdRef.current)
       : mode === 'outgoing'
-        ? initiateWebRTCCall({ calleeId: peerId, conversationId, callType }).then((r) => r.callId)
+        ? initiateWebRTCCall({ calleeId: peerId, conversationId, callType: initialCallType }).then((r) => r.callId)
         : Promise.reject(new Error('missing-call-id'))
 
     let localStream: MediaStream | null = null
@@ -256,6 +264,7 @@ export function CallModal({
       localStreamRef.current = localStream
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = localStream
+        void localVideoRef.current.play().catch(() => undefined)
       }
     }
 
@@ -266,7 +275,7 @@ export function CallModal({
       localStream.getTracks().forEach((track) => pc.addTrack(track, localStream!))
     } else {
       pc.addTransceiver('audio', { direction: 'recvonly' })
-      if (callType === 'video') {
+      if (initialCallType === 'video') {
         pc.addTransceiver('video', { direction: 'recvonly' })
       }
     }
@@ -325,7 +334,7 @@ export function CallModal({
       try {
         const offer = await pc.createOffer({
           offerToReceiveAudio: true,
-          offerToReceiveVideo: callType === 'video',
+          offerToReceiveVideo: initialCallType === 'video',
         })
         await pc.setLocalDescription(offer)
         await sendCallSignal({
@@ -339,17 +348,17 @@ export function CallModal({
         setStatus('Gagal membuat koneksi panggilan')
       }
     } else {
-      setStatus('Menghubungkan ke penelepon…')
+      setStatus('Menghubungkan…')
     }
 
     setRetrying(false)
   }, [
     acquireLocalStream,
-    callType,
     cleanupPeer,
     conversationId,
     finishCallLocally,
     flushOutgoingIce,
+    initialCallType,
     mode,
     peerId,
     queueOutgoingIce,
@@ -373,7 +382,6 @@ export function CallModal({
           seenIds: Array.from(seenSignalIdsRef.current),
         })
 
-        // Authoritative DB check: immediately stop if the other party ended/rejected/missed
         if (state.callStatus === 'rejected') {
           finishCallLocally('Panggilan ditolak')
           return
@@ -455,7 +463,6 @@ export function CallModal({
       }
     }
 
-    // Fast 400ms polling with in-flight lock cuts answer & hangup delay sharply
     const poller = window.setInterval(() => {
       void pollTick()
     }, 400)
@@ -465,9 +472,8 @@ export function CallModal({
       window.clearInterval(poller)
       cleanupPeer()
     }
-  }, [cleanupPeer, finishCallLocally, flushPendingIce, mode, peerId, startSession])
+  }, [cleanupPeer, connected, finishCallLocally, flushPendingIce, mode, peerId, startSession])
 
-  // Auto-timeout outgoing call after 45s if unanswered
   useEffect(() => {
     if (mode !== 'outgoing' || connected) return
     const timeout = window.setTimeout(() => {
@@ -484,7 +490,6 @@ export function CallModal({
     return () => window.clearTimeout(timeout)
   }, [connected, finishCallLocally, mode, peerId])
 
-  // Duration timer starts once connected
   useEffect(() => {
     if (!connected) return
     const timer = window.setInterval(() => {
@@ -492,6 +497,14 @@ export function CallModal({
     }, 1000)
     return () => window.clearInterval(timer)
   }, [connected])
+
+  // Keep localVideoRef synced when toggling into video mode
+  useEffect(() => {
+    if (isVideo && localVideoRef.current && localStreamRef.current) {
+      localVideoRef.current.srcObject = localStreamRef.current
+      void localVideoRef.current.play().catch(() => undefined)
+    }
+  }, [isVideo, camOn])
 
   function toggleMic() {
     const next = !micOn
@@ -501,12 +514,80 @@ export function CallModal({
     })
   }
 
-  function toggleCam() {
+  function toggleSpeaker() {
+    const next = !speakerOn
+    setSpeakerOn(next)
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.muted = !next
+    }
+    if (remoteVideoRef.current) {
+      remoteVideoRef.current.muted = !next
+    }
+  }
+
+  async function toggleCamOrUpgrade() {
+    if (!isVideo) {
+      // Switch voice UI to video view & request camera
+      setCurrentType('video')
+      setCamOn(true)
+      try {
+        const camStream = await navigator.mediaDevices.getUserMedia({
+          video: makeVideoConstraints(facing),
+          audio: false,
+        })
+        const [videoTrack] = camStream.getVideoTracks()
+        if (videoTrack) {
+          localStreamRef.current?.addTrack(videoTrack)
+          const sender = pcRef.current?.getSenders().find((s) => s.track?.kind === 'video')
+          if (sender) {
+            await sender.replaceTrack(videoTrack)
+          } else if (localStreamRef.current) {
+            pcRef.current?.addTrack(videoTrack, localStreamRef.current)
+          }
+          if (localVideoRef.current && localStreamRef.current) {
+            localVideoRef.current.srcObject = localStreamRef.current
+            void localVideoRef.current.play().catch(() => undefined)
+          }
+        }
+      } catch (err) {
+        setMediaWarning(describeMediaError(err, true))
+      }
+      return
+    }
+
     const next = !camOn
     setCamOn(next)
     localStreamRef.current?.getVideoTracks().forEach((t) => {
       t.enabled = next
     })
+  }
+
+  async function flipCamera() {
+    const nextFacing = facing === 'user' ? 'environment' : 'user'
+    setFacing(nextFacing)
+    if (!navigator.mediaDevices?.getUserMedia) return
+    try {
+      const newStream = await navigator.mediaDevices.getUserMedia({
+        video: makeVideoConstraints(nextFacing),
+        audio: false,
+      })
+      const [newTrack] = newStream.getVideoTracks()
+      if (!newTrack) return
+      const oldTracks = localStreamRef.current?.getVideoTracks() ?? []
+      oldTracks.forEach((t) => {
+        localStreamRef.current?.removeTrack(t)
+        t.stop()
+      })
+      localStreamRef.current?.addTrack(newTrack)
+      const sender = pcRef.current?.getSenders().find((s) => s.track?.kind === 'video')
+      if (sender) await sender.replaceTrack(newTrack)
+      if (localVideoRef.current && localStreamRef.current) {
+        localVideoRef.current.srcObject = localStreamRef.current
+        void localVideoRef.current.play().catch(() => undefined)
+      }
+    } catch {
+      // Keep existing camera if flip unavailable
+    }
   }
 
   async function handleHangUp() {
@@ -534,64 +615,88 @@ export function CallModal({
     onClose()
   }
 
-  const peerInitials = peerName.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || 'C'
+  const peerInitials =
+    peerName.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || 'C'
 
   return (
     <div
-      className={`hc-modal-backdrop hc-wa-call-backdrop ${callType === 'video' ? 'is-video' : 'is-voice'}`}
+      className={`hc-modal-backdrop hc-ref-backdrop ${isVideo ? 'is-video' : 'is-voice'}`}
       role="dialog"
       aria-modal="true"
       aria-label={`Panggilan dengan ${peerName}`}
     >
-      <div className={`hc-call-card hc-wa-call-card ${callType === 'video' ? 'is-video' : 'is-voice'}`}>
+      <div className={`hc-ref-card ${isVideo ? 'is-video' : 'is-voice'}`}>
         <audio ref={remoteAudioRef} autoPlay playsInline />
 
-        {callType === 'video' && (
-          <div className="hc-video-preview hc-video-stage hc-wa-video-stage">
+        {isVideo && (
+          <div className="hc-ref-video-stage">
+            {/* Remote video fills screen when connected; otherwise show full-screen local camera preview */}
             <video
               ref={remoteVideoRef}
               autoPlay
               playsInline
-              className="hc-video-remote"
+              className="hc-ref-video-full"
               style={{ opacity: hasRemoteVideo ? 1 : 0 }}
             />
-            {!hasRemoteVideo && (
-              <div className="hc-video-waiting">
-                <div className={`hc-wa-avatar ${!connected ? 'is-ringing' : ''}`}>
-                  {peerInitials}
-                </div>
-                <span>Menunggu video {peerName}…</span>
-              </div>
-            )}
             <video
               ref={localVideoRef}
               autoPlay
               muted
               playsInline
-              className="hc-video-local-pip hc-wa-pip"
+              className={hasRemoteVideo ? 'hc-ref-pip' : 'hc-ref-video-full'}
+              style={{
+                transform: facing === 'user' ? 'scaleX(-1)' : 'none',
+                opacity: camOn ? 1 : 0.15,
+              }}
             />
+            <div className="hc-ref-video-scrim-top" />
+            <div className="hc-ref-video-scrim-bottom" />
           </div>
         )}
 
-        <div className="hc-wa-call-top">
-          <span className="hc-call-type">
-            {callType === 'video' ? 'PANGGILAN VIDEO' : 'PANGGILAN SUARA'}
-          </span>
-          <h2>{peerName}</h2>
-          <p className="hc-call-status">
-            {status}{connected ? ` · ${formatDuration(seconds)}` : ''}
-          </p>
+        {/* Top header bar */}
+        <div className="hc-ref-top">
+          <button
+            type="button"
+            className="hc-ref-top-icon is-left"
+            onClick={() => void handleHangUp()}
+            aria-label="Perkecil atau tutup panggilan"
+          >
+            <Minimize2 size={22} />
+          </button>
+
+          {isVideo ? (
+            <div className="hc-ref-video-header">
+              <h2>{peerName}</h2>
+              <p>{status}{connected ? ` · ${formatDuration(seconds)}` : ''}</p>
+            </div>
+          ) : null}
+
+          {isVideo && (
+            <button
+              type="button"
+              className="hc-ref-top-icon is-right"
+              onClick={toggleSpeaker}
+              aria-label={speakerOn ? 'Matikan pengeras suara' : 'Nyalakan pengeras suara'}
+            >
+              {speakerOn ? <Volume2 size={22} /> : <VolumeX size={22} />}
+            </button>
+          )}
         </div>
 
-        {callType === 'voice' && (
-          <div className="hc-wa-voice-center">
-            <div className={`hc-wa-avatar hc-wa-avatar-lg ${!connected ? 'is-ringing' : ''}`}>
-              {peerInitials}
+        {/* Center hero for Voice Call (matches bright coral circle + halo + blue/indigo gradient) */}
+        {!isVideo && (
+          <div className="hc-ref-voice-hero">
+            <div className={`hc-ref-voice-avatar ${!connected ? 'is-ringing' : ''}`}>
+              <span>{peerInitials}</span>
             </div>
+            <h2>{peerName}</h2>
+            <p>{status}{connected ? ` · ${formatDuration(seconds)}` : ''}</p>
           </div>
         )}
 
-        <div className="hc-wa-call-bottom">
+        {/* Bottom 4-button labeled row matching both screenshots */}
+        <div className="hc-ref-bottom">
           {mediaWarning && (
             <div className="hc-wa-warn-box">
               <p className="hc-inline-warn">{mediaWarning}</p>
@@ -606,34 +711,68 @@ export function CallModal({
             </div>
           )}
 
-          <div className="hc-call-controls hc-wa-dock">
-            <button
-              type="button"
-              className={`hc-circle-btn hc-wa-btn ${!micOn ? 'is-off' : ''}`}
-              onClick={toggleMic}
-              aria-label={micOn ? 'Matikan mikrofon' : 'Nyalakan mikrofon'}
-            >
-              {micOn ? <Mic size={22} /> : <MicOff size={22} />}
-            </button>
-            {callType === 'video' && (
+          <div className="hc-ref-controls-row">
+            {isVideo ? (
+              <div className="hc-ref-ctrl-col">
+                <button
+                  type="button"
+                  className="hc-ref-btn is-white"
+                  onClick={() => void flipCamera()}
+                  aria-label="Balik kamera"
+                >
+                  <SwitchCamera size={24} />
+                </button>
+                <span>Balik</span>
+              </div>
+            ) : (
+              <div className="hc-ref-ctrl-col">
+                <button
+                  type="button"
+                  className={`hc-ref-btn ${speakerOn ? 'is-cyan' : 'is-glass'}`}
+                  onClick={toggleSpeaker}
+                  aria-label="Pengeras suara"
+                >
+                  {speakerOn ? <Volume2 size={24} /> : <VolumeX size={24} />}
+                </button>
+                <span>Pengeras</span>
+              </div>
+            )}
+
+            <div className="hc-ref-ctrl-col">
               <button
                 type="button"
-                className={`hc-circle-btn hc-wa-btn ${!camOn ? 'is-off' : ''}`}
-                onClick={toggleCam}
-                aria-label={camOn ? 'Matikan kamera' : 'Nyalakan kamera'}
+                className={`hc-ref-btn ${isVideo ? (camOn ? 'is-glass' : 'is-white') : 'is-white'}`}
+                onClick={() => void toggleCamOrUpgrade()}
+                aria-label={isVideo ? 'Stop Video' : 'Mulai Video'}
               >
-                {camOn ? <Video size={22} /> : <VideoOff size={22} />}
+                {isVideo ? (camOn ? <Video size={24} /> : <VideoOff size={24} />) : <VideoOff size={24} />}
               </button>
-            )}
-            <SwipeUpButton
-              label="Akhiri"
-              ariaLabel="Akhiri panggilan"
-              variant="hangup"
-              size="md"
-              hintText="Geser ke atas untuk mengakhiri"
-              icon={<PhoneOff size={22} />}
-              onTrigger={() => void handleHangUp()}
-            />
+              <span>{isVideo ? (camOn ? 'Stop Video' : 'Mulai Video') : 'Mulai Video'}</span>
+            </div>
+
+            <div className="hc-ref-ctrl-col">
+              <button
+                type="button"
+                className={`hc-ref-btn ${micOn ? 'is-glass' : 'is-white'}`}
+                onClick={toggleMic}
+                aria-label={micOn ? 'Senyapkan' : 'Aktifkan mikrofon'}
+              >
+                {micOn ? <Mic size={24} /> : <MicOff size={24} />}
+              </button>
+              <span>{micOn ? 'Senyapkan' : 'Suara Off'}</span>
+            </div>
+
+            <div className="hc-ref-ctrl-col">
+              <SwipeUpButton
+                label="Tutup"
+                ariaLabel="Akhiri panggilan"
+                variant="hangup"
+                size="md"
+                hintText="Geser ke atas untuk menutup"
+                icon={<PhoneOff size={24} />}
+                onTrigger={() => void handleHangUp()}
+              />
+            </div>
           </div>
         </div>
       </div>
