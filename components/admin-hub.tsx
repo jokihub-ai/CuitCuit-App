@@ -1,27 +1,17 @@
 'use client'
 
 import { type FormEvent, useState } from 'react'
-import { Check, ShieldCheck, Trash2, X } from 'lucide-react'
+import Link from 'next/link'
+import { Inbox, ShieldCheck } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import {
-  deleteTextAd,
   getAdminOverview,
-  reviewTextAd,
-  reviewWalletTransaction,
   updateAdCost,
 } from '@/app/actions/features'
 import { updateSupportContact, type SupportContactInfo } from '@/app/actions/support'
 import { updateExtendedAdminRates } from '@/app/actions/upgrades'
 
 type AdminData = Awaited<ReturnType<typeof getAdminOverview>>
-
-const AD_STATUS_LABEL: Record<string, string> = {
-  pending: 'Menunggu Konfirmasi',
-  active: 'Aktif',
-  paused: 'Dijeda',
-  completed: 'Selesai',
-  rejected: 'Ditolak',
-}
 
 const AD_DURATION_PACKAGES = [
   { days: 1, label: '1 Hari' },
@@ -86,8 +76,8 @@ export function AdminHub({
     return { gross, discountPct, finalCost }
   }
 
-  const pendingAds = data.ads.filter((ad) => ad.status === 'pending')
-  const reviewedAds = data.ads.filter((ad) => ad.status !== 'pending')
+  const pendingAdsCount = data.ads.filter((ad) => ad.status === 'pending').length
+  const totalQueueCount = data.pendingTransactions.length + pendingAdsCount
 
   async function refresh() {
     setData(await getAdminOverview())
@@ -163,8 +153,11 @@ export function AdminHub({
         <header className="hc-page-header">
           <div>
             <h1><ShieldCheck size={20} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Panel Admin</h1>
-            <p>Atur komisi harian/grup/fanspage, biaya iklan, proses deposit & penarikan, serta konfirmasi iklan teks.</p>
+            <p>Atur komisi & syarat, kontak support, serta biaya dan diskon paket iklan.</p>
           </div>
+          <Link className="hc-btn-small" href="/admin/queues">
+            <Inbox size={14} /> Antrean & Daftar Iklan{totalQueueCount > 0 ? ` (${totalQueueCount})` : ''}
+          </Link>
         </header>
 
         {msg && <div className="hc-alert">{msg}</div>}
@@ -303,125 +296,6 @@ export function AdminHub({
           <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Pengaturan Iklan</button>
         </form>
 
-        <div className="hc-card">
-          <h3>Antrean Deposit & Penarikan ({data.pendingTransactions.length})</h3>
-          {data.pendingTransactions.length === 0 ? (
-            <p className="hc-muted">Tidak ada permintaan menunggu persetujuan.</p>
-          ) : (
-            <ul className="hc-list">
-              {data.pendingTransactions.map((t) => (
-                <li key={t.id} className="hc-list-row">
-                  <div>
-                    <strong>{t.type === 'deposit' ? 'Deposit' : 'Penarikan'} · {rupiah(Math.abs(t.amount))}</strong>
-                    <div className="hc-muted">{t.userName} ({t.userEmail}) · {t.method} {t.destination ? `→ ${t.destination}` : ''}</div>
-                    {t.note && <div className="hc-muted">Catatan: {t.note}</div>}
-                  </div>
-                  <div className="hc-row-actions">
-                    <button
-                      type="button"
-                      className="hc-btn-small"
-                      onClick={async () => { await reviewWalletTransaction(t.id, 'approve'); await refresh(); setMsg('Transaksi disetujui.') }}
-                    >
-                      <Check size={14} /> Setujui
-                    </button>
-                    <button
-                      type="button"
-                      className="hc-icon-danger"
-                      onClick={async () => { await reviewWalletTransaction(t.id, 'reject'); await refresh(); setMsg('Transaksi ditolak.') }}
-                      aria-label="Tolak"
-                    >
-                      <X size={15} />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="hc-card">
-          <h3>Antrean Konfirmasi Iklan ({pendingAds.length})</h3>
-          {pendingAds.length === 0 ? (
-            <p className="hc-muted">Tidak ada iklan yang menunggu konfirmasi.</p>
-          ) : (
-            <ul className="hc-list">
-              {pendingAds.map((ad) => (
-                <li key={ad.id} className="hc-list-row">
-                  <div>
-                    <strong>{ad.title} · {ad.cost > 0 ? rupiah(ad.cost) : 'Gratis'}</strong>
-                    <div className="hc-muted">{ad.body}</div>
-                    <div className="hc-muted">Pengiklan: {ad.ownerName} ({ad.ownerEmail}) · Lokasi: {ad.placement} · Durasi: {ad.durationDays} hari · Target: {ad.targetImpressions.toLocaleString('id-ID')} tayangan</div>
-                    {ad.targetUrl && <div className="hc-muted">Tautan: {ad.targetUrl}</div>}
-                  </div>
-                  <div className="hc-row-actions">
-                    <button
-                      type="button"
-                      className="hc-btn-small"
-                      onClick={async () => {
-                        setMsg('')
-                        try {
-                          await reviewTextAd(ad.id, 'approve')
-                          await refresh()
-                          setMsg('Iklan disetujui dan sekarang aktif tayang.')
-                        } catch (err) {
-                          setMsg(err instanceof Error ? err.message : 'Gagal menyetujui iklan.')
-                        }
-                      }}
-                    >
-                      <Check size={14} /> Setujui
-                    </button>
-                    <button
-                      type="button"
-                      className="hc-icon-danger"
-                      onClick={async () => {
-                        setMsg('')
-                        try {
-                          await reviewTextAd(ad.id, 'reject')
-                          await refresh()
-                          setMsg(ad.cost > 0 ? `Iklan ditolak dan saldo ${rupiah(ad.cost)} dikembalikan.` : 'Iklan ditolak.')
-                        } catch (err) {
-                          setMsg(err instanceof Error ? err.message : 'Gagal menolak iklan.')
-                        }
-                      }}
-                      aria-label="Tolak iklan"
-                      title="Tolak & kembalikan saldo"
-                    >
-                      <X size={15} />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="hc-card">
-          <h3>Daftar Iklan Teks ({reviewedAds.length})</h3>
-          {reviewedAds.length === 0 ? (
-            <p className="hc-muted">Belum ada iklan yang sudah diproses.</p>
-          ) : (
-            <ul className="hc-list">
-              {reviewedAds.map((ad) => (
-                <li key={ad.id} className="hc-list-row">
-                  <div>
-                    <strong>{ad.title}</strong>
-                    <div className="hc-muted">
-                      {ad.body} · ({ad.placement}, {AD_STATUS_LABEL[ad.status] ?? ad.status}, {ad.durationDays} hari, {ad.impressions.toLocaleString('id-ID')}/{ad.targetImpressions.toLocaleString('id-ID')} tayangan, {ad.cost > 0 ? rupiah(ad.cost) : 'Gratis'})
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="hc-icon-danger"
-                    onClick={async () => { await deleteTextAd(ad.id); await refresh() }}
-                    aria-label="Hapus iklan"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
       </section>
     </main>
   )

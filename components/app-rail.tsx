@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import {
-  ContactRound, Globe2, LifeBuoy, LogOut, Megaphone, MessageCircle,
+  ContactRound, Globe2, Inbox, LifeBuoy, LogOut, Megaphone, MessageCircle,
   Settings, ShieldCheck, Users, Wallet,
 } from 'lucide-react'
 import { isCurrentUserAdmin } from '@/app/actions/features'
@@ -19,7 +19,8 @@ const NAV_ITEMS = [
   { href: '/ads', label: 'Iklan Teks', icon: Megaphone, match: (p: string) => p.startsWith('/ads') },
   { href: '/support', label: 'Kontak Support', icon: LifeBuoy, match: (p: string) => p.startsWith('/support') },
   { href: '/settings', label: 'Pengaturan', icon: Settings, match: (p: string) => p.startsWith('/settings') },
-  { href: '/admin', label: 'Admin', icon: ShieldCheck, match: (p: string) => p.startsWith('/admin'), adminOnly: true },
+  { href: '/admin/queues', label: 'Antrean & Iklan', icon: Inbox, match: (p: string) => p.startsWith('/admin/queues'), adminOnly: true },
+  { href: '/admin', label: 'Admin', icon: ShieldCheck, match: (p: string) => p === '/admin', adminOnly: true },
 ]
 
 export function AppRail() {
