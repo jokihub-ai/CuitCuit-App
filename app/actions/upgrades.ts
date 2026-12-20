@@ -5,6 +5,7 @@ import { headers } from 'next/headers'
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { maskEmail } from '@/lib/utils'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
 import {
   appSettings,
@@ -268,7 +269,7 @@ export async function getMyGroupsForManage(): Promise<GroupManageItem[]> {
         memberId: m.id,
         userId: m.userId,
         name: userMap.get(m.userId)?.name ?? 'Pengguna',
-        email: userMap.get(m.userId)?.email ?? '',
+        email: maskEmail(userMap.get(m.userId)?.email ?? ''),
         role: m.role,
         isMuted: m.isMuted,
       })),

@@ -2,8 +2,13 @@
 
 import { type ChangeEvent, type FormEvent, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Save, Settings, UserMinus, Volume2, VolumeX } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import {
+  ArrowLeft, MessageCircle, Phone, Save, Settings, UserMinus, Volume2, VolumeX,
+} from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
+import { CallModal } from '@/components/call-modal'
+import { startConversation } from '@/app/actions/chat'
 import {
   getMyGroupsForManage,
   removeGroupMember,
@@ -11,8 +16,16 @@ import {
   updateGroupSettings,
   type GroupManageItem,
 } from '@/app/actions/upgrades'
+import { maskEmail } from '@/lib/utils'
+
+type ActiveMemberCall = {
+  userId: string
+  name: string
+  callType: 'voice' | 'video'
+}
 
 export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageItem[] }) {
+  const router = useRouter()
   const [groups, setGroups] = useState(initialGroups)
   const [selectedId, setSelectedId] = useState(initialGroups[0]?.id ?? '')
   const current = groups.find((g) => g.id === selectedId) ?? null
@@ -25,6 +38,7 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
   const [bannerUrl, setBannerUrl] = useState(current?.bannerUrl ?? '')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [activeCall, setActiveCall] = useState<ActiveMemberCall | null>(null)
 
   function selectGroup(g: GroupManageItem) {
     setSelectedId(g.id)
@@ -54,6 +68,15 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
   async function refresh() {
     const updated = await getMyGroupsForManage()
     setGroups(updated)
+  }
+
+  async function handleStartChat(userId: string) {
+    try {
+      await startConversation(userId)
+      router.push('/')
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Gagal membuka obrolan.')
+    }
   }
 
   async function handleSave(e: FormEvent) {
@@ -158,10 +181,28 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
                       <li key={m.memberId} className="hc-list-row">
                         <div>
                           <strong>{m.name} {m.role === 'owner' && <span className="hc-pill">Admin</span>} {m.isMuted && <span className="hc-pill">Dibisukan</span>}</strong>
-                          <div className="hc-muted">{m.email}</div>
+                          <div className="hc-muted">{maskEmail(m.email)}</div>
                         </div>
                         {m.role !== 'owner' && (
-                          <div className="hc-row-actions">
+                          <div className="hc-row-actions" style={{ flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="hc-btn-small"
+                              title={`Chat dengan ${m.name}`}
+                              aria-label={`Chat dengan ${m.name}`}
+                              onClick={() => void handleStartChat(m.userId)}
+                            >
+                              <MessageCircle size={13} /> Chat
+                            </button>
+                            <button
+                              type="button"
+                              className="hc-btn-small"
+                              title={`Telepon ${m.name}`}
+                              aria-label={`Telepon ${m.name}`}
+                              onClick={() => setActiveCall({ userId: m.userId, name: m.name, callType: 'voice' })}
+                            >
+                              <Phone size={13} /> Call
+                            </button>
                             <button
                               type="button"
                               className="hc-btn-small"
@@ -173,6 +214,7 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
                               type="button"
                               className="hc-icon-danger"
                               title="Keluarkan dari grup"
+                              aria-label={`Keluarkan ${m.name} dari grup`}
                               onClick={async () => { await removeGroupMember(current.id, m.userId); await refresh(); setMsg(`${m.name} dikeluarkan dari grup.`) }}
                             >
                               <UserMinus size={14} />
@@ -188,6 +230,15 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
           </>
         )}
       </section>
+
+      {activeCall && (
+        <CallModal
+          peerId={activeCall.userId}
+          peerName={activeCall.name}
+          callType={activeCall.callType}
+          onClose={() => setActiveCall(null)}
+        />
+      )}
     </main>
   )
 }
