@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { Mic, MicOff, PhoneOff, Users, Video, VideoOff } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Mic, MicOff, PhoneOff, RefreshCw, Users, Video, VideoOff } from 'lucide-react'
 import { endCallLog, startCallLog } from '@/app/actions/features'
 import { getGroupMembers } from '@/app/actions/groups'
+import { describeMediaError } from '@/lib/media-permissions'
 
 type GroupMemberItem = {
   id: string
@@ -41,21 +42,85 @@ export function GroupCallModal({
   const [micOn, setMicOn] = useState(true)
   const [camOn, setCamOn] = useState(callType === 'video')
   const [seconds, setSeconds] = useState(0)
-  const [status, setStatus] = useState('Menghubungkan ke grup…')
+  const [status, setStatus] = useState('Menghubungkan…')
   const [mediaWarning, setMediaWarning] = useState('')
+  const [retrying, setRetrying] = useState(false)
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const callIdRef = useRef<string | null>(null)
+  const mountedRef = useRef(true)
+
+  const requestMedia = useCallback(async () => {
+    setRetrying(true)
+    setMediaWarning('')
+    streamRef.current?.getTracks().forEach((t) => t.stop())
+    streamRef.current = null
+
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setMediaWarning('Akses mikrofon/kamera memerlukan koneksi HTTPS yang aman.')
+      setStatus('Simulasi Panggilan Grup')
+      setRetrying(false)
+      return
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMediaWarning('Perangkat tidak mendukung akses mikrofon/kamera.')
+      setStatus('Simulasi Panggilan Grup')
+      setRetrying(false)
+      return
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: callType === 'video',
+      })
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop())
+        return
+      }
+      streamRef.current = stream
+      if (videoRef.current && callType === 'video') {
+        videoRef.current.srcObject = stream
+      }
+      setMicOn(true)
+      setCamOn(callType === 'video')
+      setStatus('Terhubung')
+    } catch (err) {
+      if (callType === 'video') {
+        try {
+          const audioOnly = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+          if (!mountedRef.current) {
+            audioOnly.getTracks().forEach((t) => t.stop())
+            return
+          }
+          streamRef.current = audioOnly
+          setMicOn(true)
+          setCamOn(false)
+          setMediaWarning('Kamera tidak dapat diakses. Panggilan grup dilanjutkan dengan suara saja.')
+          setStatus('Terhubung (Suara)')
+          setRetrying(false)
+          return
+        } catch {
+          // Fall through to detailed error message below
+        }
+      }
+      setMediaWarning(describeMediaError(err, callType === 'video'))
+      setStatus('Izin Diperlukan')
+    } finally {
+      if (mountedRef.current) setRetrying(false)
+    }
+  }, [callType])
 
   useEffect(() => {
-    let active = true
+    mountedRef.current = true
 
     async function setup() {
       try {
         const list = await getGroupMembers(groupId)
-        if (active) setMembers(list)
+        if (mountedRef.current) setMembers(list)
       } catch {
-        // Non-blocking
+        // Ignore member list error
       }
 
       try {
@@ -65,29 +130,7 @@ export function GroupCallModal({
         // Ignore logging failure so UI stays responsive
       }
 
-      try {
-        if (navigator.mediaDevices?.getUserMedia) {
-          const stream = await navigator.mediaDevices.getUserMedia({
-            audio: true,
-            video: callType === 'video',
-          })
-          if (!active) {
-            stream.getTracks().forEach((t) => t.stop())
-            return
-          }
-          streamRef.current = stream
-          if (videoRef.current && callType === 'video') {
-            videoRef.current.srcObject = stream
-          }
-          setStatus('Terhubung')
-        } else {
-          setMediaWarning('Perangkat tidak mendukung akses mikrofon/kamera.')
-          setStatus('Simulasi Panggilan Grup')
-        }
-      } catch {
-        setMediaWarning('Izin mikrofon/kamera ditolak atau tidak tersedia.')
-        setStatus('Simulasi Panggilan Grup')
-      }
+      await requestMedia()
     }
 
     void setup()
@@ -97,11 +140,11 @@ export function GroupCallModal({
     }, 1000)
 
     return () => {
-      active = false
+      mountedRef.current = false
       window.clearInterval(timer)
       streamRef.current?.getTracks().forEach((t) => t.stop())
     }
-  }, [groupId, callType])
+  }, [groupId, callType, requestMedia])
 
   function toggleMic() {
     const next = !micOn
@@ -171,7 +214,19 @@ export function GroupCallModal({
           </div>
         )}
 
-        {mediaWarning && <p className="hc-inline-warn">{mediaWarning}</p>}
+        {mediaWarning && (
+          <>
+            <p className="hc-inline-warn">{mediaWarning}</p>
+            <button
+              type="button"
+              className="hc-btn-small"
+              onClick={() => void requestMedia()}
+              disabled={retrying}
+            >
+              <RefreshCw size={13} /> {retrying ? 'Meminta izin…' : 'Coba Lagi'}
+            </button>
+          </>
+        )}
 
         <div className="hc-call-controls">
           <button

@@ -1,16 +1,30 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { type FormEvent, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import {
-  Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Search, Users, Video, X,
+  ContactRound, MessageCircle, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing,
+  Search, Smartphone, Trash2, UserPlus, Users, Video, X,
 } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import { CallModal } from '@/components/call-modal'
 import { GroupCallModal } from '@/components/group-call-modal'
 import { getCallHistory, type CallHistoryItem } from '@/app/actions/calls'
-import type { ContactItem } from '@/app/actions/features'
+import { startConversation } from '@/app/actions/chat'
+import {
+  deleteContact, getContacts, syncContacts, type ContactItem,
+} from '@/app/actions/features'
+import { maskEmail } from '@/lib/utils'
 
+type MainTab = 'history' | 'contacts'
 type CallFilter = 'all' | 'outgoing' | 'incoming' | 'missed'
+
+type PickerContact = { name?: string[]; tel?: string[]; email?: string[] }
+type NavigatorWithContacts = Navigator & {
+  contacts?: {
+    select: (props: string[], opts: { multiple: boolean }) => Promise<PickerContact[]>
+  }
+}
 
 type ActivePersonalCall = {
   kind: 'personal'
@@ -58,21 +72,28 @@ export function CallsHub({
   currentUserId,
   initialCalls,
   initialContacts,
+  initialTab = 'history',
 }: {
   currentUserId: string
   initialCalls: CallHistoryItem[]
   initialContacts: ContactItem[]
+  initialTab?: MainTab
 }) {
+  const router = useRouter()
+  const [tab, setTab] = useState<MainTab>(initialTab)
   const [calls, setCalls] = useState<CallHistoryItem[]>(initialCalls)
+  const [contacts, setContacts] = useState<ContactItem[]>(initialContacts)
   const [filter, setFilter] = useState<CallFilter>('all')
   const [query, setQuery] = useState('')
   const [activeCall, setActiveCall] = useState<ActivePersonalCall | ActiveGroupCall | null>(null)
   const [refreshing, setRefreshing] = useState(false)
 
-  const matchedContacts = useMemo(
-    () => initialContacts.filter((c) => Boolean(c.matchedUserId)),
-    [initialContacts],
-  )
+  // Contacts form state
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [email, setEmail] = useState('')
+  const [status, setStatus] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const filteredCalls = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -85,16 +106,29 @@ export function CallsHub({
     })
   }, [calls, filter, query])
 
+  const filteredContacts = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return contacts
+    return contacts.filter((c) =>
+      c.displayName.toLowerCase().includes(q)
+      || (c.phone ?? '').toLowerCase().includes(q)
+      || (c.email ?? '').toLowerCase().includes(q),
+    )
+  }, [contacts, query])
+
   async function refreshHistory() {
     setRefreshing(true)
     try {
-      const latest = await getCallHistory()
-      setCalls(latest)
+      setCalls(await getCallHistory())
     } catch {
       // Keep current list on transient error
     } finally {
       setRefreshing(false)
     }
+  }
+
+  async function refreshContacts() {
+    setContacts(await getContacts())
   }
 
   function handleCloseCall() {
@@ -121,72 +155,125 @@ export function CallsHub({
     })
   }
 
+  async function handleStartChat(userId: string) {
+    try {
+      await startConversation(userId)
+      router.push('/')
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Gagal membuka obrolan.')
+    }
+  }
+
+  async function handleDeviceSync() {
+    setStatus('')
+    const nav = navigator as NavigatorWithContacts
+    if (!nav.contacts?.select) {
+      setStatus('Browser ini belum mendukung Contact Picker otomatis (didukung di Chrome Android). Gunakan tambah manual di bawah.')
+      return
+    }
+    setBusy(true)
+    try {
+      const picked = await nav.contacts.select(['name', 'tel', 'email'], { multiple: true })
+      const entries = picked.map((c) => ({
+        name: c.name?.[0] ?? '',
+        phone: c.tel?.[0] ?? '',
+        email: c.email?.[0] ?? '',
+      }))
+      const res = await syncContacts(entries)
+      await refreshContacts()
+      setStatus(`Berhasil menyinkronkan ${res.added} kontak (${res.matched} terhubung ke akun Cuit Cuit).`)
+    } catch {
+      setStatus('Sinkronisasi kontak dibatalkan atau gagal.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleManualAdd(e: FormEvent) {
+    e.preventDefault()
+    if (!name.trim() && !phone.trim() && !email.trim()) return
+    setBusy(true)
+    setStatus('')
+    try {
+      const res = await syncContacts([{ name, phone, email }])
+      setName('')
+      setPhone('')
+      setEmail('')
+      await refreshContacts()
+      setStatus(res.matched > 0 ? 'Kontak ditambahkan dan cocok dengan pengguna Cuit Cuit.' : 'Kontak tersimpan.')
+    } catch {
+      setStatus('Gagal menambahkan kontak.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleDeleteContact(id: string) {
+    await deleteContact(id)
+    await refreshContacts()
+  }
+
   return (
     <main className="hc-shell">
       <AppRail />
       <section className="hc-main-area">
         <header className="hc-page-header">
           <div>
-            <h1>Panggilan</h1>
-            <p>Riwayat panggilan suara, video, dan grup serta panggilan cepat ke kontakmu.</p>
+            <h1>Panggilan &amp; Kontak</h1>
+            <p>Riwayat panggilan suara/video serta daftar kontak ponsel dalam satu tempat.</p>
           </div>
-          <button
-            type="button"
-            className="hc-btn-small"
-            onClick={() => void refreshHistory()}
-            disabled={refreshing}
-          >
-            {refreshing ? 'Memuat…' : 'Segarkan'}
-          </button>
+          {tab === 'history' ? (
+            <button
+              type="button"
+              className="hc-btn-small"
+              onClick={() => void refreshHistory()}
+              disabled={refreshing}
+            >
+              {refreshing ? 'Memuat…' : 'Segarkan'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="hc-btn-primary"
+              onClick={() => void handleDeviceSync()}
+              disabled={busy}
+            >
+              <Smartphone size={16} /> Sinkron Kontak
+            </button>
+          )}
         </header>
 
-        <div className="hc-tabs" role="tablist" aria-label="Filter riwayat panggilan">
+        <div className="hc-tabs" role="tablist" aria-label="Menu Panggilan dan Kontak">
           <button
             type="button"
             role="tab"
-            aria-selected={filter === 'all'}
-            className={filter === 'all' ? 'is-active' : ''}
-            onClick={() => setFilter('all')}
+            aria-selected={tab === 'history'}
+            className={tab === 'history' ? 'is-active' : ''}
+            onClick={() => { setTab('history'); setQuery(''); setStatus('') }}
           >
-            <Phone size={14} /> Semua ({calls.length})
+            <Phone size={15} /> Riwayat ({calls.length})
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={filter === 'outgoing'}
-            className={filter === 'outgoing' ? 'is-active' : ''}
-            onClick={() => setFilter('outgoing')}
+            aria-selected={tab === 'contacts'}
+            className={tab === 'contacts' ? 'is-active' : ''}
+            onClick={() => { setTab('contacts'); setQuery('') }}
           >
-            <PhoneOutgoing size={14} /> Keluar
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={filter === 'incoming'}
-            className={filter === 'incoming' ? 'is-active' : ''}
-            onClick={() => setFilter('incoming')}
-          >
-            <PhoneIncoming size={14} /> Masuk
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={filter === 'missed'}
-            className={filter === 'missed' ? 'is-active' : ''}
-            onClick={() => setFilter('missed')}
-          >
-            <PhoneMissed size={14} /> Tak terjawab
+            <ContactRound size={15} /> Kontak ({contacts.length})
           </button>
         </div>
 
-        <label className="search-box" htmlFor="calls-search">
+        {status && <div className="hc-alert">{status}</div>}
+
+        <label className="search-box" htmlFor="calls-contacts-search">
           <Search size={17} aria-hidden="true" />
           <input
-            id="calls-search"
+            id="calls-contacts-search"
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari nama kontak atau grup…"
+            placeholder={tab === 'history' ? 'Cari riwayat panggilan atau grup…' : 'Cari nama, nomor, atau email kontak…'}
             autoComplete="off"
           />
           {query && (
@@ -201,143 +288,232 @@ export function CallsHub({
           )}
         </label>
 
-        <div className="hc-card">
-          <h3><Phone size={16} /> Riwayat Panggilan</h3>
-          {filteredCalls.length === 0 ? (
-            <p className="hc-muted">
-              {calls.length === 0
-                ? 'Belum ada riwayat panggilan. Mulai panggilan suara atau video dari obrolan, grup, atau daftar kontak di bawah.'
-                : 'Tidak ada panggilan yang cocok dengan filter atau pencarian ini.'}
-            </p>
-          ) : (
-            <ul className="hc-list">
-              {filteredCalls.map((item) => {
-                const isMissed = item.status === 'missed'
-                const DirectionIcon = isMissed
-                  ? PhoneMissed
-                  : item.direction === 'outgoing'
-                    ? PhoneOutgoing
-                    : PhoneIncoming
+        {tab === 'history' ? (
+          <>
+            <div className="hc-tabs" role="tablist" aria-label="Filter riwayat panggilan">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === 'all'}
+                className={filter === 'all' ? 'is-active' : ''}
+                onClick={() => setFilter('all')}
+              >
+                <Phone size={13} /> Semua
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === 'outgoing'}
+                className={filter === 'outgoing' ? 'is-active' : ''}
+                onClick={() => setFilter('outgoing')}
+              >
+                <PhoneOutgoing size={13} /> Keluar
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === 'incoming'}
+                className={filter === 'incoming' ? 'is-active' : ''}
+                onClick={() => setFilter('incoming')}
+              >
+                <PhoneIncoming size={13} /> Masuk
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === 'missed'}
+                className={filter === 'missed' ? 'is-active' : ''}
+                onClick={() => setFilter('missed')}
+              >
+                <PhoneMissed size={13} /> Tak terjawab
+              </button>
+            </div>
 
-                return (
-                  <li key={item.id} className="hc-list-row call-history-row">
-                    <div className="call-history-main">
-                      <span className={`avatar avatar-small ${item.isGroup ? 'group-avatar-chip' : ''}`}>
-                        {item.isGroup ? (
-                          <Users size={16} />
-                        ) : item.peerImage ? (
-                          <img src={item.peerImage} alt={item.peerName} />
-                        ) : (
-                          initials(item.peerName)
-                        )}
-                      </span>
-                      <div className="call-history-copy">
-                        <strong className={isMissed ? 'call-missed-name' : ''}>{item.peerName}</strong>
-                        <span className="call-history-meta">
-                          <DirectionIcon
-                            size={12}
-                            className={isMissed ? 'call-icon-missed' : 'call-icon-dir'}
-                            aria-hidden="true"
-                          />
-                          <span>
-                            {item.callType === 'video' ? 'Video' : 'Suara'}
-                            {item.isGroup ? ' grup' : ''}
-                            {' · '}
-                            {isMissed
-                              ? 'Tak terjawab'
-                              : item.status === 'ended'
-                                ? formatDuration(item.durationSeconds)
-                                : 'Berlangsung'}
+            <div className="hc-card">
+              <h3><Phone size={16} /> Riwayat Panggilan</h3>
+              {filteredCalls.length === 0 ? (
+                <p className="hc-muted">
+                  {calls.length === 0
+                    ? 'Belum ada riwayat panggilan. Pilih tab Kontak untuk mulai menelepon atau menghubungi teman.'
+                    : 'Tidak ada panggilan yang cocok dengan filter atau pencarian ini.'}
+                </p>
+              ) : (
+                <ul className="hc-list">
+                  {filteredCalls.map((item) => {
+                    const isMissed = item.status === 'missed'
+                    const DirectionIcon = isMissed
+                      ? PhoneMissed
+                      : item.direction === 'outgoing'
+                        ? PhoneOutgoing
+                        : PhoneIncoming
+
+                    return (
+                      <li key={item.id} className="hc-list-row call-history-row">
+                        <div className="call-history-main">
+                          <span className={`avatar avatar-small ${item.isGroup ? 'group-avatar-chip' : ''}`}>
+                            {item.isGroup ? (
+                              <Users size={16} />
+                            ) : item.peerImage ? (
+                              <img src={item.peerImage} alt={item.peerName} />
+                            ) : (
+                              initials(item.peerName)
+                            )}
                           </span>
-                          <span>· {formatCallTime(item.createdAt)}</span>
-                        </span>
-                      </div>
-                    </div>
-                    <div className="hc-row-actions call-history-actions">
-                      <button
-                        type="button"
-                        className="icon-button call-action-btn"
-                        title={`Panggilan suara ke ${item.peerName}`}
-                        aria-label={`Panggilan suara ke ${item.peerName}`}
-                        onClick={() => startCallback(item, 'voice')}
-                      >
-                        <Phone size={17} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-button call-action-btn"
-                        title={`Panggilan video ke ${item.peerName}`}
-                        aria-label={`Panggilan video ke ${item.peerName}`}
-                        onClick={() => startCallback(item, 'video')}
-                      >
-                        <Video size={17} />
-                      </button>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </div>
+                          <div className="call-history-copy">
+                            <strong className={isMissed ? 'call-missed-name' : ''}>{item.peerName}</strong>
+                            <span className="call-history-meta">
+                              <DirectionIcon
+                                size={12}
+                                className={isMissed ? 'call-icon-missed' : 'call-icon-dir'}
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {item.callType === 'video' ? 'Video' : 'Suara'}
+                                {item.isGroup ? ' grup' : ''}
+                                {' · '}
+                                {isMissed
+                                  ? 'Tak terjawab'
+                                  : item.status === 'ended'
+                                    ? formatDuration(item.durationSeconds)
+                                    : 'Berlangsung'}
+                              </span>
+                              <span>· {formatCallTime(item.createdAt)}</span>
+                            </span>
+                          </div>
+                        </div>
+                        <div className="hc-row-actions call-history-actions">
+                          <button
+                            type="button"
+                            className="icon-button call-action-btn"
+                            title={`Panggilan suara ke ${item.peerName}`}
+                            aria-label={`Panggilan suara ke ${item.peerName}`}
+                            onClick={() => startCallback(item, 'voice')}
+                          >
+                            <Phone size={17} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-button call-action-btn"
+                            title={`Panggilan video ke ${item.peerName}`}
+                            aria-label={`Panggilan video ke ${item.peerName}`}
+                            onClick={() => startCallback(item, 'video')}
+                          >
+                            <Video size={17} />
+                          </button>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="hc-card">
+              <h3><UserPlus size={16} /> Tambah Kontak Manual</h3>
+              <form className="hc-form-grid" onSubmit={(e) => void handleManualAdd(e)}>
+                <input placeholder="Nama kontak" value={name} onChange={(e) => setName(e.target.value)} />
+                <input placeholder="Nomor ponsel (mis. +62812...)" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                <input type="email" placeholder="Email (opsional)" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <button className="hc-btn-primary" type="submit" disabled={busy}>Simpan</button>
+              </form>
+            </div>
 
-        <div className="hc-card">
-          <h3><PhoneOutgoing size={16} /> Panggil Cepat dari Kontak ({matchedContacts.length})</h3>
-          {matchedContacts.length === 0 ? (
-            <p className="hc-muted">
-              Belum ada kontak yang terhubung ke akun Cuit Cuit. Sinkronkan atau tambahkan teman di menu Kontak.
-            </p>
-          ) : (
-            <ul className="hc-list">
-              {matchedContacts.map((contact) => (
-                <li key={contact.id} className="hc-list-row call-history-row">
-                  <div className="call-history-main">
-                    <span className="avatar avatar-small">{initials(contact.displayName)}</span>
-                    <div className="call-history-copy">
-                      <strong>{contact.displayName}</strong>
-                      <span className="call-history-meta">
-                        {contact.phone || contact.email || 'Anggota Cuit Cuit'}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="hc-row-actions call-history-actions">
-                    <button
-                      type="button"
-                      className="icon-button call-action-btn"
-                      title={`Panggilan suara ke ${contact.displayName}`}
-                      aria-label={`Panggilan suara ke ${contact.displayName}`}
-                      onClick={() =>
-                        setActiveCall({
-                          kind: 'personal',
-                          peerId: contact.matchedUserId!,
-                          peerName: contact.displayName,
-                          callType: 'voice',
-                        })
-                      }
-                    >
-                      <Phone size={17} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-button call-action-btn"
-                      title={`Panggilan video ke ${contact.displayName}`}
-                      aria-label={`Panggilan video ke ${contact.displayName}`}
-                      onClick={() =>
-                        setActiveCall({
-                          kind: 'personal',
-                          peerId: contact.matchedUserId!,
-                          peerName: contact.displayName,
-                          callType: 'video',
-                        })
-                      }
-                    >
-                      <Video size={17} />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+            <div className="hc-card">
+              <h3><ContactRound size={16} /> Daftar Kontak ({filteredContacts.length})</h3>
+              {filteredContacts.length === 0 ? (
+                <p className="hc-muted">
+                  {contacts.length === 0
+                    ? 'Belum ada kontak tersinkronisasi.'
+                    : 'Tidak ada kontak yang cocok dengan pencarian ini.'}
+                </p>
+              ) : (
+                <ul className="hc-list">
+                  {filteredContacts.map((c) => {
+                    const meta = [c.phone, c.email ? maskEmail(c.email) : ''].filter(Boolean).join(' · ')
+                    return (
+                      <li key={c.id} className="hc-list-row call-history-row">
+                        <div className="call-history-main">
+                          <span className="avatar avatar-small">{initials(c.displayName)}</span>
+                          <div className="call-history-copy">
+                            <strong>{c.displayName}</strong>
+                            <span className="call-history-meta">{meta || 'Tanpa nomor/email'}</span>
+                          </div>
+                        </div>
+                        <div className="hc-row-actions call-history-actions">
+                          {c.matchedUserId ? (
+                            <>
+                              <button
+                                type="button"
+                                className="icon-button call-action-btn"
+                                title={`Chat dengan ${c.displayName}`}
+                                aria-label={`Chat dengan ${c.displayName}`}
+                                onClick={() => void handleStartChat(c.matchedUserId!)}
+                              >
+                                <MessageCircle size={17} />
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-button call-action-btn"
+                                title={`Panggilan suara ke ${c.displayName}`}
+                                aria-label={`Panggilan suara ke ${c.displayName}`}
+                                onClick={() =>
+                                  setActiveCall({
+                                    kind: 'personal',
+                                    peerId: c.matchedUserId!,
+                                    peerName: c.displayName,
+                                    callType: 'voice',
+                                  })
+                                }
+                              >
+                                <Phone size={17} />
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-button call-action-btn"
+                                title={`Panggilan video ke ${c.displayName}`}
+                                aria-label={`Panggilan video ke ${c.displayName}`}
+                                onClick={() =>
+                                  setActiveCall({
+                                    kind: 'personal',
+                                    peerId: c.matchedUserId!,
+                                    peerName: c.displayName,
+                                    callType: 'video',
+                                  })
+                                }
+                              >
+                                <Video size={17} />
+                              </button>
+                            </>
+                          ) : c.phone ? (
+                            <a
+                              className="hc-btn-small"
+                              href={`sms:${encodeURIComponent(c.phone)}?body=${encodeURIComponent(`Halo ${c.displayName}, yuk gabung ngobrol bareng saya di Cuit Cuit!`)}`}
+                            >
+                              Undang
+                            </a>
+                          ) : (
+                            <span className="hc-pill">Belum terdaftar</span>
+                          )}
+                          <button
+                            className="hc-icon-danger"
+                            type="button"
+                            onClick={() => void handleDeleteContact(c.id)}
+                            aria-label="Hapus kontak"
+                            title="Hapus kontak"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          </>
+        )}
       </section>
 
       {activeCall?.kind === 'personal' && (

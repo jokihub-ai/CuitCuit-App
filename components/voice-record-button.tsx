@@ -85,9 +85,9 @@ export function VoiceRecordButton({
       timerRef.current = window.setInterval(() => {
         setSeconds((s) => s + 1)
       }, 1000)
-    } catch {
+    } catch (err) {
       stopTracks()
-      onError?.('Izin mikrofon ditolak atau tidak tersedia.')
+      onError?.(describeMediaError(err, false))
     }
   }
 
