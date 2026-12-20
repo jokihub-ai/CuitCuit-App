@@ -44,7 +44,7 @@ export function LocalBackupPanel() {
   async function handleToggleAuto(next: boolean) {
     setAutoEnabled(next)
     await setBackupMeta({ lastAutoBackupDate: lastAutoDate, autoBackupEnabled: next })
-    setMsg(next ? 'Backup otomatis harian pukul 00.00 diaktifkan.' : 'Backup otomatis harian dinonaktifkan.')
+    setMsg(next ? 'Cadangkan otomatis harian pukul 00.00 diaktifkan.' : 'Cadangkan otomatis harian dinonaktifkan.')
   }
 
   async function handleManualBackup() {
@@ -54,12 +54,12 @@ export function LocalBackupPanel() {
       const res = await runLocalBackup('manual')
       await refresh()
       if (res) {
-        setMsg(`Backup lokal berhasil disimpan di perangkat (${res.stats.messages + res.stats.groupMessages} pesan, ${res.stats.mediaFiles} file/voice/video).`)
+        setMsg(`Cadangan berhasil disimpan di perangkat (${res.stats.messages + res.stats.groupMessages} pesan, ${res.stats.mediaFiles} file/voice/video).`)
       } else {
-        setMsg('Tidak ada data backup yang dapat diambil.')
+        setMsg('Tidak ada data cadangan yang dapat diambil.')
       }
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : 'Gagal membuat backup lokal.')
+      setMsg(err instanceof Error ? err.message : 'Gagal membuat cadangan.')
     } finally {
       setBusy(false)
     }
@@ -67,13 +67,10 @@ export function LocalBackupPanel() {
 
   return (
     <div className="hc-card hc-field-stack" style={{ marginTop: 16 }}>
-      <h3><HardDrive size={16} /> Backup Lokal di Perangkat (Tidak Diunggah ke Hosting)</h3>
-      <p className="hc-muted" style={{ margin: 0, fontSize: 13 }}>
-        Semua riwayat pesan, file, pesan suara, dan video dicadangkan langsung ke penyimpanan perangkat Anda (IndexedDB) tanpa diunggah ke server/hosting.
-      </p>
+      <h3><HardDrive size={16} /> Cadangkan</h3>
 
       <label className="hc-toggle-row">
-        <span>Backup otomatis setiap hari pukul 00.00 (waktu perangkat)</span>
+        <span>Cadangkan otomatis setiap hari pukul 00.00 (waktu perangkat)</span>
         <input
           type="checkbox"
           checked={autoEnabled}
@@ -82,17 +79,17 @@ export function LocalBackupPanel() {
       </label>
 
       {lastAutoDate && (
-        <small className="hc-muted">Backup otomatis terakhir: {lastAutoDate} · Jadwal berikutnya: 00.00</small>
+        <small className="hc-muted">Cadangan otomatis terakhir: {lastAutoDate} · Jadwal berikutnya: 00.00</small>
       )}
 
       {msg && <div className="hc-alert">{msg}</div>}
 
       <button type="button" className="hc-btn-primary hc-self-start" disabled={busy} onClick={() => void handleManualBackup()}>
-        <HardDrive size={15} /> {busy ? 'Mencadangkan ke perangkat…' : 'Backup Sekarang ke Perangkat'}
+        <HardDrive size={15} /> {busy ? 'Mencadangkan ke perangkat…' : 'Cadangkan Sekarang ke Perangkat'}
       </button>
 
       {backups.length === 0 ? (
-        <p className="hc-muted">Belum ada backup tersimpan di perangkat ini.</p>
+        <p className="hc-muted">Belum ada cadangan tersimpan di perangkat ini.</p>
       ) : (
         <ul className="hc-list">
           {backups.map((b) => (
@@ -108,7 +105,7 @@ export function LocalBackupPanel() {
                   type="button"
                   className="hc-btn-small"
                   onClick={() => void downloadLocalBackup(b.id)}
-                  title="Unduh file backup ke perangkat"
+                  title="Unduh file cadangan ke perangkat"
                 >
                   <Download size={14} /> Unduh
                 </button>
@@ -119,7 +116,7 @@ export function LocalBackupPanel() {
                     await deleteLocalBackup(b.id)
                     await refresh()
                   }}
-                  aria-label="Hapus backup"
+                  aria-label="Hapus cadangan"
                 >
                   <Trash2 size={15} />
                 </button>

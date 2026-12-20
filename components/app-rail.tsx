@@ -2,10 +2,12 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
+import useSWR from 'swr'
 import {
-  ContactRound, Globe2, LogOut, Megaphone, MessageCircle,
+  ContactRound, Globe2, LifeBuoy, LogOut, Megaphone, MessageCircle,
   Settings, ShieldCheck, Users, Wallet,
 } from 'lucide-react'
+import { isCurrentUserAdmin } from '@/app/actions/features'
 import { authClient } from '@/lib/auth-client'
 
 const NAV_ITEMS = [
@@ -15,13 +17,21 @@ const NAV_ITEMS = [
   { href: '/contacts', label: 'Kontak', icon: ContactRound, match: (p: string) => p.startsWith('/contacts') },
   { href: '/wallet', label: 'Dompet & Komisi', icon: Wallet, match: (p: string) => p.startsWith('/wallet') },
   { href: '/ads', label: 'Iklan Teks', icon: Megaphone, match: (p: string) => p.startsWith('/ads') },
+  { href: '/support', label: 'Kontak Support', icon: LifeBuoy, match: (p: string) => p.startsWith('/support') },
   { href: '/settings', label: 'Pengaturan', icon: Settings, match: (p: string) => p.startsWith('/settings') },
-  { href: '/admin', label: 'Admin', icon: ShieldCheck, match: (p: string) => p.startsWith('/admin') },
+  { href: '/admin', label: 'Admin', icon: ShieldCheck, match: (p: string) => p.startsWith('/admin'), adminOnly: true },
 ]
 
 export function AppRail() {
   const pathname = usePathname()
   const router = useRouter()
+  const { data: isAdmin = false } = useSWR(
+    'is-current-user-admin',
+    () => isCurrentUserAdmin(),
+    { revalidateOnFocus: false, dedupingInterval: 60000 },
+  )
+
+  const visibleItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin)
 
   async function handleSignOut() {
     await authClient.signOut()
@@ -35,7 +45,7 @@ export function AppRail() {
         <MessageCircle size={21} strokeWidth={2.4} />
       </Link>
       <div className="rail-actions">
-        {NAV_ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const active = item.match(pathname)
           const Icon = item.icon
           return (

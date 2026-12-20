@@ -10,6 +10,7 @@ import {
   reviewWalletTransaction,
   updateAdCost,
 } from '@/app/actions/features'
+import { updateSupportContact, type SupportContactInfo } from '@/app/actions/support'
 import { updateExtendedAdminRates } from '@/app/actions/upgrades'
 
 type AdminData = Awaited<ReturnType<typeof getAdminOverview>>
@@ -34,14 +35,36 @@ function rupiah(n: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
 
-export function AdminHub({ initial, initialExtRates }: { initial: AdminData; initialExtRates: { dailyLogin: number; groupPerActiveMember: number; pagePer1kViews: number } }) {
+export function AdminHub({
+  initial,
+  initialExtRates,
+  initialSupport = { email: '', phone: '', hours: '', note: '' },
+}: {
+  initial: AdminData
+  initialExtRates: {
+    dailyLogin: number
+    groupPerActiveMember: number
+    pagePer1kViews: number
+    groupMinAgeDays: number
+    groupMinActiveMembers: number
+    pageMinAgeDays: number
+  }
+  initialSupport?: SupportContactInfo
+}) {
   const [data, setData] = useState(initial)
   const [dailyLogin, setDailyLogin] = useState(String(initialExtRates.dailyLogin))
   const [groupPerActiveMember, setGroupPerActiveMember] = useState(String(initialExtRates.groupPerActiveMember))
   const [pagePer1kViews, setPagePer1kViews] = useState(String(initialExtRates.pagePer1kViews))
+  const [groupMinAgeDays, setGroupMinAgeDays] = useState(String(initialExtRates.groupMinAgeDays))
+  const [groupMinActiveMembers, setGroupMinActiveMembers] = useState(String(initialExtRates.groupMinActiveMembers))
+  const [pageMinAgeDays, setPageMinAgeDays] = useState(String(initialExtRates.pageMinAgeDays))
   const [adCost, setAdCost] = useState(String(initial.adCost))
   const [adTargetPerDay, setAdTargetPerDay] = useState(String(initial.adTargetPerDay))
   const [previewDays, setPreviewDays] = useState<number>(1)
+  const [supportEmail, setSupportEmail] = useState(initialSupport.email)
+  const [supportPhone, setSupportPhone] = useState(initialSupport.phone)
+  const [supportHours, setSupportHours] = useState(initialSupport.hours)
+  const [supportNote, setSupportNote] = useState(initialSupport.note)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -65,11 +88,37 @@ export function AdminHub({ initial, initialExtRates }: { initial: AdminData; ini
         dailyLogin: Number(dailyLogin),
         groupPerActiveMember: Number(groupPerActiveMember),
         pagePer1kViews: Number(pagePer1kViews),
+        groupMinAgeDays: Number(groupMinAgeDays),
+        groupMinActiveMembers: Number(groupMinActiveMembers),
+        pageMinAgeDays: Number(pageMinAgeDays),
       })
       await refresh()
-      setMsg('Nominal komisi berhasil diperbarui.')
+      setMsg('Nominal komisi dan syarat berhasil diperbarui.')
     } catch {
       setMsg('Gagal memperbarui komisi.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveSupport(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setMsg('')
+    try {
+      const saved = await updateSupportContact({
+        email: supportEmail,
+        phone: supportPhone,
+        hours: supportHours,
+        note: supportNote,
+      })
+      setSupportEmail(saved.email)
+      setSupportPhone(saved.phone)
+      setSupportHours(saved.hours)
+      setSupportNote(saved.note)
+      setMsg('Kontak support berhasil diperbarui.')
+    } catch {
+      setMsg('Gagal memperbarui kontak support.')
     } finally {
       setBusy(false)
     }
@@ -106,11 +155,25 @@ export function AdminHub({ initial, initialExtRates }: { initial: AdminData; ini
         {msg && <div className="hc-alert">{msg}</div>}
 
         <form className="hc-card hc-field-stack" onSubmit={(e) => void saveRates(e)}>
-          <h3>Pengaturan Komisi (Rp / hari)</h3>
-          <label>Komisi Login Harian<input type="number" min={0} value={dailyLogin} onChange={(e) => setDailyLogin(e.target.value)} /></label>
-          <label>Komisi Grup per Anggota Aktif (default Rp 100)<input type="number" min={0} value={groupPerActiveMember} onChange={(e) => setGroupPerActiveMember(e.target.value)} /></label>
-          <label>Komisi Halaman per 1.000 Views (ala YouTube)<input type="number" min={0} value={pagePer1kViews} onChange={(e) => setPagePer1kViews(e.target.value)} /></label>
-          <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Komisi</button>
+          <h3>Pengaturan Komisi & Syarat</h3>
+          <p className="hc-muted">Sesuaikan nominal komisi harian sekaligus syarat minimal umur dan anggota aktif harian (default 60 hari / 50 anggota aktif harian).</p>
+          <label>Komisi Login Harian (Rp)<input type="number" min={0} value={dailyLogin} onChange={(e) => setDailyLogin(e.target.value)} /></label>
+          <label>Komisi Grup per Anggota Aktif Harian (Rp, default 100)<input type="number" min={0} value={groupPerActiveMember} onChange={(e) => setGroupPerActiveMember(e.target.value)} /></label>
+          <label>Syarat Umur Grup (hari, default 60)<input type="number" min={0} value={groupMinAgeDays} onChange={(e) => setGroupMinAgeDays(e.target.value)} /></label>
+          <label>Syarat Minimal Anggota Aktif Harian Grup (default 50)<input type="number" min={0} value={groupMinActiveMembers} onChange={(e) => setGroupMinActiveMembers(e.target.value)} /></label>
+          <label>Komisi Halaman per 1.000 Views (Rp, ala YouTube)<input type="number" min={0} value={pagePer1kViews} onChange={(e) => setPagePer1kViews(e.target.value)} /></label>
+          <label>Syarat Umur Halaman / Fans Page (hari, default 60)<input type="number" min={0} value={pageMinAgeDays} onChange={(e) => setPageMinAgeDays(e.target.value)} /></label>
+          <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Komisi & Syarat</button>
+        </form>
+
+        <form className="hc-card hc-field-stack" onSubmit={(e) => void saveSupport(e)}>
+          <h3>Pengaturan Kontak Support</h3>
+          <p className="hc-muted">Informasi ini akan ditampilkan kepada pengguna di halaman Kontak Support dan Pengaturan.</p>
+          <label>Email Support<input type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} placeholder="support@domainanda.com" /></label>
+          <label>Nomor WhatsApp / Telepon<input type="text" value={supportPhone} onChange={(e) => setSupportPhone(e.target.value)} placeholder="0812xxxxxxxx" /></label>
+          <label>Jam Layanan<input type="text" value={supportHours} onChange={(e) => setSupportHours(e.target.value)} placeholder="Senin–Jumat, 09.00–17.00 WIB" /></label>
+          <label>Catatan Bantuan<textarea rows={2} value={supportNote} onChange={(e) => setSupportNote(e.target.value)} placeholder="Pesan singkat untuk pengguna yang membutuhkan bantuan." /></label>
+          <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Kontak Support</button>
         </form>
 
         <form className="hc-card hc-field-stack" onSubmit={(e) => void saveAdCost(e)}>

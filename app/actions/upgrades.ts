@@ -2,7 +2,7 @@
 
 import crypto from 'node:crypto'
 import { headers } from 'next/headers'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
@@ -22,6 +22,10 @@ import {
 
 function todayKey() {
   return new Date().toISOString().slice(0, 10)
+}
+
+function startOfTodayUtc() {
+  return new Date(`${todayKey()}T00:00:00.000Z`)
 }
 
 function makeId(prefix: string) {
@@ -388,25 +392,54 @@ export async function recordPageView(pageId: string) {
    ============================================================ */
 
 export async function getExtendedAdminRates() {
-  const [dailyLogin, groupPerActiveMember, pagePer1kViews] = await Promise.all([
+  const [
+    dailyLogin,
+    groupPerActiveMember,
+    pagePer1kViews,
+    groupMinAgeDays,
+    groupMinActiveMembers,
+    pageMinAgeDays,
+  ] = await Promise.all([
     getSettingInt('daily_login_commission', 500),
     getSettingInt('group_rate_per_active_member', 100),
     getSettingInt('page_rate_per_1k_views', 5000),
+    getSettingInt('group_min_age_days', 60),
+    getSettingInt('group_min_active_members', 50),
+    getSettingInt('page_min_age_days', 60),
   ])
-  return { dailyLogin, groupPerActiveMember, pagePer1kViews }
+  return {
+    dailyLogin,
+    groupPerActiveMember,
+    pagePer1kViews,
+    groupMinAgeDays,
+    groupMinActiveMembers,
+    pageMinAgeDays,
+  }
 }
 
 export async function updateExtendedAdminRates(input: {
   dailyLogin: number
   groupPerActiveMember: number
   pagePer1kViews: number
+  groupMinAgeDays?: number
+  groupMinActiveMembers?: number
+  pageMinAgeDays?: number
 }) {
   await requireAdmin()
-  const pairs = [
+  const pairs: Array<readonly [string, number]> = [
     ['daily_login_commission', Math.max(0, Math.floor(Number(input.dailyLogin) || 0))],
     ['group_rate_per_active_member', Math.max(0, Math.floor(Number(input.groupPerActiveMember) || 0))],
     ['page_rate_per_1k_views', Math.max(0, Math.floor(Number(input.pagePer1kViews) || 0))],
-  ] as const
+  ]
+  if (input.groupMinAgeDays !== undefined) {
+    pairs.push(['group_min_age_days', Math.max(0, Math.floor(Number(input.groupMinAgeDays) || 0))])
+  }
+  if (input.groupMinActiveMembers !== undefined) {
+    pairs.push(['group_min_active_members', Math.max(0, Math.floor(Number(input.groupMinActiveMembers) || 0))])
+  }
+  if (input.pageMinAgeDays !== undefined) {
+    pairs.push(['page_min_age_days', Math.max(0, Math.floor(Number(input.pageMinAgeDays) || 0))])
+  }
   for (const [key, val] of pairs) {
     await db
       .insert(appSettings)
@@ -434,11 +467,12 @@ export async function getCommissionEligibility() {
   const claimedSet = new Set(claims.map((c) => `${c.targetType}:${c.targetId}`))
 
   const groupIds = myGroups.map((g) => g.id)
+  const todayStart = startOfTodayUtc()
   const msgs = groupIds.length
     ? await db
         .select({ groupId: groupMessages.groupId, senderId: groupMessages.senderId })
         .from(groupMessages)
-        .where(inArray(groupMessages.groupId, groupIds))
+        .where(and(inArray(groupMessages.groupId, groupIds), gte(groupMessages.createdAt, todayStart)))
     : []
 
   const activeByGroup = new Map<string, Set<string>>()
@@ -452,7 +486,7 @@ export async function getCommissionEligibility() {
     groups: myGroups.map((g) => {
       const ageDays = daysSince(g.createdAt)
       const activeMembers = activeByGroup.get(g.id)?.size ?? 0
-      const eligible = ageDays >= 60 || activeMembers >= 50
+      const eligible = ageDays >= rates.groupMinAgeDays || activeMembers >= rates.groupMinActiveMembers
       const estimatedAmount = activeMembers * rates.groupPerActiveMember
       return {
         id: g.id,
@@ -466,7 +500,7 @@ export async function getCommissionEligibility() {
     }),
     pages: myPages.map((p) => {
       const ageDays = daysSince(p.createdAt)
-      const eligible = ageDays >= 60
+      const eligible = ageDays >= rates.pageMinAgeDays
       const estimatedAmount = Math.floor((p.viewCount * rates.pagePer1kViews) / 1000)
       return {
         id: p.id,
@@ -490,20 +524,21 @@ export async function claimQualifiedGroupCommission(groupId: string) {
     .where(and(eq(chatGroups.id, groupId), eq(chatGroups.ownerId, user.id)))
   if (!group) throw new Error('Grup tidak ditemukan atau Anda bukan pemiliknya.')
 
+  const rates = await getExtendedAdminRates()
   const ageDays = daysSince(group.createdAt)
   const msgs = await db
     .select({ senderId: groupMessages.senderId })
     .from(groupMessages)
-    .where(eq(groupMessages.groupId, groupId))
+    .where(and(eq(groupMessages.groupId, groupId), gte(groupMessages.createdAt, startOfTodayUtc())))
   const activeMembers = new Set(msgs.map((m) => m.senderId)).size
 
-  if (ageDays < 60 && activeMembers < 50) {
-    throw new Error(`Belum memenuhi syarat: umur grup ${ageDays}/60 hari dan anggota aktif ${activeMembers}/50.`)
+  if (ageDays < rates.groupMinAgeDays && activeMembers < rates.groupMinActiveMembers) {
+    throw new Error(`Belum memenuhi syarat: umur grup ${ageDays}/${rates.groupMinAgeDays} hari dan anggota aktif harian ${activeMembers}/${rates.groupMinActiveMembers}.`)
   }
 
-  const rate = await getSettingInt('group_rate_per_active_member', 100)
+  const rate = rates.groupPerActiveMember
   const amount = activeMembers * rate
-  if (amount <= 0) throw new Error('Belum ada anggota aktif yang mengirim pesan untuk dihitung.')
+  if (amount <= 0) throw new Error('Belum ada anggota aktif harian yang mengirim pesan hari ini untuk dihitung.')
 
   const date = todayKey()
   await db.transaction(async (tx) => {
@@ -548,9 +583,10 @@ export async function claimQualifiedPageCommission(pageId: string) {
     .where(and(eq(communityPages.id, pageId), eq(communityPages.ownerId, user.id)))
   if (!page) throw new Error('Halaman tidak ditemukan atau Anda bukan pemiliknya.')
 
+  const rates = await getExtendedAdminRates()
   const ageDays = daysSince(page.createdAt)
-  if (ageDays < 60) {
-    throw new Error(`Belum memenuhi syarat: umur halaman baru ${ageDays}/60 hari.`)
+  if (ageDays < rates.pageMinAgeDays) {
+    throw new Error(`Belum memenuhi syarat: umur halaman baru ${ageDays}/${rates.pageMinAgeDays} hari.`)
   }
 
   const [postCheck] = await db.select({ id: posts.id }).from(posts).where(eq(posts.pageId, pageId)).limit(1)
@@ -558,7 +594,7 @@ export async function claimQualifiedPageCommission(pageId: string) {
     throw new Error('Halaman harus memiliki minimal 1 postingan.')
   }
 
-  const ratePer1k = await getSettingInt('page_rate_per_1k_views', 5000)
+  const ratePer1k = rates.pagePer1kViews
   const amount = Math.floor((page.viewCount * ratePer1k) / 1000)
   if (amount <= 0) {
     throw new Error(`View belum cukup untuk pencairan (saat ini ${page.viewCount} views, tarif Rp${ratePer1k}/1.000 views).`)

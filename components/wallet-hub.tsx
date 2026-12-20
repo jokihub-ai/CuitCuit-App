@@ -194,7 +194,7 @@ export function WalletHub({
                 <h3>Komisi Grup Aktif ({rupiah(elig.rates.groupPerActiveMember)} / anggota aktif)</h3>
                 <Link className="hc-btn-small" href="/groups/manage"><Settings size={13} /> Kelola Grup</Link>
               </div>
-              <p className="hc-muted">Syarat: umur grup &ge; 60 hari <strong>atau</strong> minimal 50 anggota aktif mengirim pesan/komentar.</p>
+              <p className="hc-muted">Syarat: umur grup &ge; {elig.rates.groupMinAgeDays} hari <strong>atau</strong> minimal {elig.rates.groupMinActiveMembers} anggota aktif harian mengirim pesan/komentar hari ini.</p>
               {elig.groups.length === 0 ? (
                 <p className="hc-muted">Buat grup terlebih dahulu untuk memperoleh komisi grup aktif.</p>
               ) : (
@@ -203,7 +203,7 @@ export function WalletHub({
                     <li key={g.id} className="hc-list-row">
                       <div>
                         <strong>{g.name}</strong>
-                        <div className="hc-muted">Umur {g.ageDays}/60 hari · Anggota aktif {g.activeMembers}/50 · Estimasi {rupiah(g.estimatedAmount)}</div>
+                        <div className="hc-muted">Umur {g.ageDays}/{elig.rates.groupMinAgeDays} hari · Anggota aktif harian {g.activeMembers}/{elig.rates.groupMinActiveMembers} · Estimasi {rupiah(g.estimatedAmount)}</div>
                       </div>
                       <button
                         type="button"
@@ -227,7 +227,7 @@ export function WalletHub({
                 <h3>Komisi Halaman / Fans Page ({rupiah(elig.rates.pagePer1kViews)} / 1.000 views)</h3>
                 <Link className="hc-btn-small" href="/community/manage"><Settings size={13} /> Kelola Halaman</Link>
               </div>
-              <p className="hc-muted">Syarat: umur halaman &ge; 60 hari. Komisi dihitung berdasarkan jumlah views ala YouTube.</p>
+              <p className="hc-muted">Syarat: umur halaman &ge; {elig.rates.pageMinAgeDays} hari. Komisi dihitung berdasarkan jumlah views ala YouTube.</p>
               {elig.pages.length === 0 ? (
                 <p className="hc-muted">Buat halaman / fans page terlebih dahulu di menu Halaman.</p>
               ) : (
@@ -236,7 +236,7 @@ export function WalletHub({
                     <li key={p.id} className="hc-list-row">
                       <div>
                         <strong>{p.name} (@{p.slug})</strong>
-                        <div className="hc-muted">Umur {p.ageDays}/60 hari · {p.viewCount.toLocaleString('id-ID')} views · Estimasi {rupiah(p.estimatedAmount)}</div>
+                        <div className="hc-muted">Umur {p.ageDays}/{elig.rates.pageMinAgeDays} hari · {p.viewCount.toLocaleString('id-ID')} views · Estimasi {rupiah(p.estimatedAmount)}</div>
                       </div>
                       <button
                         type="button"
@@ -247,7 +247,7 @@ export function WalletHub({
                           return `Komisi views halaman ${p.name} cair: ${rupiah(res.amount)}.`
                         })}
                       >
-                        {p.claimedToday ? 'Sudah Diklaim' : p.eligible ? 'Klaim' : 'Belum 60 Hari'}
+                        {p.claimedToday ? 'Sudah Diklaim' : p.eligible ? 'Klaim' : `Belum ${elig.rates.pageMinAgeDays} Hari`}
                       </button>
                     </li>
                   ))}

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { auth } from '@/lib/auth'
 import { getAdminOverview, isCurrentUserAdmin } from '@/app/actions/features'
+import { getSupportContact } from '@/app/actions/support'
 import { getExtendedAdminRates } from '@/app/actions/upgrades'
 import { AdminHub } from '@/components/admin-hub'
 import { AppRail } from '@/components/app-rail'
@@ -29,6 +30,6 @@ export default async function AdminPage() {
     )
   }
 
-  const [overview, extRates] = await Promise.all([getAdminOverview(), getExtendedAdminRates()])
-  return <AdminHub initial={overview} initialExtRates={extRates} />
+  const [overview, extRates, support] = await Promise.all([getAdminOverview(), getExtendedAdminRates(), getSupportContact()])
+  return <AdminHub initial={overview} initialExtRates={extRates} initialSupport={support} />
 }
