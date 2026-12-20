@@ -7,7 +7,7 @@ import {
   ArrowLeft, MessageCircle, Phone, Save, Settings, Shield, ShieldOff, UserMinus, Volume2, VolumeX,
 } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
-import { CallModal } from '@/components/call-modal'
+import { useActiveCall } from '@/components/active-call-provider'
 import { startConversation } from '@/app/actions/chat'
 import { setGroupMemberRole } from '@/app/actions/moderators'
 import {
@@ -39,7 +39,7 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
   const [bannerUrl, setBannerUrl] = useState(current?.bannerUrl ?? '')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
-  const [activeCall, setActiveCall] = useState<ActiveMemberCall | null>(null)
+  const { startSingleCall } = useActiveCall()
 
   function selectGroup(g: GroupManageItem) {
     setSelectedId(g.id)
@@ -205,7 +205,7 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
                               className="hc-btn-small"
                               title={`Telepon ${m.name}`}
                               aria-label={`Telepon ${m.name}`}
-                              onClick={() => setActiveCall({ userId: m.userId, name: m.name, callType: 'voice' })}
+                              onClick={() => startSingleCall({ peerId: m.userId, peerName: m.name, callType: 'voice' })}
                             >
                               <Phone size={13} /> Call
                             </button>
@@ -272,14 +272,6 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
         )}
       </section>
 
-      {activeCall && (
-        <CallModal
-          peerId={activeCall.userId}
-          peerName={activeCall.name}
-          callType={activeCall.callType}
-          onClose={() => setActiveCall(null)}
-        />
-      )}
     </main>
   )
 }

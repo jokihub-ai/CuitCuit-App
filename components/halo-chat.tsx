@@ -11,7 +11,7 @@ import {
 import { authClient } from '@/lib/auth-client'
 import { AppRail } from '@/components/app-rail'
 import { AdBanner } from '@/components/ad-banner'
-import { CallModal } from '@/components/call-modal'
+import { useActiveCall } from '@/components/active-call-provider'
 import { GiftModal } from '@/components/gift-modal'
 import { PublicProfileModal } from '@/components/public-profile-modal'
 import { EmojiPickerButton } from '@/components/emoji-picker'
@@ -67,7 +67,7 @@ function Avatar({ name, image, online = false, small = false }: { name: string; 
 
 export function HaloChat({ user, initialConversations }: HaloChatProps) {
   const router = useRouter()
-  const [activeId, setActiveId] = useState(initialConversations[0]?.id ?? '')
+  const [activeId, setActiveId] = useState('')
   const [query, setQuery] = useState('')
   const [people, setPeople] = useState<Person[]>([])
   const [searching, setSearching] = useState(false)
@@ -75,7 +75,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState('')
-  const [activeCall, setActiveCall] = useState<'voice' | 'video' | null>(null)
+  const { startSingleCall } = useActiveCall()
   const [showGiftModal, setShowGiftModal] = useState(false)
   const [profileUserId, setProfileUserId] = useState<string | null>(null)
   const { data: mutedIds = [], mutate: mutateMuted } = useSWR<string[]>('muted-conversations', () => getMutedIds('conversation'))
@@ -94,6 +94,17 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
     ([, conversationId]) => getMessages(conversationId as string),
     { refreshInterval: 3000, revalidateOnFocus: true },
   )
+
+  useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia('(min-width: 761px)').matches &&
+      initialConversations[0]?.id
+    ) {
+      setActiveId((prev) => prev || initialConversations[0].id)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -259,8 +270,8 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
             <Avatar name={activeChat.peerName} image={activeChat.peerImage} online />
             <button type="button" className="chat-contact" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', padding: 0 }} title="Lihat profil publik"><h2>{activeChat.peerName}</h2><span><i className="status-dot" /> tersedia untuk ngobrol</span></button>
             <div className="chat-header-actions">
-              <button className="icon-button" aria-label="Panggilan suara" title="Panggilan suara" onClick={() => setActiveCall('voice')}><Phone size={18} /></button>
-              <button className="icon-button" aria-label="Panggilan video" title="Panggilan video" onClick={() => setActiveCall('video')}><Video size={18} /></button>
+              <button className="icon-button" aria-label="Panggilan suara" title="Panggilan suara" onClick={() => if (activeChat) startSingleCall({ peerId: activeChat.peerId, peerName: activeChat.peerName, conversationId: activeChat.id, callType: 'voice' })}><Phone size={18} /></button>
+              <button className="icon-button" aria-label="Panggilan video" title="Panggilan video" onClick={() => if (activeChat) startSingleCall({ peerId: activeChat.peerId, peerName: activeChat.peerName, conversationId: activeChat.id, callType: 'video' })}><Video size={18} /></button>
               <button className="icon-button" aria-label={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} title={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} onClick={async () => { const res = await toggleMuteThread('conversation', activeChat.id); await mutateMuted(); setNotice(res.muted ? 'Percakapan disenyapkan.' : 'Notifikasi percakapan diaktifkan.') }}>{activeMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
               <button type="button" className="icon-button" onClick={() => setShowGiftModal(true)} aria-label="Kirim gift" title="Kirim Gift"><Gift size={18} /></button>
             </div>
@@ -306,9 +317,6 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
           <p className="composer-note">Enter untuk mengirim <span>·</span> Shift + Enter untuk baris baru</p>
         </> : <div className="welcome-panel"><div className="welcome-art"><span className="welcome-orbit orbit-one" /><span className="welcome-orbit orbit-two" /><span className="welcome-icon" style={{ background: '#ffffff', overflow: 'hidden', padding: 8 }}><img src="/celoteh-logo.png" alt="Cuit Cuit" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></span><span className="welcome-spark spark-one" /><span className="welcome-spark spark-two" /></div><span className="section-kicker">HALO, {user.name.split(' ')[0].toUpperCase()}</span><h2>Obrolan baik<br />dimulai dari <em>cuit cuit.</em></h2><p>Pilih percakapan di samping atau cari seseorang untuk memulai cerita baru.</p><button className="welcome-cta" onClick={() => document.getElementById('people-search')?.focus()}>Mulai obrolan <Plus size={16} /></button></div>}
       </section>
-      {activeCall && activeChat && (
-        <CallModal peerId={activeChat.peerId} peerName={activeChat.peerName} conversationId={activeChat.id} callType={activeCall} onClose={() => setActiveCall(null)} />
-      )}
       {showGiftModal && activeChat && (
         <GiftModal
           recipientId={activeChat.peerId}

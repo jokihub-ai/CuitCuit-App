@@ -7,9 +7,8 @@ import {
   Search, Smartphone, Trash2, UserPlus, Users, Video, X,
 } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
-import { CallModal } from '@/components/call-modal'
+import { useActiveCall } from '@/components/active-call-provider'
 import { GroupCallModal } from '@/components/group-call-modal'
-import { MultiCallModal } from '@/components/multi-call-modal'
 import { getCallHistory, type CallHistoryItem } from '@/app/actions/calls'
 import { startConversation } from '@/app/actions/chat'
 import {
@@ -139,10 +138,11 @@ export function CallsHub({
   function startMultiCall(callType: 'voice' | 'video') {
     if (selectedPeerIds.length === 0) return
     setMultiPickerOpen(false)
-    setActiveCall({
-      kind: 'multi',
-      calleeIds: selectedPeerIds,
+    startMultiCall({
+      currentUserId,
       callType,
+      mode: 'outgoing',
+      calleeIds: selectedPeerIds,
     })
     setSelectedPeerIds([])
   }
@@ -177,8 +177,7 @@ export function CallsHub({
       })
       return
     }
-    setActiveCall({
-      kind: 'personal',
+    startSingleCall({
       peerId: item.peerId,
       peerName: item.peerName,
       conversationId: item.conversationId ?? undefined,
@@ -499,8 +498,7 @@ export function CallsHub({
                                 title={`Panggilan suara ke ${c.displayName}`}
                                 aria-label={`Panggilan suara ke ${c.displayName}`}
                                 onClick={() =>
-                                  setActiveCall({
-                                    kind: 'personal',
+                                  startSingleCall({
                                     peerId: c.matchedUserId!,
                                     peerName: c.displayName,
                                     callType: 'voice',
@@ -515,8 +513,7 @@ export function CallsHub({
                                 title={`Panggilan video ke ${c.displayName}`}
                                 aria-label={`Panggilan video ke ${c.displayName}`}
                                 onClick={() =>
-                                  setActiveCall({
-                                    kind: 'personal',
+                                  startSingleCall({
                                     peerId: c.matchedUserId!,
                                     peerName: c.displayName,
                                     callType: 'video',
@@ -556,32 +553,12 @@ export function CallsHub({
         )}
       </section>
 
-      {activeCall?.kind === 'personal' && (
-        <CallModal
-          peerId={activeCall.peerId}
-          peerName={activeCall.peerName}
-          conversationId={activeCall.conversationId}
-          callType={activeCall.callType}
-          onClose={handleCloseCall}
-        />
-      )}
-
       {activeCall?.kind === 'group' && (
         <GroupCallModal
           groupId={activeCall.groupId}
           groupName={activeCall.groupName}
           currentUserId={currentUserId}
           callType={activeCall.callType}
-          onClose={handleCloseCall}
-        />
-      )}
-
-      {activeCall?.kind === 'multi' && (
-        <MultiCallModal
-          currentUserId={currentUserId}
-          callType={activeCall.callType}
-          mode="outgoing"
-          calleeIds={activeCall.calleeIds}
           onClose={handleCloseCall}
         />
       )}

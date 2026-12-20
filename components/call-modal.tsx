@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Mic, MicOff, Minimize2, PhoneOff, RefreshCw, SwitchCamera,
+  Maximize2, Mic, MicOff, Minimize2, PhoneOff, RefreshCw, SwitchCamera,
   Video, VideoOff, Volume2, VolumeX,
 } from 'lucide-react'
 import {
@@ -81,6 +81,7 @@ export function CallModal({
   )
   const [mediaWarning, setMediaWarning] = useState('')
   const [retrying, setRetrying] = useState(false)
+  const [minimized, setMinimized] = useState(false)
 
   const localVideoRef = useRef<HTMLVideoElement>(null)
   const remoteVideoRef = useRef<HTMLVideoElement>(null)
@@ -729,11 +730,55 @@ export function CallModal({
     peerName.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || 'C'
 
   return (
+    <>
+    {minimized && (
+      <div className="hc-call-mini-bar" role="region" aria-label={`Panggilan aktif dengan ${peerName}`}>
+        <button
+          type="button"
+          className="hc-call-mini-info"
+          onClick={() => setMinimized(false)}
+          aria-label="Kembali ke layar penuh panggilan"
+        >
+          <span className={`hc-call-mini-dot ${connected ? 'is-live' : ''}`} />
+          <span className="hc-call-mini-text">
+            <strong>{peerName}</strong>
+            <span>{connected ? formatDuration(seconds) : status}</span>
+          </span>
+        </button>
+        <div className="hc-call-mini-actions">
+          <button
+            type="button"
+            className="hc-call-mini-btn"
+            onClick={toggleMic}
+            aria-label={micOn ? 'Senyapkan' : 'Aktifkan mikrofon'}
+          >
+            {micOn ? <Mic size={16} /> : <MicOff size={16} />}
+          </button>
+          <button
+            type="button"
+            className="hc-call-mini-btn"
+            onClick={() => setMinimized(false)}
+            aria-label="Perbesar panggilan"
+          >
+            <Maximize2 size={16} />
+          </button>
+          <button
+            type="button"
+            className="hc-call-mini-btn is-hangup"
+            onClick={() => void handleHangUp()}
+            aria-label="Akhiri panggilan"
+          >
+            <PhoneOff size={16} />
+          </button>
+        </div>
+      </div>
+    )}
     <div
       className={`hc-modal-backdrop hc-ref-backdrop ${isVideo ? 'is-video' : 'is-voice'}`}
       role="dialog"
       aria-modal="true"
       aria-label={`Panggilan dengan ${peerName}`}
+      style={minimized ? { display: 'none' } : undefined}
     >
       <div className={`hc-ref-card ${isVideo ? 'is-video' : 'is-voice'}`}>
         <audio ref={remoteAudioRef} autoPlay playsInline />
@@ -770,8 +815,8 @@ export function CallModal({
           <button
             type="button"
             className="hc-ref-top-icon is-left"
-            onClick={() => void handleHangUp()}
-            aria-label="Perkecil atau tutup panggilan"
+            onClick={() => setMinimized(true)}
+            aria-label="Perkecil panggilan"
           >
             <Minimize2 size={22} />
           </button>
@@ -888,5 +933,6 @@ export function CallModal({
         </div>
       </div>
     </div>
+    </>
   )
 }

@@ -2,6 +2,7 @@ import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
+import { ActiveCallProvider } from '@/components/active-call-provider'
 import { AutoBackupScheduler } from '@/components/auto-backup-scheduler'
 import { ChatThemeProvider } from '@/components/chat-theme-provider'
 import { IncomingCallListener } from '@/components/incoming-call-listener'
@@ -39,10 +40,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="id" className="bg-background">
       <body className={`${geist.variable} ${geistMono.variable} font-sans antialiased`}>
-        {children}
-        <ChatThemeProvider />
-        <AutoBackupScheduler />
-        <IncomingCallListener />
+        <ActiveCallProvider>
+          {children}
+          <ChatThemeProvider />
+          <AutoBackupScheduler />
+          <IncomingCallListener />
+        </ActiveCallProvider>
         <MessageAlertListener />
         <MotionProvider />
         {process.env.NODE_ENV === 'production' && <Analytics />}

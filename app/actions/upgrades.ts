@@ -2,7 +2,7 @@
 
 import crypto from 'node:crypto'
 import { headers } from 'next/headers'
-import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm'
+import { asc, and, desc, eq, gte, inArray, sql } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db, pool } from '@/lib/db'
 import { ensurePageModeratorsTable } from '@/app/actions/moderators'
@@ -136,19 +136,27 @@ export async function addBankAccount(input: {
   await ensureFeatureTables()
   const bankName = input.bankName.trim().slice(0, 60)
   const accountNumber = input.accountNumber.replace(/[^\d]/g, '').slice(0, 30)
-  const accountHolder = input.accountHolder.trim().slice(0, 100)
-
-  if (!bankName || !accountNumber || !accountHolder) {
-    throw new Error('Nama bank/e-wallet, nomor rekening, dan nama pemilik wajib diisi.')
-  }
 
   const existing = await db
-    .select({ id: bankAccounts.id, accountNumber: bankAccounts.accountNumber })
+    .select({
+      id: bankAccounts.id,
+      accountNumber: bankAccounts.accountNumber,
+      accountHolder: bankAccounts.accountHolder,
+    })
     .from(bankAccounts)
     .where(eq(bankAccounts.userId, user.id))
+    .orderBy(asc(bankAccounts.createdAt))
 
   if (existing.length >= 5) {
     throw new Error('Maksimal 5 rekening yang dapat disimpan.')
+  }
+
+  // Lock account holder name permanently to the first saved bank account
+  const lockedHolder = existing[0]?.accountHolder?.trim()
+  const accountHolder = (lockedHolder || input.accountHolder.trim()).slice(0, 100)
+
+  if (!bankName || !accountNumber || !accountHolder) {
+    throw new Error('Nama bank/e-wallet, nomor rekening, dan nama pemilik wajib diisi.')
   }
 
   const [globalDup] = await db

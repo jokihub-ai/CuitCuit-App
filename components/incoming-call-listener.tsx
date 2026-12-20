@@ -2,10 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Phone, PhoneOff, Video } from 'lucide-react'
-import { CallModal } from '@/components/call-modal'
+import { useActiveCall } from '@/components/active-call-provider'
 import { SwipeUpButton } from '@/components/swipe-up-button'
 import { showSystemNotification, startRingtone, stopRingtone, unlockAudioAlerts } from '@/lib/sound-alerts'
-import { MultiCallModal } from '@/components/multi-call-modal'
 import {
   getIncomingCall,
   sendCallSignal,
@@ -19,7 +18,7 @@ function initials(name: string) {
 
 export function IncomingCallListener() {
   const [incoming, setIncoming] = useState<IncomingCallInfo | null>(null)
-  const [accepted, setAccepted] = useState<IncomingCallInfo | null>(null)
+  const { activeCall, startSingleCall, startMultiCall } = useActiveCall()
   const dismissedIdsRef = useRef<Set<string>>(new Set())
   const inFlightRef = useRef(false)
 
@@ -46,7 +45,7 @@ export function IncomingCallListener() {
   }, [incoming])
 
   useEffect(() => {
-    if (accepted) return
+    if (activeCall) return
 
     let active = true
     const poll = async () => {
@@ -74,7 +73,7 @@ export function IncomingCallListener() {
       active = false
       window.clearInterval(timer)
     }
-  }, [accepted])
+  }, [activeCall])
 
   async function handleReject() {
     if (!incoming) return
@@ -101,32 +100,23 @@ export function IncomingCallListener() {
     const target = incoming
     dismissedIdsRef.current.add(target.callId)
     setIncoming(null)
-    setAccepted(target)
-  }
-
-  if (accepted) {
-    if (accepted.isMultiCall && accepted.roomId) {
-      return (
-        <MultiCallModal
-          currentUserId={accepted.calleeId}
-          callType={accepted.callType}
-          mode="incoming"
-          existingRoomId={accepted.roomId}
-          onClose={() => setAccepted(null)}
-        />
-      )
+    if (target.isMultiCall && target.roomId) {
+      startMultiCall({
+        currentUserId: target.calleeId,
+        callType: target.callType,
+        mode: 'incoming',
+        existingRoomId: target.roomId,
+      })
+    } else {
+      startSingleCall({
+        peerId: target.callerId,
+        peerName: target.callerName,
+        conversationId: target.conversationId ?? undefined,
+        callType: target.callType,
+        mode: 'incoming',
+        existingCallId: target.callId,
+      })
     }
-    return (
-      <CallModal
-        peerId={accepted.callerId}
-        peerName={accepted.callerName}
-        conversationId={accepted.conversationId ?? undefined}
-        callType={accepted.callType}
-        mode="incoming"
-        existingCallId={accepted.callId}
-        onClose={() => setAccepted(null)}
-      />
-    )
   }
 
   if (!incoming) return null

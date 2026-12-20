@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from 'react'
 import Link from 'next/link'
 import { ArrowDownLeft, ArrowUpRight, Gift, Lock, Plus, QrCode, Send, Settings, Sparkles, Wallet } from 'lucide-react'
+import { BankPicker } from '@/components/bank-picker'
 import { MyGiftQrCard } from '@/components/my-gift-qr-card'
 import { formatActionError } from '@/lib/action-error'
 import { AppRail } from '@/components/app-rail'
@@ -87,7 +88,7 @@ export function WalletHub({
       await refresh()
       setMsg(okMsg)
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : 'Operasi gagal.')
+      setMsg(formatActionError(err, 'Operasi gagal. Silakan coba lagi.'))
     } finally {
       setBusy(false)
     }
@@ -104,6 +105,7 @@ export function WalletHub({
   }
 
   const activeBanks = banks.filter((b) => b.isActive)
+  const lockedAccountHolder = banks[0]?.accountHolder?.trim() ?? ''
 
   function handleWithdraw(e: FormEvent) {
     e.preventDefault()
@@ -129,7 +131,7 @@ export function WalletHub({
       await addBankAccount({
         bankName: newBankName,
         accountNumber: newBankNum,
-        accountHolder: newBankHolder,
+        accountHolder: lockedAccountHolder || newBankHolder,
       })
       setNewBankNum('')
       setNewBankHolder('')
@@ -322,21 +324,38 @@ export function WalletHub({
             {banks.length < 5 && (
               <form className="hc-card hc-field-stack" onSubmit={handleAddBank}>
                 <h3><Plus size={15} /> Tambah Rekening Baru</h3>
-                <label>Bank / E-Wallet
-                  <select value={newBankName} onChange={(e) => setNewBankName(e.target.value)}>
-                    <option value="BCA">BCA</option>
-                    <option value="BRI">BRI</option>
-                    <option value="Mandiri">Mandiri</option>
-                    <option value="BNI">BNI</option>
-                    <option value="BSI">BSI</option>
-                    <option value="DANA">DANA</option>
-                    <option value="OVO">OVO</option>
-                    <option value="GoPay">GoPay</option>
-                    <option value="ShopeePay">ShopeePay</option>
-                  </select>
-                </label>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Bank / E-Wallet</div>
+                  <BankPicker value={newBankName} onChange={setNewBankName} />
+                </div>
                 <label>Nomor Rekening / Nomor E-Wallet<input value={newBankNum} onChange={(e) => setNewBankNum(e.target.value)} placeholder="Contoh: 1234567890" required /></label>
-                <label>Nama Pemilik Rekening<input value={newBankHolder} onChange={(e) => setNewBankHolder(e.target.value)} placeholder="Sesuai buku tabungan / akun" required /></label>
+                <label>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    Nama Pemilik Rekening
+                    {lockedAccountHolder && (
+                      <span className="hc-pill">
+                        <Lock size={10} style={{ display: 'inline', verticalAlign: '-1px', marginRight: 3 }} />
+                        Terkunci
+                      </span>
+                    )}
+                  </span>
+                  <input
+                    value={lockedAccountHolder || newBankHolder}
+                    onChange={(e) => {
+                      if (!lockedAccountHolder) setNewBankHolder(e.target.value)
+                    }}
+                    placeholder="Sesuai buku tabungan / akun"
+                    readOnly={Boolean(lockedAccountHolder)}
+                    disabled={Boolean(lockedAccountHolder)}
+                    style={lockedAccountHolder ? { background: '#f1f5f9', color: '#475569', cursor: 'not-allowed' } : undefined}
+                    required
+                  />
+                  {lockedAccountHolder && (
+                    <span className="hc-muted" style={{ fontSize: 11, fontWeight: 400 }}>
+                      Nama pemilik terkunci sesuai rekening pertama ({lockedAccountHolder}). Anda hanya dapat menambah nomor rekening baru.
+                    </span>
+                  )}
+                </label>
                 <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}>Simpan & Kunci Rekening</button>
               </form>
             )}
