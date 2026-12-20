@@ -412,3 +412,37 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   .hc-main-area { padding: 18px 14px 48px; }
   .hc-list-row { flex-direction: column; align-items: flex-start; }
 }
+
+
+/* ---------- Celoteh Custom Chat Theme ---------- */
+.message-area {
+  background-color: var(--ct-chat-bg, inherit);
+  background-image: var(--ct-chat-bg-image, none);
+  background-size: var(--ct-chat-bg-size, auto);
+  background-position: center;
+  background-repeat: repeat;
+}
+
+.message-bubble {
+  font-family: var(--ct-font-family, inherit);
+  font-size: var(--ct-font-size, inherit);
+  font-weight: var(--ct-font-weight, inherit);
+  border-radius: var(--ct-bubble-radius, 14px);
+}
+
+.message-bubble.bubble-mine {
+  background: var(--ct-own-bg, #d8f3ec);
+  color: var(--ct-own-text, #0f2f2b);
+}
+
+.message-bubble.bubble-theirs {
+  background: var(--ct-peer-bg, #ffffff);
+  color: var(--ct-peer-text, #1e293b);
+}
+
+.message-bubble p {
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}

@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
 import { AutoBackupScheduler } from '@/components/auto-backup-scheduler'
+import { ChatThemeProvider } from '@/components/chat-theme-provider'
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' })
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="id" className="bg-background">
       <body className={`${geist.variable} ${geistMono.variable} font-sans antialiased`}>
         {children}
+        <ChatThemeProvider />
         <AutoBackupScheduler />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
