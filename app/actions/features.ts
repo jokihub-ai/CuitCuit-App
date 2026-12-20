@@ -5,6 +5,7 @@ import { headers } from 'next/headers'
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { ensureFeatureTables } from '@/lib/db/ensure-tables'
 import {
   appSettings,
   callLogs,
@@ -33,6 +34,7 @@ function makeId(prefix: string) {
 async function requireUser() {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) throw new Error('Unauthorized')
+  await ensureFeatureTables()
   return session.user
 }
 
@@ -231,12 +233,16 @@ export async function getRecentCallLogs() {
    ============================================================ */
 
 export async function getMutedIds(threadType: 'conversation' | 'group'): Promise<string[]> {
+  try {
   const user = await requireUser()
   const rows = await db
     .select({ threadId: mutedThreads.threadId })
     .from(mutedThreads)
     .where(and(eq(mutedThreads.userId, user.id), eq(mutedThreads.threadType, threadType)))
   return rows.map((r) => r.threadId)
+  } catch {
+    return []
+  }
 }
 
 export async function toggleMuteThread(
@@ -793,7 +799,9 @@ export type TextAdItem = {
 }
 
 export async function getActiveAds(placement: 'personal' | 'group' | 'fanspage'): Promise<TextAdItem[]> {
-  return db
+  try {
+    await ensureFeatureTables()
+    return await db
     .select()
     .from(textAds)
     .where(
@@ -804,6 +812,9 @@ export async function getActiveAds(placement: 'personal' | 'group' | 'fanspage')
     )
     .orderBy(desc(textAds.createdAt))
     .limit(5)
+  } catch {
+    return []
+  }
 }
 
 export async function getMyAds(): Promise<TextAdItem[]> {
