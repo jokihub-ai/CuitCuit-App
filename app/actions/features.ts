@@ -720,8 +720,9 @@ export async function updateCommissionSettings(input: {
 
 export async function getAdminOverview() {
   await requireAdmin()
-  const [rates, pendingTx, ads] = await Promise.all([
+  const [rates, adCost, pendingTx, ads] = await Promise.all([
     getCommissionSettings(),
+    getNumericSetting('ad_cost', 10000),
     db
       .select()
       .from(walletTransactions)
@@ -731,20 +732,25 @@ export async function getAdminOverview() {
     db.select().from(textAds).orderBy(desc(textAds.createdAt)).limit(100),
   ])
 
-  const userIds = pendingTx.map((t) => t.userId)
-  const txUsers = userIds.length
+  const userIds = Array.from(new Set([...pendingTx.map((t) => t.userId), ...ads.map((a) => a.ownerId)]))
+  const relatedUsers = userIds.length
     ? await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(inArray(users.id, userIds))
     : []
-  const userMap = new Map(txUsers.map((u) => [u.id, u]))
+  const userMap = new Map(relatedUsers.map((u) => [u.id, u]))
 
   return {
     rates,
+    adCost,
     pendingTransactions: pendingTx.map((t) => ({
       ...t,
       userName: userMap.get(t.userId)?.name ?? 'Pengguna',
       userEmail: userMap.get(t.userId)?.email ?? '-',
     })),
-    ads,
+    ads: ads.map((a) => ({
+      ...a,
+      ownerName: userMap.get(a.ownerId)?.name ?? 'Pengguna',
+      ownerEmail: userMap.get(a.ownerId)?.email ?? '-',
+    })),
   }
 }
 
@@ -794,24 +800,49 @@ export type TextAdItem = {
   body: string
   targetUrl: string
   placement: string
+  cost: number
   status: string
   createdAt: Date
+}
+
+export async function getAdCost(): Promise<number> {
+  await ensureFeatureTables()
+  return getNumericSetting('ad_cost', 10000)
+}
+
+export async function updateAdCost(cost: number) {
+  await requireAdmin()
+  const parsed = Math.max(0, Math.floor(Number(cost) || 0))
+  await db
+    .insert(appSettings)
+    .values({ key: 'ad_cost', value: String(parsed), updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: appSettings.key,
+      set: { value: String(parsed), updatedAt: new Date() },
+    })
+  return { ok: true, adCost: parsed }
+}
+
+export async function getCurrentWalletBalance(): Promise<number> {
+  const user = await requireUser()
+  const wallet = await ensureWallet(user.id)
+  return wallet?.balance ?? 0
 }
 
 export async function getActiveAds(placement: 'personal' | 'group' | 'fanspage'): Promise<TextAdItem[]> {
   try {
     await ensureFeatureTables()
     return await db
-    .select()
-    .from(textAds)
-    .where(
-      and(
-        eq(textAds.status, 'active'),
-        or(eq(textAds.placement, placement), eq(textAds.placement, 'all')),
-      ),
-    )
-    .orderBy(desc(textAds.createdAt))
-    .limit(5)
+      .select()
+      .from(textAds)
+      .where(
+        and(
+          eq(textAds.status, 'active'),
+          or(eq(textAds.placement, placement), eq(textAds.placement, 'all')),
+        ),
+      )
+      .orderBy(desc(textAds.createdAt))
+      .limit(5)
   } catch {
     return []
   }
@@ -852,14 +883,87 @@ export async function createTextAd(input: {
     ? input.placement
     : 'all'
 
-  await db.insert(textAds).values({
-    id: makeId('ad'),
-    ownerId: user.id,
-    title,
-    body,
-    targetUrl: safeUrl,
-    placement,
-    status: 'active',
+  const adId = makeId('ad')
+  let chargedCost = 0
+
+  await db.transaction(async (tx) => {
+    const [costRow] = await tx.select().from(appSettings).where(eq(appSettings.key, 'ad_cost'))
+    const parsedCost = costRow ? Number.parseInt(costRow.value, 10) : 10000
+    chargedCost = Number.isFinite(parsedCost) && parsedCost >= 0 ? parsedCost : 10000
+
+    await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+    const [wallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
+
+    if (chargedCost > 0) {
+      if (!wallet || wallet.balance < chargedCost) {
+        const formatted = new Intl.NumberFormat('id-ID', {
+          style: 'currency',
+          currency: 'IDR',
+          maximumFractionDigits: 0,
+        }).format(chargedCost)
+        throw new Error(`Saldo tidak mencukupi untuk memasang iklan (biaya ${formatted}). Silakan deposit terlebih dahulu.`)
+      }
+
+      await tx
+        .update(wallets)
+        .set({ balance: sql`${wallets.balance} - ${chargedCost}`, updatedAt: new Date() })
+        .where(eq(wallets.userId, user.id))
+
+      await tx.insert(walletTransactions).values({
+        id: makeId('adpay'),
+        userId: user.id,
+        type: 'ad_payment',
+        amount: -chargedCost,
+        status: 'completed',
+        referenceId: adId,
+        note: `Biaya pemasangan iklan: ${title}`,
+      })
+    }
+
+    await tx.insert(textAds).values({
+      id: adId,
+      ownerId: user.id,
+      title,
+      body,
+      targetUrl: safeUrl,
+      placement,
+      cost: chargedCost,
+      status: 'pending',
+    })
+  })
+
+  return { ok: true, status: 'pending' as const, cost: chargedCost }
+}
+
+export async function reviewTextAd(adId: string, decision: 'approve' | 'reject') {
+  await requireAdmin()
+  await db.transaction(async (tx) => {
+    const [ad] = await tx.select().from(textAds).where(eq(textAds.id, adId))
+    if (!ad) throw new Error('Iklan tidak ditemukan.')
+    if (ad.status !== 'pending') throw new Error('Iklan sudah diproses sebelumnya.')
+
+    if (decision === 'approve') {
+      await tx.update(textAds).set({ status: 'active' }).where(eq(textAds.id, adId))
+    } else {
+      await tx.update(textAds).set({ status: 'rejected' }).where(eq(textAds.id, adId))
+      if (ad.cost > 0) {
+        await tx.insert(wallets).values({ userId: ad.ownerId, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+        await tx
+          .update(wallets)
+          .set({ balance: sql`${wallets.balance} + ${ad.cost}`, updatedAt: new Date() })
+          .where(eq(wallets.userId, ad.ownerId))
+
+        await tx.insert(walletTransactions).values({
+          id: makeId('adref'),
+          userId: ad.ownerId,
+          type: 'ad_refund',
+          amount: ad.cost,
+          status: 'completed',
+          referenceId: ad.id,
+          note: `Refund iklan ditolak: ${ad.title}`,
+        })
+      }
+    }
   })
   return { ok: true }
 }
@@ -871,6 +975,8 @@ export async function toggleAdStatus(adId: string) {
 
   const [ad] = await db.select().from(textAds).where(eq(textAds.id, adId))
   if (!ad || (!isAdmin && ad.ownerId !== user.id)) throw new Error('Iklan tidak ditemukan.')
+  if (ad.status === 'pending') throw new Error('Iklan masih menunggu konfirmasi admin.')
+  if (ad.status === 'rejected') throw new Error('Iklan yang ditolak tidak dapat diaktifkan.')
 
   const nextStatus = ad.status === 'active' ? 'paused' : 'active'
   await db.update(textAds).set({ status: nextStatus }).where(eq(textAds.id, adId))
@@ -882,10 +988,156 @@ export async function deleteTextAd(adId: string) {
   const admins = getAdminEmails()
   const isAdmin = admins.includes(user.email.toLowerCase())
 
-  if (isAdmin) {
-    await db.delete(textAds).where(eq(textAds.id, adId))
-  } else {
-    await db.delete(textAds).where(and(eq(textAds.id, adId), eq(textAds.ownerId, user.id)))
-  }
+  await db.transaction(async (tx) => {
+    const [ad] = await tx.select().from(textAds).where(eq(textAds.id, adId))
+    if (!ad || (!isAdmin && ad.ownerId !== user.id)) return
+
+    if (ad.status === 'pending' && ad.cost > 0) {
+      await tx.insert(wallets).values({ userId: ad.ownerId, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+      await tx
+        .update(wallets)
+        .set({ balance: sql`${wallets.balance} + ${ad.cost}`, updatedAt: new Date() })
+        .where(eq(wallets.userId, ad.ownerId))
+
+      await tx.insert(walletTransactions).values({
+        id: makeId('adref'),
+        userId: ad.ownerId,
+        type: 'ad_refund',
+        amount: ad.cost,
+        status: 'completed',
+        referenceId: ad.id,
+        note: `Refund pembatalan iklan: ${ad.title}`,
+      })
+    }
+
+    await tx.delete(textAds).where(eq(textAds.id, adId))
+  })
   return { ok: true }
+}
+
+/* ============================================================
+   11. PROFIL PUBLIK & GIFT LANGSUNG DARI CHAT
+   ============================================================ */
+
+export type PublicProfileData = {
+  id: string
+  name: string
+  image: string | null
+  about: string
+  joinedAt: Date
+  postCount: number
+  pages: Array<{ id: string; name: string; slug: string }>
+}
+
+export async function getPublicProfile(targetUserId: string): Promise<PublicProfileData | null> {
+  await requireUser()
+  const cleanId = typeof targetUserId === 'string' ? targetUserId.trim() : ''
+  if (!cleanId) return null
+
+  const [targetUser] = await db
+    .select({ id: users.id, name: users.name, image: users.image, createdAt: users.createdAt })
+    .from(users)
+    .where(eq(users.id, cleanId))
+    .limit(1)
+  if (!targetUser) return null
+
+  const [[settings], userPages, userPosts] = await Promise.all([
+    db.select({ about: userSettings.about, photoPrivacy: userSettings.photoPrivacy })
+      .from(userSettings)
+      .where(eq(userSettings.userId, targetUser.id))
+      .limit(1),
+    db.select({ id: communityPages.id, name: communityPages.name, slug: communityPages.slug })
+      .from(communityPages)
+      .where(eq(communityPages.ownerId, targetUser.id))
+      .orderBy(desc(communityPages.createdAt))
+      .limit(10),
+    db.select({ id: posts.id })
+      .from(posts)
+      .where(eq(posts.authorId, targetUser.id))
+      .limit(500),
+  ])
+
+  const showImage = !settings || settings.photoPrivacy !== 'nobody'
+
+  return {
+    id: targetUser.id,
+    name: targetUser.name,
+    image: showImage ? targetUser.image : null,
+    about: settings?.about || 'Halo! Saya menggunakan HaloChat.',
+    joinedAt: targetUser.createdAt,
+    postCount: userPosts.length,
+    pages: userPages,
+  }
+}
+
+export async function sendGiftByUserId(input: {
+  recipientId: string
+  amount: number
+  giftLabel?: string
+  note?: string
+}) {
+  const user = await requireUser()
+  const amount = Math.floor(Number(input.amount))
+  if (!Number.isFinite(amount) || amount < 100) {
+    throw new Error('Minimal nominal gift Rp100.')
+  }
+  const recipientId = (input.recipientId ?? '').trim()
+  if (!recipientId) throw new Error('Penerima gift wajib dipilih.')
+  if (recipientId === user.id) throw new Error('Tidak dapat mengirim gift ke diri sendiri.')
+
+  const [recipient] = await db
+    .select({ id: users.id, name: users.name, email: users.email })
+    .from(users)
+    .where(eq(users.id, recipientId))
+    .limit(1)
+  if (!recipient) throw new Error('Pengguna penerima tidak ditemukan.')
+
+  const giftLabel = (input.giftLabel || 'Kopi').trim().slice(0, 30)
+  const label = `Gift ${giftLabel}`
+
+  await db.transaction(async (tx) => {
+    await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+    await tx.insert(wallets).values({ userId: recipient.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+
+    const [senderWallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
+    if (!senderWallet || senderWallet.balance < amount) {
+      throw new Error('Saldo tidak mencukupi. Silakan deposit di menu Dompet terlebih dahulu.')
+    }
+
+    await tx
+      .update(wallets)
+      .set({ balance: sql`${wallets.balance} - ${amount}`, updatedAt: new Date() })
+      .where(eq(wallets.userId, user.id))
+
+    await tx
+      .update(wallets)
+      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
+      .where(eq(wallets.userId, recipient.id))
+
+    const suffix = input.note?.trim() ? ` — ${input.note.trim().slice(0, 120)}` : ''
+    await tx.insert(walletTransactions).values([
+      {
+        id: makeId('tx'),
+        userId: user.id,
+        type: 'gift_out',
+        amount: -amount,
+        status: 'completed',
+        referenceId: recipient.id,
+        destination: recipient.email,
+        note: `${label} ke ${recipient.name}${suffix}`,
+      },
+      {
+        id: makeId('tx'),
+        userId: recipient.id,
+        type: 'gift_in',
+        amount,
+        status: 'completed',
+        referenceId: user.id,
+        destination: user.email,
+        note: `${label} dari ${user.name}${suffix}`,
+      },
+    ])
+  })
+
+  return { ok: true, recipientName: recipient.name, giftLabel, amount }
 }

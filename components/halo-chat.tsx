@@ -6,12 +6,14 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   ArrowLeft, CheckCheck, CircleHelp, Globe2, LogOut, MessageCircle, MoreHorizontal,
-  Gift, Paperclip, Phone, Plus, Search, Send, Smile, Users, Video, Volume2, VolumeX, X,
+  Gift, Mail, Paperclip, Phone, Plus, Search, Send, Smile, Users, Video, Volume2, VolumeX, X,
 } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
 import { AppRail } from '@/components/app-rail'
 import { AdBanner } from '@/components/ad-banner'
 import { CallModal } from '@/components/call-modal'
+import { GiftModal } from '@/components/gift-modal'
+import { PublicProfileModal } from '@/components/public-profile-modal'
 import { getMutedIds, toggleMuteThread } from '@/app/actions/features'
 import { uploadAttachment } from '@/lib/upload-client'
 import {
@@ -24,6 +26,18 @@ type HaloChatProps = {
   initialConversations: InboxChat[]
 }
 type Person = { id: string; name: string; image: string | null }
+
+function isValidEmailQuery(raw: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.trim())
+}
+
+function extractPhoneQuery(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (trimmed.includes('@')) return null
+  const cleaned = trimmed.replace(/[^\d+]/g, '')
+  const digits = cleaned.replace(/\D/g, '')
+  return digits.length >= 6 ? cleaned : null
+}
 
 function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'H'
@@ -60,6 +74,8 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState('')
   const [activeCall, setActiveCall] = useState<'voice' | 'video' | null>(null)
+  const [showGiftModal, setShowGiftModal] = useState(false)
+  const [profileUserId, setProfileUserId] = useState<string | null>(null)
   const { data: mutedIds = [], mutate: mutateMuted } = useSWR<string[]>('muted-conversations', () => getMutedIds('conversation'))
   const activeMuted = Boolean(activeId && mutedIds.includes(activeId))
   const searchSequence = useRef(0)
@@ -173,7 +189,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
           </nav>
           <label className="search-box" htmlFor="people-search">
             <Search size={17} aria-hidden="true" />
-            <input id="people-search" type="search" value={query} onChange={(event) => void handleSearch(event.target.value)} placeholder="Cari orang atau mulai chat" autoComplete="off" />
+            <input id="people-search" type="search" value={query} onChange={(event) => void handleSearch(event.target.value)} placeholder="Cari dengan email atau nomor HP" autoComplete="off" />
             {query && <button type="button" className="clear-search" onClick={() => void handleSearch('')} aria-label="Hapus pencarian"><X size={15} /></button>}
           </label>
           <div className="inbox-tabs"><span className="tab-current">Semua <span>{chats.length}</span></span><span className="tab-label">Belum dibaca</span></div>
@@ -184,7 +200,41 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
             <div className="directory-results">
               <p className="list-caption">TEMUKAN ORANG</p>
               {searching && <p className="search-hint">Sedang mencari…</p>}
-              {!searching && people.length === 0 && <p className="search-hint">Belum ada orang yang cocok.</p>}
+              {!searching && people.length === 0 && (() => {
+                const trimmed = query.trim()
+                const signupUrl = typeof window !== 'undefined' ? `${window.location.origin}/sign-up` : '/sign-up'
+                const inviteBody = `Halo! Saya ${user.name} mengundang Anda bergabung ke HaloChat. Daftar di sini: ${signupUrl}`
+                if (isValidEmailQuery(trimmed)) {
+                  const mailHref = `mailto:${encodeURIComponent(trimmed)}?subject=${encodeURIComponent('Undangan Bergabung ke HaloChat')}&body=${encodeURIComponent(inviteBody)}`
+                  return (
+                    <div className="person-result" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+                      <span className="person-copy">
+                        <strong>{trimmed}</strong>
+                        <small>Email belum terdaftar di HaloChat</small>
+                      </span>
+                      <a className="hc-btn-small" href={mailHref}>
+                        <Mail size={14} /> Undang via Email
+                      </a>
+                    </div>
+                  )
+                }
+                const phoneTarget = extractPhoneQuery(trimmed)
+                if (phoneTarget) {
+                  const smsHref = `sms:${phoneTarget}?body=${encodeURIComponent(inviteBody)}`
+                  return (
+                    <div className="person-result" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+                      <span className="person-copy">
+                        <strong>{phoneTarget}</strong>
+                        <small>Nomor HP belum terdaftar di HaloChat</small>
+                      </span>
+                      <a className="hc-btn-small" href={smsHref}>
+                        <MessageCircle size={14} /> Undang via Pesan
+                      </a>
+                    </div>
+                  )
+                }
+                return <p className="search-hint">Tidak ditemukan. Masukkan email atau nomor HP lengkap.</p>
+              })()}
               {people.map((person) => <button key={person.id} className="person-result" onClick={() => void openPerson(person)}><Avatar name={person.name} image={person.image} /><span className="person-copy"><strong>{person.name}</strong><small>Anggota HaloChat</small></span><Plus size={17} /></button>)}
             </div>
           ) : chats.length ? chats.map((chat) => (
@@ -193,7 +243,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
               <span className="conversation-copy"><span className="conversation-top"><strong>{chat.peerName}{mutedIds.includes(chat.id) && <VolumeX size={12} style={{ marginLeft: 5, verticalAlign: '-1px', opacity: .65 }} />}</strong><time>{chat.lastMessage ? formatTime(chat.lastMessage.createdAt) : ''}</time></span><span className="conversation-bottom"><span>{chat.lastMessage?.body ?? 'Mulai percakapan baru'}</span>{chat.lastMessage?.senderId === user.id && <CheckCheck size={15} className="message-status" aria-label="Pesan terkirim" />}</span></span>
             </button>
           )) : (
-            <div className="inbox-empty"><span className="empty-icon"><MessageCircle size={21} /></span><strong>Masih sepi di sini</strong><p>Cari nama teman di atas untuk memulai percakapan pertamamu.</p></div>
+            <div className="inbox-empty"><span className="empty-icon"><MessageCircle size={21} /></span><strong>Masih sepi di sini</strong><p>Cari email atau nomor HP teman di atas untuk memulai percakapan pertamamu.</p></div>
           )}
         </div>
 
@@ -205,17 +255,17 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
           <header className="chat-header">
             <button className="mobile-back" aria-label="Kembali ke daftar pesan" onClick={() => setActiveId('')}><ArrowLeft size={19} /></button>
             <Avatar name={activeChat.peerName} image={activeChat.peerImage} online />
-            <div className="chat-contact"><h2>{activeChat.peerName}</h2><span><i className="status-dot" /> tersedia untuk ngobrol</span></div>
+            <button type="button" className="chat-contact" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', padding: 0 }} title="Lihat profil publik"><h2>{activeChat.peerName}</h2><span><i className="status-dot" /> tersedia untuk ngobrol</span></button>
             <div className="chat-header-actions">
               <button className="icon-button" aria-label="Panggilan suara" title="Panggilan suara" onClick={() => setActiveCall('voice')}><Phone size={18} /></button>
               <button className="icon-button" aria-label="Panggilan video" title="Panggilan video" onClick={() => setActiveCall('video')}><Video size={18} /></button>
               <button className="icon-button" aria-label={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} title={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} onClick={async () => { const res = await toggleMuteThread('conversation', activeChat.id); await mutateMuted(); setNotice(res.muted ? 'Percakapan disenyapkan.' : 'Notifikasi percakapan diaktifkan.') }}>{activeMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
-              <Link className="icon-button" href="/wallet" aria-label="Kirim gift atau transfer" title="Kirim Gift / Transfer"><Gift size={18} /></Link>
+              <button type="button" className="icon-button" onClick={() => setShowGiftModal(true)} aria-label="Kirim gift" title="Kirim Gift"><Gift size={18} /></button>
             </div>
           </header>
           <AdBanner placement="personal" />
           <div className="message-area" aria-live="polite">
-            <div className="conversation-intro"><Avatar name={activeChat.peerName} image={activeChat.peerImage} /><strong>{activeChat.peerName}</strong><span>Anggota HaloChat</span><p>Awal dari obrolan yang menyenangkan.</p></div>
+            <div className="conversation-intro"><Avatar name={activeChat.peerName} image={activeChat.peerImage} /><button type="button" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit' }}><strong>{activeChat.peerName}</strong></button><span>Anggota HaloChat</span><p>Awal dari obrolan yang menyenangkan.</p></div>
             {messagesLoading && messages.length === 0 && <p className="loading-messages">Memuat pesan…</p>}
             {messages.map((message, index) => {
               const mine = message.senderId === user.id
@@ -228,7 +278,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
           {notice && <p className="inline-notice" role="status">{notice}</p>}
           <form className="composer" onSubmit={(event) => void submitMessage(event)}>
             <input ref={fileInputRef} className="file-input-hidden" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-label="Pilih lampiran" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} />
-            <div className="composer-tools"><button type="button" className="composer-tool" aria-label="Lampirkan file" onClick={() => fileInputRef.current?.click()}><Paperclip size={19} /></button><button type="button" className="composer-tool" aria-label="Emoji" onClick={() => setDraft((value) => `${value}🙂`)}><Smile size={19} /></button></div>
+            <div className="composer-tools"><button type="button" className="composer-tool" aria-label="Lampirkan file" onClick={() => fileInputRef.current?.click()}><Paperclip size={19} /></button><button type="button" className="composer-tool" aria-label="Emoji" onClick={() => setDraft((value) => `${value}🙂`)}><Smile size={19} /></button><button type="button" className="composer-tool" aria-label="Kirim Gift" title="Kirim Gift" onClick={() => setShowGiftModal(true)}><Gift size={19} /></button></div>
             <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKey} rows={1} maxLength={4000} aria-label="Tulis pesan" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis pesan…'} />
             {pendingFile && <button type="button" className="pending-file-remove" onClick={() => { setPendingFile(null); if (fileInputRef.current) fileInputRef.current.value = '' }} aria-label="Hapus lampiran"><X size={15} /></button>}
             <button type="submit" className="send-button" aria-label="Kirim pesan" disabled={(!draft.trim() && !pendingFile) || sending}><Send size={17} /></button>
@@ -238,6 +288,26 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
       </section>
       {activeCall && activeChat && (
         <CallModal peerId={activeChat.peerId} peerName={activeChat.peerName} conversationId={activeChat.id} callType={activeCall} onClose={() => setActiveCall(null)} />
+      )}
+      {showGiftModal && activeChat && (
+        <GiftModal
+          recipientId={activeChat.peerId}
+          recipientName={activeChat.peerName}
+          onClose={() => setShowGiftModal(false)}
+          onSent={async ({ giftLabel, amount, note }) => {
+            const giftText = `🎁 Mengirim gift ${giftLabel} sebesar Rp${amount.toLocaleString('id-ID')}${note ? ` — ${note}` : ''}`
+            await sendMessage(activeChat.id, giftText)
+            await Promise.all([mutateMessages(), mutateInbox()])
+            setNotice(`Gift ${giftLabel} berhasil dikirim ke ${activeChat.peerName}.`)
+          }}
+        />
+      )}
+      {profileUserId && (
+        <PublicProfileModal
+          userId={profileUserId}
+          currentUserId={user.id}
+          onClose={() => setProfileUserId(null)}
+        />
       )}
     </main>
   )

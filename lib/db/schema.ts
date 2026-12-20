@@ -105,6 +105,7 @@ export const chatGroups = pgTable('chat_groups', {
   bannerUrl: text('bannerUrl').notNull().default(''),
   category: text('category').notNull().default('Umum'),
   privacy: text('privacy').notNull().default('public'),
+  shareToken: text('shareToken').notNull().default(''),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
 })
@@ -141,6 +142,7 @@ export const communityPages = pgTable('community_pages', {
   bannerUrl: text('bannerUrl').notNull().default(''),
   category: text('category').notNull().default('Komunitas'),
   viewCount: integer('viewCount').notNull().default(0),
+  shareToken: text('shareToken').notNull().default(''),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
 })
@@ -245,7 +247,7 @@ export const wallets = pgTable('wallets', {
 export const walletTransactions = pgTable('wallet_transactions', {
   id: text('id').primaryKey(),
   userId: text('userId').notNull(),
-  type: text('type').notNull(), // 'daily_login' | 'group_commission' | 'page_commission' | 'deposit' | 'withdraw' | 'transfer_in' | 'transfer_out' | 'gift_in' | 'gift_out'
+  type: text('type').notNull(), // 'daily_login' | 'group_commission' | 'page_commission' | 'deposit' | 'withdraw' | 'transfer_in' | 'transfer_out' | 'gift_in' | 'gift_out' | 'ad_payment' | 'ad_refund'
   amount: integer('amount').notNull(), // positive = credit, negative = debit
   status: text('status').notNull().default('completed'), // 'pending' | 'completed' | 'rejected'
   referenceId: text('referenceId'),
@@ -278,7 +280,8 @@ export const textAds = pgTable('text_ads', {
   body: text('body').notNull(),
   targetUrl: text('targetUrl').notNull().default(''),
   placement: text('placement').notNull().default('all'), // 'personal' | 'group' | 'fanspage' | 'all'
-  status: text('status').notNull().default('active'), // 'active' | 'paused'
+  cost: integer('cost').notNull().default(0),
+  status: text('status').notNull().default('pending'), // 'pending' | 'active' | 'paused' | 'rejected'
   createdAt: timestamp('createdAt').notNull().defaultNow(),
 }, (table) => [
   index('text_ads_placement_idx').on(table.placement, table.status),
@@ -294,4 +297,19 @@ export const bankAccounts = pgTable('bank_accounts', {
   createdAt: timestamp('createdAt').notNull().defaultNow(),
 }, (table) => [
   index('bank_accounts_user_idx').on(table.userId),
+])
+
+// Undangan bergabung grup / mengikuti halaman (hanya penerima yang menyetujui yang bisa join)
+export const entityInvitations = pgTable('entity_invitations', {
+  id: text('id').primaryKey(),
+  targetType: text('targetType').notNull(), // 'group' | 'page'
+  targetId: text('targetId').notNull(),
+  inviterId: text('inviterId').notNull(),
+  inviteeId: text('inviteeId').notNull(),
+  status: text('status').notNull().default('pending'), // 'pending' | 'accepted' | 'declined'
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+  updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+}, (table) => [
+  unique('entity_invitations_unique').on(table.targetType, table.targetId, table.inviteeId),
+  index('entity_invitations_invitee_idx').on(table.inviteeId, table.status),
 ])

@@ -3,15 +3,34 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import useSWR from 'swr'
-import { ArrowLeft, CheckCheck, Globe2, MessageCircle, Paperclip, Plus, Search, Send, Users, X } from 'lucide-react'
-import { createGroup, getGroupMessages, getGroups, sendGroupMessage, type GroupMessage, type GroupSummary } from '@/app/actions/groups'
+import {
+  ArrowLeft, Check, CheckCheck, Globe2, MessageCircle, Paperclip, Plus,
+  Search, Send, Share2, UserPlus, Users, Volume2, VolumeX, X,
+} from 'lucide-react'
+import {
+  createGroup,
+  getGroupMessages,
+  getGroups,
+  searchGroupsByName,
+  sendGroupMessage,
+  type GroupMessage,
+  type GroupSearchResult,
+  type GroupSummary,
+} from '@/app/actions/groups'
+import {
+  getMyInvitations,
+  getOrCreateGroupShareToken,
+  inviteUserToGroup,
+  respondToInvitation,
+  type InvitationItem,
+} from '@/app/actions/invitations'
 import { searchPeople } from '@/app/actions/chat'
 import { authClient } from '@/lib/auth-client'
 import { AppRail } from '@/components/app-rail'
 import { AdBanner } from '@/components/ad-banner'
 import { getMutedIds, toggleMuteThread } from '@/app/actions/features'
-import { Volume2, VolumeX } from 'lucide-react'
 import { uploadAttachment } from '@/lib/upload-client'
+import { PublicProfileModal } from '@/components/public-profile-modal'
 
 type Person = { id: string; name: string; image: string | null }
 type Props = { user: { id: string; name: string; email: string }; initialGroups: GroupSummary[] }
@@ -27,20 +46,34 @@ function timeLabel(value: Date | string) {
 export function GroupsHub({ user, initialGroups }: Props) {
   const [activeGroupId, setActiveGroupId] = useState(initialGroups[0]?.id ?? '')
   const [showCreate, setShowCreate] = useState(false)
+  const [showInvite, setShowInvite] = useState(false)
+  const [inviteTarget, setInviteTarget] = useState('')
   const [groupName, setGroupName] = useState('')
   const [description, setDescription] = useState('')
   const [query, setQuery] = useState('')
   const [people, setPeople] = useState<Person[]>([])
   const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [groupQuery, setGroupQuery] = useState('')
+  const [groupResults, setGroupResults] = useState<GroupSearchResult[]>([])
+  const [searchingGroups, setSearchingGroups] = useState(false)
   const [draft, setDraft] = useState('')
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [profileUserId, setProfileUserId] = useState<string | null>(null)
+
   const { data: mutedGroupIds = [], mutate: mutateMutedGroups } = useSWR<string[]>('muted-groups', () => getMutedIds('group'))
+  const { data: invitations = [], mutate: mutateInvitations } = useSWR<InvitationItem[]>(
+    'my-group-invitations',
+    () => getMyInvitations('group'),
+    { refreshInterval: 10000 },
+  )
   const activeGroupMuted = Boolean(activeGroupId && mutedGroupIds.includes(activeGroupId))
   const bottomRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const searchSequence = useRef(0)
+  const groupSearchSequence = useRef(0)
+
   const { data: groups = initialGroups, mutate: mutateGroups } = useSWR<GroupSummary[]>('halo-groups', getGroups, {
     fallbackData: initialGroups,
     refreshInterval: 7000,
@@ -71,6 +104,25 @@ export function GroupsHub({ user, initialGroups }: Props) {
     }
   }
 
+  async function findGroups(value: string) {
+    setGroupQuery(value)
+    const sequence = ++groupSearchSequence.current
+    if (value.trim().length < 2) {
+      setGroupResults([])
+      setSearchingGroups(false)
+      return
+    }
+    setSearchingGroups(true)
+    try {
+      const result = await searchGroupsByName(value)
+      if (sequence === groupSearchSequence.current) setGroupResults(result)
+    } catch {
+      if (sequence === groupSearchSequence.current) setGroupResults([])
+    } finally {
+      if (sequence === groupSearchSequence.current) setSearchingGroups(false)
+    }
+  }
+
   async function submitGroup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
@@ -85,10 +137,55 @@ export function GroupsHub({ user, initialGroups }: Props) {
       setSelectedIds([])
       setQuery('')
       setPeople([])
+      setNotice('Grup dibuat! Undangan telah dikirim dan anggota akan bergabung setelah menerima undangan.')
     } catch {
-      setNotice('Grup belum dapat dibuat. Periksa nama dan pilih minimal satu anggota.')
+      setNotice('Grup belum dapat dibuat. Periksa nama dan pilih minimal satu orang untuk diundang.')
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function handleSendInvite(event: FormEvent) {
+    event.preventDefault()
+    if (!activeGroup || !inviteTarget.trim()) return
+    setBusy(true)
+    setNotice('')
+    try {
+      const res = await inviteUserToGroup(activeGroup.id, inviteTarget)
+      setInviteTarget('')
+      setShowInvite(false)
+      setNotice(`Undangan dikirim ke ${res.inviteeName}. Mereka baru bisa bergabung setelah menerima undangan.`)
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal mengirim undangan.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleRespondInvite(invitationId: string, decision: 'accept' | 'decline') {
+    setBusy(true)
+    setNotice('')
+    try {
+      await respondToInvitation(invitationId, decision)
+      await Promise.all([mutateInvitations(), mutateGroups()])
+      if (groupQuery.trim().length >= 2) await findGroups(groupQuery)
+      setNotice(decision === 'accept' ? 'Undangan diterima! Anda sekarang anggota grup.' : 'Undangan ditolak.')
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal memproses undangan.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleShareGroup() {
+    if (!activeGroup) return
+    try {
+      const res = await getOrCreateGroupShareToken(activeGroup.id)
+      const fullUrl = `${window.location.origin}${res.path}`
+      await navigator.clipboard?.writeText(fullUrl).catch(() => undefined)
+      setNotice(`Link grup disalin (hanya yang memiliki link yang bisa melihat): ${fullUrl}`)
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal membuat link grup.')
     }
   }
 
@@ -128,6 +225,8 @@ export function GroupsHub({ user, initialGroups }: Props) {
     window.location.assign('/sign-in')
   }
 
+  const showingGroupSearch = groupQuery.trim().length >= 2
+
   return (
     <main className={`chat-app groups-app ${activeGroupId ? 'has-active-chat' : ''}`}>
       <AppRail />
@@ -136,33 +235,108 @@ export function GroupsHub({ user, initialGroups }: Props) {
         <header className="inbox-header">
           <div className="inbox-heading"><div><span className="section-kicker">RUANG BERSAMA</span><h1>Grup<span className="heading-period">.</span></h1></div><button className="new-chat-button" aria-label="Buat grup baru" onClick={() => { setShowCreate((value) => !value); setNotice('') }}><Plus size={19} /></button></div>
           <nav className="section-nav" aria-label="Ruang HaloChat"><Link href="/"><MessageCircle size={14} />Obrolan</Link><Link className="section-nav-active" href="/groups" aria-current="page"><Users size={14} />Grup</Link><Link href="/community"><Globe2 size={14} />Komunitas</Link></nav>
-          <p className="groups-count">{groups.length} grup · obrolan yang lebih ramai</p>
+          <label className="search-box" htmlFor="group-name-search">
+            <Search size={16} aria-hidden="true" />
+            <input id="group-name-search" type="search" value={groupQuery} onChange={(e) => void findGroups(e.target.value)} placeholder="Cari nama grup" autoComplete="off" />
+            {groupQuery && <button type="button" className="clear-search" onClick={() => void findGroups('')} aria-label="Hapus pencarian grup"><X size={15} /></button>}
+          </label>
+          <p className="groups-count">{groups.length} grup · undangan masuk: {invitations.length}</p>
         </header>
+
         <div className="conversation-list">
+          {!showCreate && invitations.length > 0 && !showingGroupSearch && (
+            <div className="directory-results" style={{ borderBottom: '1px solid var(--border, #e5e7eb)', paddingBottom: 8, marginBottom: 8 }}>
+              <p className="list-caption">UNDANGAN GRUP ({invitations.length})</p>
+              {invitations.map((inv) => (
+                <div key={inv.id} className="person-result" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                  <div className="person-copy">
+                    <strong>{inv.targetName}</strong>
+                    <small>Diundang oleh {inv.inviterName}</small>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button type="button" className="hc-btn-small" disabled={busy} onClick={() => void handleRespondInvite(inv.id, 'accept')}><Check size={13} /> Terima</button>
+                    <button type="button" className="hc-btn-small" disabled={busy} onClick={() => void handleRespondInvite(inv.id, 'decline')}><X size={13} /> Tolak</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {showCreate ? <form className="group-create-form" onSubmit={(event) => void submitGroup(event)}>
             <div className="create-form-top"><strong>Grup baru</strong><button type="button" className="clear-search" aria-label="Tutup formulir" onClick={() => setShowCreate(false)}><X size={16} /></button></div>
             <label className="form-field"><span>Nama grup</span><input required minLength={2} maxLength={60} value={groupName} onChange={(event) => setGroupName(event.target.value)} placeholder="Misalnya: Tim akhir pekan" /></label>
             <label className="form-field"><span>Deskripsi</span><input maxLength={240} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Tentang grup ini" /></label>
-            <label className="search-box"><Search size={15} /><input value={query} onChange={(event) => void findPeople(event.target.value)} placeholder="Cari anggota" /></label>
-            <div className="invite-list">{people.map((person) => <button key={person.id} type="button" className={`invite-person ${selectedIds.includes(person.id) ? 'invite-selected' : ''}`} onClick={() => setSelectedIds((items) => items.includes(person.id) ? items.filter((id) => id !== person.id) : [...items, person.id])}><span className="avatar avatar-small">{initials(person.name)}</span><span><strong>{person.name}</strong><small>Anggota HaloChat</small></span><span className="invite-check">{selectedIds.includes(person.id) ? 'Dipilih' : '+'}</span></button>)}</div>
-            {selectedIds.length > 0 && <p className="selected-count">{selectedIds.length} anggota dipilih</p>}
+            <label className="search-box"><Search size={15} /><input value={query} onChange={(event) => void findPeople(event.target.value)} placeholder="Cari anggota (email atau nomor HP)" /></label>
+            <div className="invite-list">{people.map((person) => <button key={person.id} type="button" className={`invite-person ${selectedIds.includes(person.id) ? 'invite-selected' : ''}`} onClick={() => setSelectedIds((items) => items.includes(person.id) ? items.filter((id) => id !== person.id) : [...items, person.id])}><span className="avatar avatar-small">{initials(person.name)}</span><span><strong>{person.name}</strong><small>Undang ke grup</small></span><span className="invite-check">{selectedIds.includes(person.id) ? 'Diundang' : '+'}</span></button>)}</div>
+            {selectedIds.length > 0 && <p className="selected-count">{selectedIds.length} orang akan dikirim undangan</p>}
             {notice && <p className="inline-notice" role="status">{notice}</p>}
-            <button className="auth-submit" disabled={busy || selectedIds.length === 0}>{busy ? 'Membuat grup…' : 'Buat grup'}</button>
-          </form> : groups.length ? groups.map((group) => <button key={group.id} className={`conversation-row ${activeGroupId === group.id ? 'conversation-selected' : ''}`} onClick={() => { setActiveGroupId(group.id); setNotice('') }}><span className="group-avatar"><Users size={18} /></span><span className="conversation-copy"><span className="conversation-top"><strong>{group.name}</strong><time>{group.memberCount}</time></span><span className="conversation-bottom"><span>{group.description || `${group.memberCount} anggota`}</span></span></span></button>) : <div className="inbox-empty"><span className="empty-icon"><Users size={21} /></span><strong>Belum ada grup</strong><p>Buat ruang bersama dan undang teman-temanmu.</p><button className="welcome-cta" onClick={() => setShowCreate(true)}>Buat grup <Plus size={16} /></button></div>}
+            <button className="auth-submit" disabled={busy || selectedIds.length === 0}>{busy ? 'Membuat grup…' : 'Buat grup & kirim undangan'}</button>
+          </form> : showingGroupSearch ? (
+            <div className="directory-results">
+              <p className="list-caption">HASIL PENCARIAN GRUP</p>
+              {searchingGroups && <p className="search-hint">Sedang mencari grup…</p>}
+              {!searchingGroups && groupResults.length === 0 && <p className="search-hint">Tidak ada grup dengan nama tersebut.</p>}
+              {groupResults.map((grp) => (
+                <div key={grp.id} className="person-result" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                  <div className="person-copy">
+                    <strong>{grp.name}</strong>
+                    <small>{grp.memberCount} anggota · {grp.isMember ? 'Sudah bergabung' : grp.pendingInvitationId ? 'Ada undangan menunggu' : 'Hanya bisa join lewat undangan'}</small>
+                  </div>
+                  {grp.isMember ? (
+                    <button type="button" className="hc-btn-small" onClick={() => { setActiveGroupId(grp.id); void findGroups('') }}>Buka Grup</button>
+                  ) : grp.pendingInvitationId ? (
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" className="hc-btn-small" disabled={busy} onClick={() => void handleRespondInvite(grp.pendingInvitationId!, 'accept')}><Check size={13} /> Terima Undangan</button>
+                      <button type="button" className="hc-btn-small" disabled={busy} onClick={() => void handleRespondInvite(grp.pendingInvitationId!, 'decline')}><X size={13} /> Tolak</button>
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          ) : groups.length ? groups.map((group) => <button key={group.id} className={`conversation-row ${activeGroupId === group.id ? 'conversation-selected' : ''}`} onClick={() => { setActiveGroupId(group.id); setShowInvite(false); setNotice('') }}><span className="group-avatar"><Users size={18} /></span><span className="conversation-copy"><span className="conversation-top"><strong>{group.name}</strong><time>{group.memberCount}</time></span><span className="conversation-bottom"><span>{group.description || `${group.memberCount} anggota`}</span></span></span></button>) : <div className="inbox-empty"><span className="empty-icon"><Users size={21} /></span><strong>Belum ada grup</strong><p>Buat ruang bersama dan undang teman-temanmu.</p><button className="welcome-cta" onClick={() => setShowCreate(true)}>Buat grup <Plus size={16} /></button></div>}
         </div>
-        <footer className="profile-strip"><span className="avatar avatar-small">{initials(user.name)}</span><span className="profile-copy"><strong>{user.name}</strong><small>{user.email}</small></span><span className="profile-menu"><Users size={17} /></span></footer>
+        <footer className="profile-strip"><span className="avatar avatar-small">{initials(user.name)}</span><span className="profile-copy"><strong>{user.name}</strong><small>{user.email}</small></span><span className="profile-menu" onClick={signOut} title="Keluar"><Users size={17} /></span></footer>
       </section>
 
       <section className="chat-panel" aria-label={activeGroup ? `Grup ${activeGroup.name}` : 'Ruang grup'}>
         {activeGroup ? <>
-          <header className="chat-header"><button className="mobile-back" aria-label="Kembali ke daftar grup" onClick={() => setActiveGroupId('')}><ArrowLeft size={19} /></button><span className="group-avatar"><Users size={18} /></span><div className="chat-contact"><h2>{activeGroup.name}{activeGroupMuted && <VolumeX size={14} style={{ marginLeft: 6, verticalAlign: '-2px', opacity: .65 }} />}</h2><span>{activeGroup.memberCount} anggota · {activeGroup.description || 'Ruang obrolan bersama'}</span></div><div className="chat-header-actions"><button className="icon-button" aria-label={activeGroupMuted ? 'Aktifkan notifikasi grup' : 'Mode silent grup'} title={activeGroupMuted ? 'Aktifkan notifikasi grup' : 'Mode silent grup'} onClick={async () => { const res = await toggleMuteThread('group', activeGroup.id); await mutateMutedGroups(); setNotice(res.muted ? 'Grup disenyapkan.' : 'Notifikasi grup diaktifkan.') }}>{activeGroupMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button></div></header><AdBanner placement="group" />
+          <header className="chat-header">
+            <button className="mobile-back" aria-label="Kembali ke daftar grup" onClick={() => setActiveGroupId('')}><ArrowLeft size={19} /></button>
+            <span className="group-avatar"><Users size={18} /></span>
+            <div className="chat-contact">
+              <h2>{activeGroup.name}{activeGroupMuted && <VolumeX size={14} style={{ marginLeft: 6, verticalAlign: '-2px', opacity: .65 }} />}</h2>
+              <span>{activeGroup.memberCount} anggota · {activeGroup.description || 'Ruang obrolan bersama'}</span>
+            </div>
+            <div className="chat-header-actions">
+              <button className="icon-button" aria-label="Bagikan link grup" title="Bagikan link grup" onClick={() => void handleShareGroup()}><Share2 size={18} /></button>
+              {activeGroup.ownerId === user.id && (
+                <button className="icon-button" aria-label="Undang anggota" title="Undang anggota (email/HP)" onClick={() => setShowInvite((v) => !v)}><UserPlus size={18} /></button>
+              )}
+              <button className="icon-button" aria-label={activeGroupMuted ? 'Aktifkan notifikasi grup' : 'Mode silent grup'} title={activeGroupMuted ? 'Aktifkan notifikasi grup' : 'Mode silent grup'} onClick={async () => { const res = await toggleMuteThread('group', activeGroup.id); await mutateMutedGroups(); setNotice(res.muted ? 'Grup disenyapkan.' : 'Notifikasi grup diaktifkan.') }}>{activeGroupMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
+            </div>
+          </header>
+          {showInvite && activeGroup.ownerId === user.id && (
+            <form onSubmit={(e) => void handleSendInvite(e)} style={{ display: 'flex', gap: 8, padding: '8px 14px', borderBottom: '1px solid var(--border, #e5e7eb)', alignItems: 'center' }}>
+              <input value={inviteTarget} onChange={(e) => setInviteTarget(e.target.value)} placeholder="Masukkan email atau nomor HP yang diundang" required style={{ flex: 1, padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border, #d1d5db)' }} />
+              <button type="submit" className="hc-btn-small" disabled={busy}><UserPlus size={14} /> Kirim Undangan</button>
+              <button type="button" className="clear-search" onClick={() => setShowInvite(false)} aria-label="Tutup"><X size={15} /></button>
+            </form>
+          )}
+          <AdBanner placement="group" />
           <div className="message-area" aria-live="polite"><div className="conversation-intro"><span className="group-avatar group-avatar-large"><Users size={21} /></span><strong>{activeGroup.name}</strong><span>{activeGroup.memberCount} anggota</span><p>Awal dari obrolan bersama yang menyenangkan.</p></div>
-            {messages.map((message) => <div key={message.id} className={`message-group-row ${message.senderId === user.id ? 'message-mine' : ''}`}><div className="group-sender-name">{message.senderId === user.id ? 'Kamu' : message.senderName}</div><div className={`message-bubble ${message.senderId === user.id ? 'bubble-mine' : 'bubble-theirs'}`}><p>{message.body}</p>{message.attachment && <a className="message-attachment" href={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} target="_blank" rel="noreferrer">{message.attachment.contentType.startsWith('image/') ? <img src={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} alt={message.attachment.filename} /> : <span className="file-attachment">PDF · {message.attachment.filename}</span>}</a>}<span className="message-meta"><time>{timeLabel(message.createdAt)}</time>{message.senderId === user.id && <CheckCheck size={14} aria-label={message.readAt ? 'Dibaca' : 'Terkirim'} />}</span></div></div>)}<div ref={bottomRef} /></div>
+            {messages.map((message) => <div key={message.id} className={`message-group-row ${message.senderId === user.id ? 'message-mine' : ''}`}><div className="group-sender-name">{message.senderId === user.id ? 'Kamu' : <button type="button" onClick={() => setProfileUserId(message.senderId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit', color: 'inherit', textDecoration: 'underline' }}>{message.senderName}</button>}</div><div className={`message-bubble ${message.senderId === user.id ? 'bubble-mine' : 'bubble-theirs'}`}><p>{message.body}</p>{message.attachment && <a className="message-attachment" href={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} target="_blank" rel="noreferrer">{message.attachment.contentType.startsWith('image/') ? <img src={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} alt={message.attachment.filename} /> : <span className="file-attachment">PDF · {message.attachment.filename}</span>}</a>}<span className="message-meta"><time>{timeLabel(message.createdAt)}</time>{message.senderId === user.id && <CheckCheck size={14} aria-label={message.readAt ? 'Dibaca' : 'Terkirim'} />}</span></div></div>)}<div ref={bottomRef} /></div>
           {notice && <p className="inline-notice" role="status">{notice}</p>}
           <form className="composer" onSubmit={(event) => void submitMessage(event)}><input ref={fileRef} className="file-input-hidden" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-label="Pilih lampiran" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} /><button type="button" className="composer-tool" aria-label="Lampirkan file" onClick={() => fileRef.current?.click()}><Paperclip size={19} /></button><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleKey} rows={1} maxLength={4000} aria-label="Tulis pesan grup" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis pesan grup…'} /><button type="submit" className="send-button" aria-label="Kirim pesan grup" disabled={(!draft.trim() && !pendingFile) || busy}><Send size={17} /></button></form>
           <p className="composer-note">Enter untuk mengirim <span>·</span> Shift + Enter untuk baris baru</p>
-        </> : <div className="welcome-panel"><div className="welcome-art"><span className="welcome-icon"><Users size={31} /></span></div><span className="section-kicker">OBROLAN BARENG</span><h2>Lebih ramai,<br />lebih <em>seru.</em></h2><p>Pilih grup yang sudah ada atau buat ruang baru bersama teman-temanmu.</p></div>}
+        </> : <div className="welcome-panel"><div className="welcome-art"><span className="welcome-icon"><Users size={31} /></span></div><span className="section-kicker">OBROLAN BARENG</span><h2>Lebih ramai,<br />lebih <em>seru.</em></h2><p>Pilih grup yang sudah ada, cari nama grup, atau buat ruang baru bersama teman-temanmu.</p></div>}
       </section>
+      {profileUserId && (
+        <PublicProfileModal
+          userId={profileUserId}
+          currentUserId={user.id}
+          onClose={() => setProfileUserId(null)}
+        />
+      )}
     </main>
   )
 }

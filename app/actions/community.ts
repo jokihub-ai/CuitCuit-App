@@ -2,8 +2,9 @@
 
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { attachments, communityPages, pageFollows, posts, users } from '@/lib/db/schema'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { ensureFeatureTables } from '@/lib/db/ensure-tables'
+import { attachments, communityPages, entityInvitations, pageFollows, posts, users } from '@/lib/db/schema'
+import { and, desc, eq, ilike, inArray } from 'drizzle-orm'
 import { headers } from 'next/headers'
 
 async function requireUser() {
@@ -103,22 +104,40 @@ export async function createCommunityPage(name: string, description: string) {
   if (cleanName.length < 2 || cleanName.length > 60) throw new Error('Page name must be 2–60 characters')
   if (cleanDescription.length > 240) throw new Error('Description is too long')
   const slug = `${cleanName.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'community'}-${crypto.randomUUID().slice(0, 6)}`
+  await ensureFeatureTables()
   const [page] = await db.insert(communityPages).values({
     id: crypto.randomUUID(),
     ownerId: user.id,
     name: cleanName,
     slug,
     description: cleanDescription,
+    shareToken: crypto.randomUUID().replace(/-/g, ''),
   }).returning({ id: communityPages.id, slug: communityPages.slug })
   return page
 }
 
 export async function followCommunityPage(pageId: string, follow: boolean) {
   const user = await requireUser()
+  await ensureFeatureTables()
   if (typeof pageId !== 'string' || pageId.length > 100 || typeof follow !== 'boolean') throw new Error('Invalid page')
-  const [page] = await db.select({ id: communityPages.id }).from(communityPages).where(eq(communityPages.id, pageId)).limit(1)
+  const [page] = await db.select({ id: communityPages.id, ownerId: communityPages.ownerId }).from(communityPages).where(eq(communityPages.id, pageId)).limit(1)
   if (!page) throw new Error('Page not found')
   if (follow) {
+    if (page.ownerId !== user.id) {
+      const [acceptedInvite] = await db
+        .select({ id: entityInvitations.id })
+        .from(entityInvitations)
+        .where(and(
+          eq(entityInvitations.targetType, 'page'),
+          eq(entityInvitations.targetId, pageId),
+          eq(entityInvitations.inviteeId, user.id),
+          eq(entityInvitations.status, 'accepted'),
+        ))
+        .limit(1)
+      if (!acceptedInvite) {
+        throw new Error('Hanya pengguna yang menerima undangan yang dapat mengikuti halaman ini.')
+      }
+    }
     await db.insert(pageFollows).values({ id: crypto.randomUUID(), pageId, userId: user.id }).onConflictDoNothing()
   } else {
     await db.delete(pageFollows).where(and(eq(pageFollows.pageId, pageId), eq(pageFollows.userId, user.id)))
@@ -151,4 +170,131 @@ export async function createPost(body: string, pageId: string | null, attachment
     attachmentId: fileId,
   }).returning({ id: posts.id })
   return post
+}
+
+export type PageSearchResult = {
+  id: string
+  ownerId: string
+  name: string
+  slug: string
+  description: string
+  followerCount: number
+  isFollowing: boolean
+  pendingInvitationId: string | null
+}
+
+export async function searchPagesByName(query: string): Promise<PageSearchResult[]> {
+  const user = await requireUser()
+  await ensureFeatureTables()
+  const raw = typeof query === 'string' ? query.trim().slice(0, 80) : ''
+  if (raw.length < 2) return []
+
+  const found = await db
+    .select()
+    .from(communityPages)
+    .where(ilike(communityPages.name, `%${raw}%`))
+    .orderBy(desc(communityPages.createdAt))
+    .limit(20)
+  if (found.length === 0) return []
+
+  const pageIds = found.map((p) => p.id)
+  const [follows, invites] = await Promise.all([
+    db.select({ pageId: pageFollows.pageId, userId: pageFollows.userId })
+      .from(pageFollows)
+      .where(inArray(pageFollows.pageId, pageIds)),
+    db.select({ id: entityInvitations.id, targetId: entityInvitations.targetId })
+      .from(entityInvitations)
+      .where(and(
+        eq(entityInvitations.targetType, 'page'),
+        eq(entityInvitations.inviteeId, user.id),
+        eq(entityInvitations.status, 'pending'),
+        inArray(entityInvitations.targetId, pageIds),
+      )),
+  ])
+
+  const countMap = new Map<string, number>()
+  const followSet = new Set<string>()
+  for (const f of follows) {
+    countMap.set(f.pageId, (countMap.get(f.pageId) ?? 0) + 1)
+    if (f.userId === user.id) followSet.add(f.pageId)
+  }
+  const inviteMap = new Map(invites.map((i) => [i.targetId, i.id]))
+
+  return found.map((p) => ({
+    id: p.id,
+    ownerId: p.ownerId,
+    name: p.name,
+    slug: p.slug,
+    description: p.description,
+    followerCount: countMap.get(p.id) ?? 0,
+    isFollowing: followSet.has(p.id),
+    pendingInvitationId: inviteMap.get(p.id) ?? null,
+  }))
+}
+
+export async function getPageByShareToken(token: string) {
+  const user = await requireUser()
+  await ensureFeatureTables()
+  const clean = typeof token === 'string' ? token.trim() : ''
+  if (!clean) return null
+
+  const [page] = await db.select().from(communityPages).where(eq(communityPages.shareToken, clean)).limit(1)
+  if (!page) return null
+
+  const [follows, [invite], postRows] = await Promise.all([
+    db.select({ userId: pageFollows.userId }).from(pageFollows).where(eq(pageFollows.pageId, page.id)),
+    db.select({ id: entityInvitations.id }).from(entityInvitations).where(and(
+      eq(entityInvitations.targetType, 'page'),
+      eq(entityInvitations.targetId, page.id),
+      eq(entityInvitations.inviteeId, user.id),
+      eq(entityInvitations.status, 'pending'),
+    )).limit(1),
+    db.select({
+      id: posts.id,
+      authorId: posts.authorId,
+      authorName: users.name,
+      pageId: posts.pageId,
+      pageName: communityPages.name,
+      pageSlug: communityPages.slug,
+      body: posts.body,
+      createdAt: posts.createdAt,
+      attachmentId: attachments.id,
+      attachmentName: attachments.filename,
+      attachmentType: attachments.contentType,
+      attachmentSize: attachments.byteSize,
+    })
+      .from(posts)
+      .innerJoin(users, eq(posts.authorId, users.id))
+      .leftJoin(communityPages, eq(posts.pageId, communityPages.id))
+      .leftJoin(attachments, eq(posts.attachmentId, attachments.id))
+      .where(eq(posts.pageId, page.id))
+      .orderBy(desc(posts.createdAt))
+      .limit(50),
+  ])
+
+  return {
+    page: {
+      id: page.id,
+      ownerId: page.ownerId,
+      name: page.name,
+      slug: page.slug,
+      description: page.description,
+      followerCount: follows.length,
+      isFollowing: follows.some((f) => f.userId === user.id),
+      pendingInvitationId: invite?.id ?? null,
+    },
+    posts: postRows.map((post) => ({
+      id: post.id,
+      authorId: post.authorId,
+      authorName: post.authorName,
+      pageId: post.pageId,
+      pageName: post.pageName,
+      pageSlug: post.pageSlug,
+      body: post.body,
+      createdAt: post.createdAt,
+      attachment: post.attachmentId && post.attachmentName && post.attachmentType
+        ? { id: post.attachmentId, filename: post.attachmentName, contentType: post.attachmentType, byteSize: post.attachmentSize ?? 0 }
+        : null,
+    })),
+  }
 }

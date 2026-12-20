@@ -105,7 +105,8 @@ CREATE TABLE IF NOT EXISTS "text_ads" (
   "body" text NOT NULL,
   "targetUrl" text DEFAULT '' NOT NULL,
   "placement" text DEFAULT 'all' NOT NULL,
-  "status" text DEFAULT 'active' NOT NULL,
+  "cost" integer DEFAULT 0 NOT NULL,
+  "status" text DEFAULT 'pending' NOT NULL,
   "createdAt" timestamp DEFAULT now() NOT NULL
 );
 CREATE INDEX IF NOT EXISTS "text_ads_placement_idx" ON "text_ads" ("placement", "status");
@@ -134,9 +135,29 @@ CREATE INDEX IF NOT EXISTS "bank_accounts_user_idx" ON "bank_accounts" ("userId"
 
 INSERT INTO "app_settings" ("key", "value") VALUES
   ('group_rate_per_active_member', '100'),
-  ('page_rate_per_1k_views', '5000')
+  ('page_rate_per_1k_views', '5000'),
+  ('ad_cost', '10000')
 ON CONFLICT ("key") DO NOTHING;
 
+ALTER TABLE "text_ads" ADD COLUMN IF NOT EXISTS "cost" integer DEFAULT 0 NOT NULL;
+ALTER TABLE "text_ads" ALTER COLUMN "status" SET DEFAULT 'pending';
+
+
+ALTER TABLE "chat_groups" ADD COLUMN IF NOT EXISTS "shareToken" text DEFAULT '' NOT NULL;
+ALTER TABLE "community_pages" ADD COLUMN IF NOT EXISTS "shareToken" text DEFAULT '' NOT NULL;
+
+CREATE TABLE IF NOT EXISTS "entity_invitations" (
+  "id" text PRIMARY KEY NOT NULL,
+  "targetType" text NOT NULL,
+  "targetId" text NOT NULL,
+  "inviterId" text NOT NULL,
+  "inviteeId" text NOT NULL,
+  "status" text DEFAULT 'pending' NOT NULL,
+  "createdAt" timestamp DEFAULT now() NOT NULL,
+  "updatedAt" timestamp DEFAULT now() NOT NULL,
+  CONSTRAINT "entity_invitations_unique" UNIQUE("targetType", "targetId", "inviteeId")
+);
+CREATE INDEX IF NOT EXISTS "entity_invitations_invitee_idx" ON "entity_invitations" ("inviteeId", "status");
 `
 
 export function ensureFeatureTables(): Promise<void> {

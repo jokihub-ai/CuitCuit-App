@@ -2,8 +2,9 @@
 
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { attachments, chatGroupMembers, chatGroups, groupMessages, users } from '@/lib/db/schema'
-import { and, desc, eq, inArray, ne } from 'drizzle-orm'
+import { ensureFeatureTables } from '@/lib/db/ensure-tables'
+import { attachments, chatGroupMembers, chatGroups, entityInvitations, groupMessages, users } from '@/lib/db/schema'
+import { and, desc, eq, ilike, inArray, ne } from 'drizzle-orm'
 import { headers } from 'next/headers'
 
 async function requireUser() {
@@ -63,13 +64,34 @@ export async function createGroup(name: string, description: string, memberIds: 
     : []
   if (verifiedMembers.length !== uniqueIds.length) throw new Error('One or more contacts could not be added')
 
+  await ensureFeatureTables()
   const groupId = crypto.randomUUID()
   await db.transaction(async (tx) => {
-    await tx.insert(chatGroups).values({ id: groupId, name: cleanName, description: cleanDescription, ownerId: user.id })
-    await tx.insert(chatGroupMembers).values([
-      { id: crypto.randomUUID(), groupId, userId: user.id, role: 'owner' },
-      ...uniqueIds.map((userId) => ({ id: crypto.randomUUID(), groupId, userId, role: 'member' })),
-    ])
+    await tx.insert(chatGroups).values({
+      id: groupId,
+      name: cleanName,
+      description: cleanDescription,
+      ownerId: user.id,
+      shareToken: crypto.randomUUID().replace(/-/g, ''),
+    })
+    await tx.insert(chatGroupMembers).values({
+      id: crypto.randomUUID(),
+      groupId,
+      userId: user.id,
+      role: 'owner',
+    })
+    if (uniqueIds.length > 0) {
+      await tx.insert(entityInvitations).values(
+        uniqueIds.map((inviteeId) => ({
+          id: `inv_${crypto.randomUUID()}`,
+          targetType: 'group',
+          targetId: groupId,
+          inviterId: user.id,
+          inviteeId,
+          status: 'pending',
+        })),
+      ).onConflictDoNothing()
+    }
   })
   return groupId
 }
@@ -160,4 +182,93 @@ export async function sendGroupMessage(groupId: string, body: string, attachment
   }).returning()
   await db.update(chatGroups).set({ updatedAt: new Date() }).where(eq(chatGroups.id, groupId))
   return message
+}
+
+export type GroupSearchResult = {
+  id: string
+  name: string
+  description: string
+  privacy: string
+  memberCount: number
+  isMember: boolean
+  pendingInvitationId: string | null
+}
+
+export async function searchGroupsByName(query: string): Promise<GroupSearchResult[]> {
+  const user = await requireUser()
+  await ensureFeatureTables()
+  const raw = typeof query === 'string' ? query.trim().slice(0, 80) : ''
+  if (raw.length < 2) return []
+
+  const found = await db
+    .select()
+    .from(chatGroups)
+    .where(ilike(chatGroups.name, `%${raw}%`))
+    .orderBy(desc(chatGroups.updatedAt))
+    .limit(20)
+  if (found.length === 0) return []
+
+  const groupIds = found.map((grp) => grp.id)
+  const [members, invites] = await Promise.all([
+    db.select({ groupId: chatGroupMembers.groupId, userId: chatGroupMembers.userId })
+      .from(chatGroupMembers)
+      .where(inArray(chatGroupMembers.groupId, groupIds)),
+    db.select({ id: entityInvitations.id, targetId: entityInvitations.targetId })
+      .from(entityInvitations)
+      .where(and(
+        eq(entityInvitations.targetType, 'group'),
+        eq(entityInvitations.inviteeId, user.id),
+        eq(entityInvitations.status, 'pending'),
+        inArray(entityInvitations.targetId, groupIds),
+      )),
+  ])
+
+  const countMap = new Map<string, number>()
+  const memberSet = new Set<string>()
+  for (const m of members) {
+    countMap.set(m.groupId, (countMap.get(m.groupId) ?? 0) + 1)
+    if (m.userId === user.id) memberSet.add(m.groupId)
+  }
+  const inviteMap = new Map(invites.map((i) => [i.targetId, i.id]))
+
+  return found.map((grp) => ({
+    id: grp.id,
+    name: grp.name,
+    description: grp.description,
+    privacy: grp.privacy,
+    memberCount: countMap.get(grp.id) ?? 0,
+    isMember: memberSet.has(grp.id),
+    pendingInvitationId: inviteMap.get(grp.id) ?? null,
+  }))
+}
+
+export async function getGroupByShareToken(token: string) {
+  const user = await requireUser()
+  await ensureFeatureTables()
+  const clean = typeof token === 'string' ? token.trim() : ''
+  if (!clean) return null
+
+  const [group] = await db.select().from(chatGroups).where(eq(chatGroups.shareToken, clean)).limit(1)
+  if (!group) return null
+
+  const [members, [invite]] = await Promise.all([
+    db.select({ userId: chatGroupMembers.userId }).from(chatGroupMembers).where(eq(chatGroupMembers.groupId, group.id)),
+    db.select({ id: entityInvitations.id }).from(entityInvitations).where(and(
+      eq(entityInvitations.targetType, 'group'),
+      eq(entityInvitations.targetId, group.id),
+      eq(entityInvitations.inviteeId, user.id),
+      eq(entityInvitations.status, 'pending'),
+    )).limit(1),
+  ])
+
+  return {
+    id: group.id,
+    name: group.name,
+    description: group.description,
+    category: group.category,
+    privacy: group.privacy,
+    memberCount: members.length,
+    isMember: members.some((m) => m.userId === user.id),
+    pendingInvitationId: invite?.id ?? null,
+  }
 }

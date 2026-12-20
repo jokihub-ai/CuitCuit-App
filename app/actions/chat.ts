@@ -2,8 +2,9 @@
 
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { attachments, conversations, messages, users } from '@/lib/db/schema'
-import { and, desc, eq, ilike, inArray, ne, or } from 'drizzle-orm'
+import { ensureFeatureTables } from '@/lib/db/ensure-tables'
+import { attachments, conversations, messages, users, userSettings } from '@/lib/db/schema'
+import { and, desc, eq, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
 import { headers } from 'next/headers'
 
 async function requireUser() {
@@ -119,13 +120,66 @@ export async function getMessages(conversationId: string): Promise<ChatMessage[]
   }))
 }
 
+function buildPhoneCandidates(raw: string): string[] {
+  const cleaned = raw.replace(/[^\d+]/g, '').slice(0, 30)
+  const digitsOnly = cleaned.replace(/\D/g, '')
+  if (digitsOnly.length < 6) return []
+
+  const candidates = new Set<string>([cleaned, digitsOnly])
+  if (cleaned.startsWith('+62')) {
+    const rest = cleaned.slice(3)
+    if (rest) {
+      candidates.add(`0${rest}`)
+      candidates.add(`62${rest}`)
+    }
+  } else if (cleaned.startsWith('62')) {
+    const rest = cleaned.slice(2)
+    if (rest) {
+      candidates.add(`0${rest}`)
+      candidates.add(`+62${rest}`)
+    }
+  } else if (cleaned.startsWith('0')) {
+    const rest = cleaned.slice(1)
+    if (rest) {
+      candidates.add(`62${rest}`)
+      candidates.add(`+62${rest}`)
+    }
+  }
+
+  return Array.from(candidates).filter(Boolean)
+}
+
 export async function searchPeople(query: string) {
   const currentUser = await requireUser()
-  if (typeof query !== 'string' || query.trim().length < 2) return []
-  const term = `%${query.trim().slice(0, 80)}%`
-  return db.select({ id: users.id, name: users.name, image: users.image })
+  if (typeof query !== 'string') return []
+  const raw = query.trim().slice(0, 160)
+  if (!raw) return []
+
+  await ensureFeatureTables()
+
+  const conditions: SQL[] = []
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)
+  if (isEmail) {
+    conditions.push(eq(sql`lower(${users.email})`, raw.toLowerCase()))
+  }
+
+  const phoneCandidates = buildPhoneCandidates(raw)
+  if (phoneCandidates.length > 0 && !isEmail) {
+    conditions.push(
+      and(
+        ne(userSettings.phone, ''),
+        inArray(userSettings.phone, phoneCandidates),
+      )!,
+    )
+  }
+
+  if (conditions.length === 0) return []
+
+  return db
+    .select({ id: users.id, name: users.name, image: users.image })
     .from(users)
-    .where(and(ne(users.id, currentUser.id), ilike(users.name, term)))
+    .leftJoin(userSettings, eq(userSettings.userId, users.id))
+    .where(and(ne(users.id, currentUser.id), or(...conditions)))
     .limit(10)
 }
 
