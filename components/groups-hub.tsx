@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import useSWR from 'swr'
 import {
   ArrowLeft, Check, CheckCheck, Globe2, MessageCircle, Paperclip, Plus,
-  Search, Send, Share2, UserPlus, Users, Volume2, VolumeX, X,
+  Phone, Search, Send, Share2, UserPlus, Users, Video, Volume2, VolumeX, X,
 } from 'lucide-react'
 import {
   createGroup,
@@ -31,6 +31,7 @@ import { AdBanner } from '@/components/ad-banner'
 import { getMutedIds, toggleMuteThread } from '@/app/actions/features'
 import { uploadAttachment } from '@/lib/upload-client'
 import { PublicProfileModal } from '@/components/public-profile-modal'
+import { GroupCallModal } from '@/components/group-call-modal'
 
 type Person = { id: string; name: string; image: string | null }
 type Props = { user: { id: string; name: string; email: string }; initialGroups: GroupSummary[] }
@@ -61,6 +62,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [profileUserId, setProfileUserId] = useState<string | null>(null)
+  const [activeCall, setActiveCall] = useState<'voice' | 'video' | null>(null)
 
   const { data: mutedGroupIds = [], mutate: mutateMutedGroups } = useSWR<string[]>('muted-groups', () => getMutedIds('group'))
   const { data: invitations = [], mutate: mutateInvitations } = useSWR<InvitationItem[]>(
@@ -308,6 +310,8 @@ export function GroupsHub({ user, initialGroups }: Props) {
               <span>{activeGroup.memberCount} anggota · {activeGroup.description || 'Ruang obrolan bersama'}</span>
             </div>
             <div className="chat-header-actions">
+              <button className="icon-button" aria-label="Panggilan suara grup" title="Panggilan suara grup" onClick={async () => { setActiveCall('voice'); try { await sendGroupMessage(activeGroup.id, '📞 Memulai panggilan suara grup'); await mutateMessages() } catch {} }}><Phone size={18} /></button>
+              <button className="icon-button" aria-label="Panggilan video grup" title="Panggilan video grup" onClick={async () => { setActiveCall('video'); try { await sendGroupMessage(activeGroup.id, '🎥 Memulai panggilan video grup'); await mutateMessages() } catch {} }}><Video size={18} /></button>
               <button className="icon-button" aria-label="Bagikan link grup" title="Bagikan link grup" onClick={() => void handleShareGroup()}><Share2 size={18} /></button>
               {activeGroup.ownerId === user.id && (
                 <button className="icon-button" aria-label="Undang anggota" title="Undang anggota (email/HP)" onClick={() => setShowInvite((v) => !v)}><UserPlus size={18} /></button>
@@ -330,6 +334,15 @@ export function GroupsHub({ user, initialGroups }: Props) {
           <p className="composer-note">Enter untuk mengirim <span>·</span> Shift + Enter untuk baris baru</p>
         </> : <div className="welcome-panel"><div className="welcome-art"><span className="welcome-icon"><Users size={31} /></span></div><span className="section-kicker">OBROLAN BARENG</span><h2>Lebih ramai,<br />lebih <em>seru.</em></h2><p>Pilih grup yang sudah ada, cari nama grup, atau buat ruang baru bersama teman-temanmu.</p></div>}
       </section>
+      {activeCall && activeGroup && (
+        <GroupCallModal
+          groupId={activeGroup.id}
+          groupName={activeGroup.name}
+          currentUserId={user.id}
+          callType={activeCall}
+          onClose={() => setActiveCall(null)}
+        />
+      )}
       {profileUserId && (
         <PublicProfileModal
           userId={profileUserId}
