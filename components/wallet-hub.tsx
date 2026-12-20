@@ -1,27 +1,45 @@
 'use client'
 
 import { type FormEvent, useState } from 'react'
-import { ArrowDownLeft, ArrowUpRight, Gift, Send, Sparkles, Wallet } from 'lucide-react'
+import Link from 'next/link'
+import { ArrowDownLeft, ArrowUpRight, Gift, Lock, Plus, Send, Settings, Sparkles, Wallet } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import {
   claimDailyLoginCommission,
-  claimGroupCommission,
-  claimPageCommission,
   getWalletOverview,
   requestDeposit,
   requestWithdraw,
   sendTransferOrGift,
 } from '@/app/actions/features'
+import {
+  addBankAccount,
+  claimQualifiedGroupCommission,
+  claimQualifiedPageCommission,
+  getBankAccounts,
+  getCommissionEligibility,
+  type BankAccountItem,
+} from '@/app/actions/upgrades'
 
 type WalletData = Awaited<ReturnType<typeof getWalletOverview>>
+type EligibilityData = Awaited<ReturnType<typeof getCommissionEligibility>>
 
 function rupiah(n: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
 
-export function WalletHub({ initial }: { initial: WalletData }) {
+export function WalletHub({
+  initial,
+  initialEligibility,
+  initialBanks,
+}: {
+  initial: WalletData
+  initialEligibility: EligibilityData
+  initialBanks: BankAccountItem[]
+}) {
   const [data, setData] = useState(initial)
-  const [tab, setTab] = useState<'commission' | 'deposit' | 'withdraw' | 'transfer'>('commission')
+  const [elig, setElig] = useState(initialEligibility)
+  const [banks, setBanks] = useState(initialBanks)
+  const [tab, setTab] = useState<'commission' | 'deposit' | 'withdraw' | 'transfer' | 'banks'>('commission')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -30,8 +48,11 @@ export function WalletHub({ initial }: { initial: WalletData }) {
   const [depNote, setDepNote] = useState('')
 
   const [wdAmount, setWdAmount] = useState('')
-  const [wdMethod, setWdMethod] = useState('BCA / BRI / Mandiri / DANA / OVO')
-  const [wdDest, setWdDest] = useState('')
+  const [selectedBankId, setSelectedBankId] = useState(initialBanks[0]?.id ?? '')
+
+  const [newBankName, setNewBankName] = useState('BCA')
+  const [newBankNum, setNewBankNum] = useState('')
+  const [newBankHolder, setNewBankHolder] = useState('')
 
   const [tfEmail, setTfEmail] = useState('')
   const [tfAmount, setTfAmount] = useState('')
@@ -40,7 +61,15 @@ export function WalletHub({ initial }: { initial: WalletData }) {
   const [tfNote, setTfNote] = useState('')
 
   async function refresh() {
-    setData(await getWalletOverview())
+    const [w, e, b] = await Promise.all([
+      getWalletOverview(),
+      getCommissionEligibility(),
+      getBankAccounts(),
+    ])
+    setData(w)
+    setElig(e)
+    setBanks(b)
+    if (!selectedBankId && b[0]) setSelectedBankId(b[0].id)
   }
 
   async function run(action: () => Promise<string>) {
@@ -69,11 +98,33 @@ export function WalletHub({ initial }: { initial: WalletData }) {
 
   function handleWithdraw(e: FormEvent) {
     e.preventDefault()
+    const bank = banks.find((b) => b.id === selectedBankId)
+    if (!bank) {
+      setMsg('Tambahkan minimal 1 rekening terkunci terlebih dahulu di tab Rekening.')
+      return
+    }
     void run(async () => {
-      await requestWithdraw({ amount: Number(wdAmount), method: wdMethod, destination: wdDest })
+      await requestWithdraw({
+        amount: Number(wdAmount),
+        method: bank.bankName,
+        destination: `${bank.accountNumber} a.n. ${bank.accountHolder}`,
+      })
       setWdAmount('')
-      setWdDest('')
       return 'Permintaan penarikan dikirim dan menunggu proses admin.'
+    })
+  }
+
+  function handleAddBank(e: FormEvent) {
+    e.preventDefault()
+    void run(async () => {
+      await addBankAccount({
+        bankName: newBankName,
+        accountNumber: newBankNum,
+        accountHolder: newBankHolder,
+      })
+      setNewBankNum('')
+      setNewBankHolder('')
+      return 'Rekening berhasil disimpan dan terkunci permanen.'
     })
   }
 
@@ -100,7 +151,7 @@ export function WalletHub({ initial }: { initial: WalletData }) {
         <header className="hc-page-header">
           <div>
             <h1>Dompet & Komisi</h1>
-            <p>Klaim komisi harian, kelola deposit/penarikan, serta kirim transfer atau gift antar pengguna.</p>
+            <p>Klaim komisi, kelola hingga 5 rekening terkunci, deposit/penarikan, serta transfer/gift.</p>
           </div>
           <div className="hc-balance-pill">
             <Wallet size={18} />
@@ -112,6 +163,7 @@ export function WalletHub({ initial }: { initial: WalletData }) {
 
         <div className="hc-tabs">
           <button type="button" className={tab === 'commission' ? 'is-active' : ''} onClick={() => setTab('commission')}><Sparkles size={14} /> Komisi</button>
+          <button type="button" className={tab === 'banks' ? 'is-active' : ''} onClick={() => setTab('banks')}><Lock size={14} /> Rekening ({banks.length}/5)</button>
           <button type="button" className={tab === 'deposit' ? 'is-active' : ''} onClick={() => setTab('deposit')}><ArrowDownLeft size={14} /> Deposit</button>
           <button type="button" className={tab === 'withdraw' ? 'is-active' : ''} onClick={() => setTab('withdraw')}><ArrowUpRight size={14} /> Penarikan</button>
           <button type="button" className={tab === 'transfer' ? 'is-active' : ''} onClick={() => setTab('transfer')}><Gift size={14} /> Transfer / Gift</button>
@@ -122,12 +174,12 @@ export function WalletHub({ initial }: { initial: WalletData }) {
             <div className="hc-card hc-list-row">
               <div>
                 <strong>Komisi Login Harian</strong>
-                <div className="hc-muted">Nominal diatur admin: {rupiah(data.rates.dailyLogin)} / hari</div>
+                <div className="hc-muted">Nominal diatur admin: {rupiah(elig.rates.dailyLogin)} / hari</div>
               </div>
               <button
                 type="button"
                 className="hc-btn-primary"
-                disabled={busy || data.loginClaimedToday || data.rates.dailyLogin <= 0}
+                disabled={busy || data.loginClaimedToday || elig.rates.dailyLogin <= 0}
                 onClick={() => void run(async () => {
                   const res = await claimDailyLoginCommission()
                   return `Berhasil klaim komisi login ${rupiah(res.amount)}.`
@@ -138,24 +190,31 @@ export function WalletHub({ initial }: { initial: WalletData }) {
             </div>
 
             <div className="hc-card">
-              <h3>Komisi Grup Aktif ({rupiah(data.rates.activeGroup)} / hari)</h3>
-              {data.groups.length === 0 ? (
+              <div className="hc-list-row" style={{ border: 0, padding: 0, background: 'transparent' }}>
+                <h3>Komisi Grup Aktif ({rupiah(elig.rates.groupPerActiveMember)} / anggota aktif)</h3>
+                <Link className="hc-btn-small" href="/groups/manage"><Settings size={13} /> Kelola Grup</Link>
+              </div>
+              <p className="hc-muted">Syarat: umur grup &ge; 60 hari <strong>atau</strong> minimal 50 anggota aktif mengirim pesan/komentar.</p>
+              {elig.groups.length === 0 ? (
                 <p className="hc-muted">Buat grup terlebih dahulu untuk memperoleh komisi grup aktif.</p>
               ) : (
                 <ul className="hc-list">
-                  {data.groups.map((g) => (
+                  {elig.groups.map((g) => (
                     <li key={g.id} className="hc-list-row">
-                      <span>{g.name}</span>
+                      <div>
+                        <strong>{g.name}</strong>
+                        <div className="hc-muted">Umur {g.ageDays}/60 hari · Anggota aktif {g.activeMembers}/50 · Estimasi {rupiah(g.estimatedAmount)}</div>
+                      </div>
                       <button
                         type="button"
                         className="hc-btn-small"
-                        disabled={busy || g.claimedToday}
+                        disabled={busy || g.claimedToday || !g.eligible || g.estimatedAmount <= 0}
                         onClick={() => void run(async () => {
-                          const res = await claimGroupCommission(g.id)
+                          const res = await claimQualifiedGroupCommission(g.id)
                           return `Komisi grup ${g.name} cair: ${rupiah(res.amount)}.`
                         })}
                       >
-                        {g.claimedToday ? 'Sudah Diklaim' : 'Klaim'}
+                        {g.claimedToday ? 'Sudah Diklaim' : g.eligible ? 'Klaim' : 'Belum Memenuhi'}
                       </button>
                     </li>
                   ))}
@@ -164,30 +223,83 @@ export function WalletHub({ initial }: { initial: WalletData }) {
             </div>
 
             <div className="hc-card">
-              <h3>Komisi Halaman / Fans Page Aktif ({rupiah(data.rates.activePage)} / hari)</h3>
-              {data.pages.length === 0 ? (
+              <div className="hc-list-row" style={{ border: 0, padding: 0, background: 'transparent' }}>
+                <h3>Komisi Halaman / Fans Page ({rupiah(elig.rates.pagePer1kViews)} / 1.000 views)</h3>
+                <Link className="hc-btn-small" href="/community/manage"><Settings size={13} /> Kelola Halaman</Link>
+              </div>
+              <p className="hc-muted">Syarat: umur halaman &ge; 60 hari. Komisi dihitung berdasarkan jumlah views ala YouTube.</p>
+              {elig.pages.length === 0 ? (
                 <p className="hc-muted">Buat halaman / fans page terlebih dahulu di menu Halaman.</p>
               ) : (
                 <ul className="hc-list">
-                  {data.pages.map((p) => (
+                  {elig.pages.map((p) => (
                     <li key={p.id} className="hc-list-row">
-                      <span>{p.name} (@{p.slug})</span>
+                      <div>
+                        <strong>{p.name} (@{p.slug})</strong>
+                        <div className="hc-muted">Umur {p.ageDays}/60 hari · {p.viewCount.toLocaleString('id-ID')} views · Estimasi {rupiah(p.estimatedAmount)}</div>
+                      </div>
                       <button
                         type="button"
                         className="hc-btn-small"
-                        disabled={busy || p.claimedToday}
+                        disabled={busy || p.claimedToday || !p.eligible || p.estimatedAmount <= 0}
                         onClick={() => void run(async () => {
-                          const res = await claimPageCommission(p.id)
-                          return `Komisi fans page ${p.name} cair: ${rupiah(res.amount)}.`
+                          const res = await claimQualifiedPageCommission(p.id)
+                          return `Komisi views halaman ${p.name} cair: ${rupiah(res.amount)}.`
                         })}
                       >
-                        {p.claimedToday ? 'Sudah Diklaim' : 'Klaim'}
+                        {p.claimedToday ? 'Sudah Diklaim' : p.eligible ? 'Klaim' : 'Belum 60 Hari'}
                       </button>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
+          </div>
+        )}
+
+        {tab === 'banks' && (
+          <div className="hc-stack">
+            <div className="hc-card">
+              <h3><Lock size={15} /> Rekening Tersimpan (Terkunci · {banks.length}/5)</h3>
+              <p className="hc-muted">Demi keamanan, nama pemilik dan nomor rekening yang sudah disimpan akan terkunci permanen. Anda dapat menambah hingga maksimal 5 rekening.</p>
+              {banks.length === 0 ? (
+                <p className="hc-muted">Belum ada rekening tersimpan.</p>
+              ) : (
+                <ul className="hc-list">
+                  {banks.map((b) => (
+                    <li key={b.id} className="hc-list-row">
+                      <div>
+                        <strong>{b.bankName} · {b.accountNumber}</strong>
+                        <div className="hc-muted">a.n. {b.accountHolder}</div>
+                      </div>
+                      <span className="hc-pill"><Lock size={10} style={{ display: 'inline', verticalAlign: '-1px', marginRight: 3 }} />Terkunci</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {banks.length < 5 && (
+              <form className="hc-card hc-field-stack" onSubmit={handleAddBank}>
+                <h3><Plus size={15} /> Tambah Rekening Baru</h3>
+                <label>Bank / E-Wallet
+                  <select value={newBankName} onChange={(e) => setNewBankName(e.target.value)}>
+                    <option value="BCA">BCA</option>
+                    <option value="BRI">BRI</option>
+                    <option value="Mandiri">Mandiri</option>
+                    <option value="BNI">BNI</option>
+                    <option value="BSI">BSI</option>
+                    <option value="DANA">DANA</option>
+                    <option value="OVO">OVO</option>
+                    <option value="GoPay">GoPay</option>
+                    <option value="ShopeePay">ShopeePay</option>
+                  </select>
+                </label>
+                <label>Nomor Rekening / Nomor E-Wallet<input value={newBankNum} onChange={(e) => setNewBankNum(e.target.value)} placeholder="Contoh: 1234567890" required /></label>
+                <label>Nama Pemilik Rekening<input value={newBankHolder} onChange={(e) => setNewBankHolder(e.target.value)} placeholder="Sesuai buku tabungan / akun" required /></label>
+                <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}>Simpan & Kunci Rekening</button>
+              </form>
+            )}
           </div>
         )}
 
@@ -204,10 +316,21 @@ export function WalletHub({ initial }: { initial: WalletData }) {
         {tab === 'withdraw' && (
           <form className="hc-card hc-field-stack" onSubmit={handleWithdraw}>
             <h3>Ajukan Penarikan</h3>
-            <label>Nominal (min. Rp10.000)<input type="number" min={10000} value={wdAmount} onChange={(e) => setWdAmount(e.target.value)} required /></label>
-            <label>Bank / E-Wallet<input value={wdMethod} onChange={(e) => setWdMethod(e.target.value)} required /></label>
-            <label>Nomor rekening / e-wallet & nama pemilik<input value={wdDest} onChange={(e) => setWdDest(e.target.value)} required /></label>
-            <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}>Kirim Permintaan Penarikan</button>
+            {banks.length === 0 ? (
+              <p className="hc-muted">Anda belum memiliki rekening tersimpan. Tambahkan di tab <strong>Rekening</strong> terlebih dahulu.</p>
+            ) : (
+              <>
+                <label>Pilih Rekening Tujuan (Terkunci)
+                  <select value={selectedBankId} onChange={(e) => setSelectedBankId(e.target.value)}>
+                    {banks.map((b) => (
+                      <option key={b.id} value={b.id}>{b.bankName} — {b.accountNumber} (a.n. {b.accountHolder})</option>
+                    ))}
+                  </select>
+                </label>
+                <label>Nominal (min. Rp10.000)<input type="number" min={10000} value={wdAmount} onChange={(e) => setWdAmount(e.target.value)} required /></label>
+                <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}>Kirim Permintaan Penarikan</button>
+              </>
+            )}
           </form>
         )}
 
@@ -223,10 +346,10 @@ export function WalletHub({ initial }: { initial: WalletData }) {
             {tfKind === 'gift' && (
               <label>Pilih Gift
                 <select value={tfGift} onChange={(e) => setTfGift(e.target.value)}>
-                  <option value="Kopi">Kopi ☕</option>
-                  <option value="Bunga">Bunga 🌹</option>
-                  <option value="Bintang">Bintang ⭐</option>
-                  <option value="Mahkota">Mahkota 👑</option>
+                  <option value="Kopi">Kopi</option>
+                  <option value="Bunga">Bunga</option>
+                  <option value="Bintang">Bintang</option>
+                  <option value="Mahkota">Mahkota</option>
                 </select>
               </label>
             )}

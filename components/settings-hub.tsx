@@ -1,22 +1,38 @@
 'use client'
 
-import { type FormEvent, useState } from 'react'
+import { type ChangeEvent, type FormEvent, useState } from 'react'
 import { Bell, Lock, MessageSquare, Save, User } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import { updateUserSettings, type UserSettingsData } from '@/app/actions/features'
+import { updateUserAvatar } from '@/app/actions/upgrades'
 
-export function SettingsHub({ initial }: { initial: UserSettingsData }) {
+export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSettingsData; initialAvatar?: string }) {
   const [form, setForm] = useState<UserSettingsData>(initial)
+  const [avatar, setAvatar] = useState(initialAvatar)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
+
+  function handleAvatarFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > 350_000) {
+      setMessage('Ukuran foto profil maksimal 350 KB.')
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setAvatar(reader.result)
+    }
+    reader.readAsDataURL(file)
+  }
 
   async function handleSave(e: FormEvent) {
     e.preventDefault()
     setSaving(true)
     setMessage('')
     try {
-      await updateUserSettings(form)
-      setMessage('Pengaturan berhasil disimpan.')
+      await Promise.all([updateUserSettings(form), updateUserAvatar(avatar)])
+      setMessage('Pengaturan dan foto profil berhasil disimpan.')
     } catch {
       setMessage('Gagal menyimpan pengaturan.')
     } finally {
@@ -41,6 +57,15 @@ export function SettingsHub({ initial }: { initial: UserSettingsData }) {
           <div className="hc-card">
             <h3><User size={16} /> Profil & Akun</h3>
             <div className="hc-field-stack">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <div style={{ width: 64, height: 64, borderRadius: 999, overflow: 'hidden', background: '#e6f4f1', display: 'grid', placeItems: 'center', fontWeight: 700, color: '#108b78', flexShrink: 0, border: '2px solid #d4e8e3' }}>
+                  {avatar ? <img src={avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : form.name.slice(0, 2).toUpperCase()}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
+                  <input placeholder="URL foto profil (https://...)" value={avatar.startsWith('data:') ? '' : avatar} onChange={(e) => setAvatar(e.target.value)} />
+                  <input type="file" accept="image/*" onChange={handleAvatarFile} />
+                </div>
+              </div>
               <label>
                 Nama tampilan
                 <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />

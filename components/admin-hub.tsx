@@ -7,8 +7,8 @@ import {
   deleteTextAd,
   getAdminOverview,
   reviewWalletTransaction,
-  updateCommissionSettings,
 } from '@/app/actions/features'
+import { updateExtendedAdminRates } from '@/app/actions/upgrades'
 
 type AdminData = Awaited<ReturnType<typeof getAdminOverview>>
 
@@ -16,11 +16,11 @@ function rupiah(n: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
 
-export function AdminHub({ initial }: { initial: AdminData }) {
+export function AdminHub({ initial, initialExtRates }: { initial: AdminData; initialExtRates: { dailyLogin: number; groupPerActiveMember: number; pagePer1kViews: number } }) {
   const [data, setData] = useState(initial)
-  const [dailyLogin, setDailyLogin] = useState(String(initial.rates.dailyLogin))
-  const [activeGroup, setActiveGroup] = useState(String(initial.rates.activeGroup))
-  const [activePage, setActivePage] = useState(String(initial.rates.activePage))
+  const [dailyLogin, setDailyLogin] = useState(String(initialExtRates.dailyLogin))
+  const [groupPerActiveMember, setGroupPerActiveMember] = useState(String(initialExtRates.groupPerActiveMember))
+  const [pagePer1kViews, setPagePer1kViews] = useState(String(initialExtRates.pagePer1kViews))
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -33,10 +33,10 @@ export function AdminHub({ initial }: { initial: AdminData }) {
     setBusy(true)
     setMsg('')
     try {
-      await updateCommissionSettings({
+      await updateExtendedAdminRates({
         dailyLogin: Number(dailyLogin),
-        activeGroup: Number(activeGroup),
-        activePage: Number(activePage),
+        groupPerActiveMember: Number(groupPerActiveMember),
+        pagePer1kViews: Number(pagePer1kViews),
       })
       await refresh()
       setMsg('Nominal komisi berhasil diperbarui.')
@@ -63,8 +63,8 @@ export function AdminHub({ initial }: { initial: AdminData }) {
         <form className="hc-card hc-field-stack" onSubmit={(e) => void saveRates(e)}>
           <h3>Pengaturan Komisi (Rp / hari)</h3>
           <label>Komisi Login Harian<input type="number" min={0} value={dailyLogin} onChange={(e) => setDailyLogin(e.target.value)} /></label>
-          <label>Komisi Grup Aktif<input type="number" min={0} value={activeGroup} onChange={(e) => setActiveGroup(e.target.value)} /></label>
-          <label>Komisi Halaman / Fans Page Aktif<input type="number" min={0} value={activePage} onChange={(e) => setActivePage(e.target.value)} /></label>
+          <label>Komisi Grup per Anggota Aktif (default Rp 100)<input type="number" min={0} value={groupPerActiveMember} onChange={(e) => setGroupPerActiveMember(e.target.value)} /></label>
+          <label>Komisi Halaman per 1.000 Views (ala YouTube)<input type="number" min={0} value={pagePer1kViews} onChange={(e) => setPagePer1kViews(e.target.value)} /></label>
           <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Komisi</button>
         </form>
 

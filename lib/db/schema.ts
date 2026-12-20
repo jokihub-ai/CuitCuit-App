@@ -101,6 +101,10 @@ export const chatGroups = pgTable('chat_groups', {
   name: text('name').notNull(),
   description: text('description').notNull().default(''),
   ownerId: text('ownerId').notNull(),
+  avatarUrl: text('avatarUrl').notNull().default(''),
+  bannerUrl: text('bannerUrl').notNull().default(''),
+  category: text('category').notNull().default('Umum'),
+  privacy: text('privacy').notNull().default('public'),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
 })
@@ -110,6 +114,7 @@ export const chatGroupMembers = pgTable('chat_group_members', {
   groupId: text('groupId').notNull(),
   userId: text('userId').notNull(),
   role: text('role').notNull().default('member'),
+  isMuted: boolean('isMuted').notNull().default(false),
   joinedAt: timestamp('joinedAt').notNull().defaultNow(),
 }, (table) => [
   unique('chat_group_members_pair_unique').on(table.groupId, table.userId),
@@ -132,6 +137,10 @@ export const communityPages = pgTable('community_pages', {
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
   description: text('description').notNull().default(''),
+  avatarUrl: text('avatarUrl').notNull().default(''),
+  bannerUrl: text('bannerUrl').notNull().default(''),
+  category: text('category').notNull().default('Komunitas'),
+  viewCount: integer('viewCount').notNull().default(0),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
 })
@@ -273,4 +282,16 @@ export const textAds = pgTable('text_ads', {
   createdAt: timestamp('createdAt').notNull().defaultNow(),
 }, (table) => [
   index('text_ads_placement_idx').on(table.placement, table.status),
+])
+
+// 5. Rekening bank terkunci (maksimal 5 per pengguna)
+export const bankAccounts = pgTable('bank_accounts', {
+  id: text('id').primaryKey(),
+  userId: text('userId').notNull(),
+  bankName: text('bankName').notNull(),
+  accountNumber: text('accountNumber').notNull(),
+  accountHolder: text('accountHolder').notNull(),
+  createdAt: timestamp('createdAt').notNull().defaultNow(),
+}, (table) => [
+  index('bank_accounts_user_idx').on(table.userId),
 ])

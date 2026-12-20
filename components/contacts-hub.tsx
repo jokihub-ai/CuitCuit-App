@@ -127,7 +127,13 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
                         <MessageCircle size={14} /> Chat
                       </button>
                     ) : (
-                      <span className="hc-pill">Belum terdaftar</span>
+                      {c.phone ? (
+                        <a className="hc-btn-small" href={`sms:${encodeURIComponent(c.phone)}?body=${encodeURIComponent(`Halo ${c.displayName}, yuk gabung ngobrol bareng saya di HaloChat!`)}`}>
+                          Undang Teman
+                        </a>
+                      ) : (
+                        <span className="hc-pill">Belum terdaftar</span>
+                      )}
                     )}
                     <button className="hc-icon-danger" type="button" onClick={() => void handleDelete(c.id)} aria-label="Hapus kontak">
                       <Trash2 size={15} />
