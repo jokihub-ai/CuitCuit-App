@@ -130,7 +130,7 @@ export async function getMyInvitations(targetType?: 'group' | 'page'): Promise<I
   const pageMap = new Map(pages.map((p) => [p.id, p]))
   const inviterMap = new Map(inviters.map((u) => [u.id, u.name]))
 
-  return rows.flatMap((row) => {
+  return rows.flatMap((row): InvitationItem[] => {
     if (row.targetType === 'group') {
       const g = groupMap.get(row.targetId)
       if (!g) return []
