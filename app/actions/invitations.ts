@@ -303,3 +303,103 @@ export async function getOrCreatePageShareToken(pageId: string): Promise<{ token
   }
   return { token, path: `/community/share/${token}` }
 }
+
+export type EntityPublicProfile = {
+  kind: 'group' | 'page'
+  id: string
+  ownerId: string
+  name: string
+  slug: string | null
+  description: string
+  category: string
+  privacy: string
+  avatarUrl: string
+  bannerUrl: string
+  memberOrFollowerCount: number
+  sharePath: string
+  createdAt: Date
+}
+
+export async function getGroupPublicProfile(groupId: string): Promise<EntityPublicProfile | null> {
+  const user = await requireUser()
+  const [group] = await db.select().from(chatGroups).where(eq(chatGroups.id, groupId)).limit(1)
+  if (!group) return null
+
+  const [members, [invite]] = await Promise.all([
+    db.select({ userId: chatGroupMembers.userId }).from(chatGroupMembers).where(eq(chatGroupMembers.groupId, group.id)),
+    db.select({ id: entityInvitations.id }).from(entityInvitations).where(and(
+      eq(entityInvitations.targetType, 'group'),
+      eq(entityInvitations.targetId, group.id),
+      eq(entityInvitations.inviteeId, user.id),
+    )).limit(1),
+  ])
+
+  const isMember = members.some((m) => m.userId === user.id)
+  if (group.privacy === 'private' && !isMember && group.ownerId !== user.id && !invite) {
+    return null
+  }
+
+  let token = group.shareToken
+  if (!token && (isMember || group.ownerId === user.id)) {
+    token = crypto.randomUUID().replace(/-/g, '')
+    await db.update(chatGroups).set({ shareToken: token }).where(eq(chatGroups.id, group.id))
+  }
+
+  return {
+    kind: 'group',
+    id: group.id,
+    ownerId: group.ownerId,
+    name: group.name,
+    slug: null,
+    description: group.description,
+    category: group.category,
+    privacy: group.privacy,
+    avatarUrl: group.avatarUrl,
+    bannerUrl: group.bannerUrl,
+    memberOrFollowerCount: members.length,
+    sharePath: token ? `/groups/share/${token}` : '',
+    createdAt: group.createdAt,
+  }
+}
+
+export async function getPagePublicProfile(pageId: string): Promise<EntityPublicProfile | null> {
+  const user = await requireUser()
+  const [page] = await db.select().from(communityPages).where(eq(communityPages.id, pageId)).limit(1)
+  if (!page) return null
+
+  const [follows, [invite]] = await Promise.all([
+    db.select({ userId: pageFollows.userId }).from(pageFollows).where(eq(pageFollows.pageId, page.id)),
+    db.select({ id: entityInvitations.id }).from(entityInvitations).where(and(
+      eq(entityInvitations.targetType, 'page'),
+      eq(entityInvitations.targetId, page.id),
+      eq(entityInvitations.inviteeId, user.id),
+    )).limit(1),
+  ])
+
+  const isFollower = follows.some((f) => f.userId === user.id)
+  if (page.privacy === 'private' && !isFollower && page.ownerId !== user.id && !invite) {
+    return null
+  }
+
+  let token = page.shareToken
+  if (!token && page.ownerId === user.id) {
+    token = crypto.randomUUID().replace(/-/g, '')
+    await db.update(communityPages).set({ shareToken: token }).where(eq(communityPages.id, page.id))
+  }
+
+  return {
+    kind: 'page',
+    id: page.id,
+    ownerId: page.ownerId,
+    name: page.name,
+    slug: page.slug,
+    description: page.description,
+    category: page.category,
+    privacy: page.privacy,
+    avatarUrl: page.avatarUrl,
+    bannerUrl: page.bannerUrl,
+    memberOrFollowerCount: follows.length,
+    sharePath: token ? `/community/share/${token}` : `/community/${page.slug}`,
+    createdAt: page.createdAt,
+  }
+}

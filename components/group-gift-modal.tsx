@@ -1,9 +1,8 @@
 'use client'
 
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import { Gift, Send, X } from 'lucide-react'
 import { sendGiftByUserId } from '@/app/actions/features'
-import { getGroupMembers } from '@/app/actions/groups'
 
 const GIFTS = [
   { id: 'Kopi', label: '☕ Kopi' },
@@ -19,64 +18,42 @@ function rupiah(n: number) {
 }
 
 export function GroupGiftModal({
-  groupId,
-  groupName,
+  targetKind,
+  targetName,
+  ownerId,
   currentUserId,
   onClose,
   onSent,
 }: {
-  groupId: string
-  groupName: string
+  targetKind: 'grup' | 'halaman'
+  targetName: string
+  ownerId: string
   currentUserId: string
   onClose: () => void
-  onSent?: (info: { recipientName: string; giftLabel: string; amount: number; note: string }) => void | Promise<void>
+  onSent?: (info: { giftLabel: string; amount: number; note: string }) => void | Promise<void>
 }) {
-  const [members, setMembers] = useState<Array<{ id: string; name: string }>>([])
-  const [recipientId, setRecipientId] = useState('')
   const [giftLabel, setGiftLabel] = useState('Kopi')
   const [amount, setAmount] = useState('5000')
   const [note, setNote] = useState('')
-  const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    let active = true
-    getGroupMembers(groupId)
-      .then((list) => {
-        if (!active) return
-        const others = list.filter((m) => m.id !== currentUserId)
-        setMembers(others)
-        if (others[0]) setRecipientId(others[0].id)
-      })
-      .catch(() => {
-        if (active) setError('Gagal memuat daftar anggota grup.')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [groupId, currentUserId])
+  const isOwner = ownerId === currentUserId
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!recipientId) {
-      setError('Pilih anggota penerima gift terlebih dahulu.')
-      return
-    }
+    if (isOwner) return
     setBusy(true)
     setError('')
     try {
       const res = await sendGiftByUserId({
-        recipientId,
+        recipientId: ownerId,
         amount: Number(amount),
         giftLabel,
         note,
+        targetLabel: `${targetKind === 'grup' ? 'Grup' : 'Halaman'} ${targetName}`,
       })
       await onSent?.({
-        recipientName: res.recipientName,
         giftLabel: res.giftLabel,
         amount: res.amount,
         note: note.trim(),
@@ -93,7 +70,7 @@ export function GroupGiftModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Kirim gift di grup ${groupName}`}
+      aria-label={`Kirim gift ke ${targetKind} ${targetName}`}
       style={{
         position: 'fixed',
         inset: 0,
@@ -114,27 +91,22 @@ export function GroupGiftModal({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Gift size={18} /> Kirim Gift di {groupName}
+            <Gift size={18} /> Gift untuk {targetKind === 'grup' ? 'Grup' : 'Halaman'} {targetName}
           </h3>
           <button type="button" className="clear-search" onClick={onClose} aria-label="Tutup">
             <X size={16} />
           </button>
         </div>
 
-        {loading ? (
-          <p className="hc-muted">Memuat anggota grup…</p>
-        ) : members.length === 0 ? (
-          <p className="hc-muted">Belum ada anggota lain di grup ini untuk dikirimi gift.</p>
+        {isOwner ? (
+          <p className="hc-muted">
+            Anda adalah admin {targetKind} ini. Gift yang dikirim anggota akan langsung masuk ke saldo dompet Anda.
+          </p>
         ) : (
           <>
-            <label>
-              Pilih Penerima
-              <select value={recipientId} onChange={(e) => setRecipientId(e.target.value)} required>
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>{m.name}</option>
-                ))}
-              </select>
-            </label>
+            <p className="hc-muted" style={{ margin: 0, fontSize: 13 }}>
+              Saldo gift akan langsung masuk ke admin {targetKind} <strong>{targetName}</strong>.
+            </p>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
               {GIFTS.map((g) => (
@@ -169,7 +141,7 @@ export function GroupGiftModal({
 
             <label>
               Pesan (opsional)
-              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder="Terima kasih semuanya!" />
+              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder="Semangat terus!" />
             </label>
 
             {error && <div className="hc-alert">{error}</div>}

@@ -30,9 +30,11 @@ export type GroupMessage = {
   groupId: string
   senderId: string
   senderName: string
+  senderImage: string | null
   body: string
   createdAt: Date
   readAt: Date | null
+  replyTo: { id: string; senderName: string; body: string } | null
   attachment: { id: string; filename: string; contentType: string; byteSize: number } | null
 }
 
@@ -102,6 +104,7 @@ export async function createGroup(name: string, description: string, memberIds: 
 
 export async function getGroupMessages(groupId: string): Promise<GroupMessage[]> {
   const user = await requireUser()
+  await ensureFeatureTables()
   if (typeof groupId !== 'string' || groupId.length > 100) throw new Error('Invalid group')
   const [membership] = await db.select({ id: chatGroupMembers.id }).from(chatGroupMembers).where(and(
     eq(chatGroupMembers.groupId, groupId), eq(chatGroupMembers.userId, user.id),
@@ -115,7 +118,9 @@ export async function getGroupMessages(groupId: string): Promise<GroupMessage[]>
     groupId: groupMessages.groupId,
     senderId: groupMessages.senderId,
     senderName: users.name,
+    senderImage: users.image,
     body: groupMessages.body,
+    replyToId: groupMessages.replyToId,
     createdAt: groupMessages.createdAt,
     readAt: groupMessages.readAt,
     attachmentId: attachments.id,
@@ -129,18 +134,47 @@ export async function getGroupMessages(groupId: string): Promise<GroupMessage[]>
     .where(eq(groupMessages.groupId, groupId))
     .orderBy(desc(groupMessages.createdAt))
     .limit(100)
-  return rows.reverse().map((row) => ({
-    id: row.id,
-    groupId: row.groupId,
-    senderId: row.senderId,
-    senderName: row.senderName,
-    body: row.body,
-    createdAt: row.createdAt,
-    readAt: row.readAt,
-    attachment: row.attachmentId && row.attachmentName && row.attachmentType
-      ? { id: row.attachmentId, filename: row.attachmentName, contentType: row.attachmentType, byteSize: row.attachmentSize ?? 0 }
-      : null,
-  }))
+  const ordered = rows.reverse()
+  const byId = new Map(ordered.map((r) => [r.id, r]))
+  const missingReplyIds = Array.from(
+    new Set(
+      ordered
+        .map((r) => r.replyToId)
+        .filter((id): id is string => Boolean(id) && !byId.has(id!)),
+    ),
+  )
+  const extraReplies = missingReplyIds.length
+    ? await db
+        .select({ id: groupMessages.id, senderName: users.name, body: groupMessages.body })
+        .from(groupMessages)
+        .innerJoin(users, eq(groupMessages.senderId, users.id))
+        .where(and(eq(groupMessages.groupId, groupId), inArray(groupMessages.id, missingReplyIds)))
+    : []
+  const extraMap = new Map(extraReplies.map((r) => [r.id, r]))
+
+  return ordered.map((row) => {
+    let replyTo: { id: string; senderName: string; body: string } | null = null
+    if (row.replyToId) {
+      const target = byId.get(row.replyToId) ?? extraMap.get(row.replyToId)
+      if (target) {
+        replyTo = { id: target.id, senderName: target.senderName, body: target.body }
+      }
+    }
+    return {
+      id: row.id,
+      groupId: row.groupId,
+      senderId: row.senderId,
+      senderName: row.senderName,
+      senderImage: row.senderImage ?? null,
+      body: row.body,
+      createdAt: row.createdAt,
+      readAt: row.readAt,
+      replyTo,
+      attachment: row.attachmentId && row.attachmentName && row.attachmentType
+        ? { id: row.attachmentId, filename: row.attachmentName, contentType: row.attachmentType, byteSize: row.attachmentSize ?? 0 }
+        : null,
+    }
+  })
 }
 
 export async function getGroupMembers(groupId: string) {
@@ -156,7 +190,7 @@ export async function getGroupMembers(groupId: string) {
     .orderBy(chatGroupMembers.joinedAt)
 }
 
-export async function sendGroupMessage(groupId: string, body: string, attachmentId?: string) {
+export async function sendGroupMessage(groupId: string, body: string, attachmentId?: string, replyToId?: string) {
   const user = await requireUser()
   if (typeof groupId !== 'string' || groupId.length > 100) throw new Error('Invalid group')
   const cleanBody = typeof body === 'string' ? body.trim() : ''
@@ -177,12 +211,24 @@ export async function sendGroupMessage(groupId: string, body: string, attachment
     fileId = ownedFile.id
   }
 
+  await ensureFeatureTables()
+  let validReplyId: string | null = null
+  if (replyToId && typeof replyToId === 'string' && replyToId.length <= 100) {
+    const [target] = await db
+      .select({ id: groupMessages.id })
+      .from(groupMessages)
+      .where(and(eq(groupMessages.id, replyToId), eq(groupMessages.groupId, groupId)))
+      .limit(1)
+    if (target) validReplyId = target.id
+  }
+
   const [message] = await db.insert(groupMessages).values({
     id: crypto.randomUUID(),
     groupId,
     senderId: user.id,
     body: cleanBody || 'Mengirim lampiran',
     attachmentId: fileId,
+    replyToId: validReplyId,
   }).returning()
   await db.update(chatGroups).set({ updatedAt: new Date() }).where(eq(chatGroups.id, groupId))
   return message

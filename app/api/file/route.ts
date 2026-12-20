@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
       ETag: result.blob.etag,
     })
     if (result.statusCode === 304) return new NextResponse(null, { status: 304, headers })
-    const inlineImage = ['image/jpeg', 'image/png', 'image/webp'].includes(file.contentType)
+    const inlineImage = ['image/jpeg', 'image/png', 'image/webp'].includes(file.contentType) || file.contentType.startsWith('audio/')
     const name = file.filename.replace(/[\r\n"\\]/g, '_')
     headers.set('Content-Disposition', `${inlineImage ? 'inline' : 'attachment'}; filename="${name}"`)
     return new NextResponse(result.stream, { headers })

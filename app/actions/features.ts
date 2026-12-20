@@ -1075,6 +1075,7 @@ export async function sendGiftByUserId(input: {
   amount: number
   giftLabel?: string
   note?: string
+  targetLabel?: string
 }) {
   const user = await requireUser()
   const amount = Math.floor(Number(input.amount))
@@ -1115,6 +1116,7 @@ export async function sendGiftByUserId(input: {
       .where(eq(wallets.userId, recipient.id))
 
     const suffix = input.note?.trim() ? ` — ${input.note.trim().slice(0, 120)}` : ''
+    const targetDesc = input.targetLabel?.trim() ? ` (${input.targetLabel.trim().slice(0, 80)})` : ''
     await tx.insert(walletTransactions).values([
       {
         id: makeId('tx'),
@@ -1124,7 +1126,7 @@ export async function sendGiftByUserId(input: {
         status: 'completed',
         referenceId: recipient.id,
         destination: recipient.email,
-        note: `${label} ke ${recipient.name}${suffix}`,
+        note: `${label} ke ${recipient.name}${targetDesc}${suffix}`,
       },
       {
         id: makeId('tx'),
@@ -1134,7 +1136,7 @@ export async function sendGiftByUserId(input: {
         status: 'completed',
         referenceId: user.id,
         destination: user.email,
-        note: `${label} dari ${user.name}${suffix}`,
+        note: `${label} dari ${user.name}${targetDesc}${suffix}`,
       },
     ])
   })

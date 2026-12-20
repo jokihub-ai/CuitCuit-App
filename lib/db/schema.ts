@@ -128,6 +128,7 @@ export const groupMessages = pgTable('group_messages', {
   senderId: text('senderId').notNull(),
   body: text('body').notNull(),
   attachmentId: text('attachmentId'),
+  replyToId: text('replyToId'),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   readAt: timestamp('readAt'),
 }, (table) => [index('group_messages_timeline_idx').on(table.groupId, table.createdAt)])

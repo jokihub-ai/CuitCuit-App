@@ -8,7 +8,7 @@ import { and, count, eq, gte } from 'drizzle-orm'
 import { isTrustedAppOrigin } from '@/lib/auth-origin'
 
 const maxFileSize = 4 * 1024 * 1024
-const acceptedTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+const acceptedTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'audio/webm', 'audio/ogg', 'audio/mp4', 'audio/wav', 'audio/mpeg'])
 
 function safeFilename(value: string) {
   return value.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100).replace(/^\.+/, '') || 'file'
@@ -20,6 +20,11 @@ async function detectedType(file: File) {
   if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png'
   if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp'
   if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d) return 'application/pdf'
+  if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return 'audio/webm'
+  if (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) return 'audio/ogg'
+  if (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) return 'audio/mp4'
+  if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45) return 'audio/wav'
+  if ((bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)) return 'audio/mpeg'
   return null
 }
 
@@ -44,7 +49,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Pilih gambar atau PDF berukuran maksimal 4 MiB.' }, { status: 400 })
     }
     const type = await detectedType(file)
-    if (!type || !acceptedTypes.has(type) || (file.type && file.type !== type)) {
+    const baseFileType = file.type ? file.type.split(';')[0].trim().toLowerCase() : ''
+    if (!type || !acceptedTypes.has(type) || (baseFileType && baseFileType !== type && !baseFileType.startsWith('audio/'))) {
       return NextResponse.json({ error: 'Format lampiran tidak didukung.' }, { status: 400 })
     }
 

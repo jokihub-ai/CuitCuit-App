@@ -117,6 +117,7 @@ ALTER TABLE "chat_groups" ADD COLUMN IF NOT EXISTS "category" text DEFAULT 'Umum
 ALTER TABLE "chat_groups" ADD COLUMN IF NOT EXISTS "privacy" text DEFAULT 'public' NOT NULL;
 
 ALTER TABLE "chat_group_members" ADD COLUMN IF NOT EXISTS "isMuted" boolean DEFAULT false NOT NULL;
+ALTER TABLE "group_messages" ADD COLUMN IF NOT EXISTS "replyToId" text;
 
 ALTER TABLE "community_pages" ADD COLUMN IF NOT EXISTS "avatarUrl" text DEFAULT '' NOT NULL;
 ALTER TABLE "community_pages" ADD COLUMN IF NOT EXISTS "bannerUrl" text DEFAULT '' NOT NULL;

@@ -15,6 +15,7 @@ import { CallModal } from '@/components/call-modal'
 import { GiftModal } from '@/components/gift-modal'
 import { PublicProfileModal } from '@/components/public-profile-modal'
 import { EmojiPickerButton } from '@/components/emoji-picker'
+import { VoiceRecordButton } from '@/components/voice-record-button'
 import { getMutedIds, toggleMuteThread } from '@/app/actions/features'
 import { uploadAttachment } from '@/lib/upload-client'
 import {
@@ -23,7 +24,7 @@ import {
 } from '@/app/actions/chat'
 
 type HaloChatProps = {
-  user: { id: string; name: string; email: string }
+  user: { id: string; name: string; email: string; image?: string | null }
   initialConversations: InboxChat[]
 }
 type Person = { id: string; name: string; image: string | null }
@@ -248,7 +249,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
           )}
         </div>
 
-        <footer className="profile-strip"><Avatar name={user.name} small /><span className="profile-copy"><strong>{user.name}</strong><small>{user.email}</small></span><button className="profile-menu" onClick={signOut} aria-label="Keluar dari akun"><MoreHorizontal size={18} /></button></footer>
+        <footer className="profile-strip"><Avatar name={user.name} image={user.image} small /><span className="profile-copy"><strong>{user.name}</strong><small>{user.email}</small></span><button className="profile-menu" onClick={signOut} aria-label="Keluar dari akun"><MoreHorizontal size={18} /></button></footer>
       </section>
 
       <section className="chat-panel" aria-label={activeChat ? `Percakapan dengan ${activeChat.peerName}` : 'Ruang percakapan'}>
@@ -272,7 +273,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
               const mine = message.senderId === user.id
               const prior = messages[index - 1]
               const showDate = !prior || new Date(prior.createdAt).toDateString() !== new Date(message.createdAt).toDateString()
-              return <div key={message.id} className="message-group">{showDate && <div className="date-divider"><span>{formatDay(message.createdAt)}</span></div>}<div className={`message-line ${mine ? 'message-mine' : ''}`}>{!mine && <Avatar name={activeChat.peerName} image={activeChat.peerImage} small />}<div className={`message-bubble ${mine ? 'bubble-mine' : 'bubble-theirs'}`}><p>{message.body}</p>{message.attachment && <a className="message-attachment" href={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} target="_blank" rel="noreferrer">{message.attachment.contentType.startsWith('image/') ? <img src={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} alt={message.attachment.filename} /> : <span className="file-attachment">PDF · {message.attachment.filename}</span>}</a>}<span className="message-meta"><time>{formatTime(message.createdAt)}</time>{mine && <CheckCheck size={14} aria-label={message.readAt ? 'Dibaca' : 'Terkirim'} />}</span></div></div></div>
+              return <div key={message.id} className="message-group">{showDate && <div className="date-divider"><span>{formatDay(message.createdAt)}</span></div>}<div className={`message-line ${mine ? 'message-mine' : ''}`}>{!mine && <Avatar name={activeChat.peerName} image={activeChat.peerImage} small />}<div className={`message-bubble ${mine ? 'bubble-mine' : 'bubble-theirs'}`}><p>{message.body}</p>{message.attachment && (message.attachment.contentType.startsWith('audio/') ? <audio controls preload="metadata" src={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} style={{ maxWidth: 240, width: '100%', height: 36, marginTop: 4 }} /> : <a className="message-attachment" href={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} target="_blank" rel="noreferrer">{message.attachment.contentType.startsWith('image/') ? <img src={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} alt={message.attachment.filename} /> : <span className="file-attachment">PDF · {message.attachment.filename}</span>}</a>)}<span className="message-meta"><time>{formatTime(message.createdAt)}</time>{mine && <CheckCheck size={14} aria-label={message.readAt ? 'Dibaca' : 'Terkirim'} />}</span></div></div></div>
             })}
             <div ref={bottomRef} />
           </div>
@@ -282,6 +283,24 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
             <div className="composer-tools"><button type="button" className="composer-tool" aria-label="Lampirkan file" onClick={() => fileInputRef.current?.click()}><Paperclip size={19} /></button><EmojiPickerButton onSelect={(emoji) => setDraft((value) => `${value}${emoji}`)} /><button type="button" className="composer-tool" aria-label="Kirim Gift" title="Kirim Gift" onClick={() => setShowGiftModal(true)}><Gift size={19} /></button></div>
             <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKey} rows={1} maxLength={4000} aria-label="Tulis pesan" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis pesan…'} />
             {pendingFile && <button type="button" className="pending-file-remove" onClick={() => { setPendingFile(null); if (fileInputRef.current) fileInputRef.current.value = '' }} aria-label="Hapus lampiran"><X size={15} /></button>}
+            <VoiceRecordButton
+              disabled={sending}
+              onError={(m) => setNotice(m)}
+              onRecorded={async (audioFile) => {
+                if (!activeChat) return
+                setSending(true)
+                try {
+                  const uploaded = await uploadAttachment(audioFile)
+                  await sendMessage(activeChat.id, '🎤 Pesan suara', uploaded.id)
+                  await Promise.all([mutateMessages(), mutateChats()])
+                  setNotice('')
+                } catch (err) {
+                  setNotice(err instanceof Error ? err.message : 'Pesan suara gagal dikirim.')
+                } finally {
+                  setSending(false)
+                }
+              }}
+            />
             <button type="submit" className="send-button" aria-label="Kirim pesan" disabled={(!draft.trim() && !pendingFile) || sending}><Send size={17} /></button>
           </form>
           <p className="composer-note">Enter untuk mengirim <span>·</span> Shift + Enter untuk baris baru</p>

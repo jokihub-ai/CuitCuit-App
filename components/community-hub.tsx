@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRef, useState, type FormEvent } from 'react'
 import useSWR from 'swr'
-import { ArrowLeft, Check, Globe2, ImagePlus, MessageCircle, Plus, Search, Send, Settings, Share2, UserPlus, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, Gift, Globe2, ImagePlus, MessageCircle, Plus, Search, Send, Settings, Share2, UserPlus, Users, X } from 'lucide-react'
 import {
   createCommunityPage,
   createPost,
@@ -24,6 +24,8 @@ import { AppRail } from '@/components/app-rail'
 import { AdBanner } from '@/components/ad-banner'
 import { uploadAttachment } from '@/lib/upload-client'
 import { PublicProfileModal } from '@/components/public-profile-modal'
+import { GroupGiftModal } from '@/components/group-gift-modal'
+import { EntityProfileModal } from '@/components/entity-profile-modal'
 
 type CommunityData = Awaited<ReturnType<typeof getCommunityData>>
 type Props = { user: { id: string; name: string; email: string }; initialData: CommunityData; focusedSlug?: string }
@@ -62,6 +64,8 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [profileUserId, setProfileUserId] = useState<string | null>(null)
+  const [showPageGift, setShowPageGift] = useState(false)
+  const [pageProfileId, setPageProfileId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const pageSearchSequence = useRef(0)
 
@@ -194,7 +198,13 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
       <AppRail />
       <div className="community-workspace">
         <AdBanner placement="fanspage" />
-        <header className="community-topbar"><div><span className="section-kicker">RUANG PUBLIK HALOCHAT</span><h1>{focusedPage?.name ?? 'Komunitas'}<span className="heading-period">.</span></h1></div><nav className="section-nav" aria-label="Ruang HaloChat"><Link href="/"><MessageCircle size={14} />Obrolan</Link><Link href="/groups"><Users size={14} />Grup</Link><Link className="section-nav-active" href="/community" aria-current="page"><Globe2 size={14} />Komunitas</Link></nav></header>
+        <header className="community-topbar"><div><span className="section-kicker">RUANG PUBLIK HALOCHAT</span>{focusedPage ? (
+            <button type="button" onClick={() => setPageProfileId(focusedPage.id)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, textAlign: 'left', color: 'inherit' }} title="Lihat profil publik halaman">
+              <h1>{focusedPage.name}<span className="heading-period">.</span></h1>
+            </button>
+          ) : (
+            <h1>Komunitas<span className="heading-period">.</span></h1>
+          )}</div><nav className="section-nav" aria-label="Ruang HaloChat"><Link href="/"><MessageCircle size={14} />Obrolan</Link><Link href="/groups"><Users size={14} />Grup</Link><Link className="section-nav-active" href="/community" aria-current="page"><Globe2 size={14} />Komunitas</Link></nav></header>
         <div className="community-columns">
           <aside className="community-sidebar">
             {focusedPage ? (
@@ -203,7 +213,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
                 {focusedPage.bannerUrl && <div style={{ width: '100%', height: 110, borderRadius: 12, marginBottom: 10, background: `center/cover url(${focusedPage.bannerUrl})` }} />}
                 <span className="page-emblem" style={{ overflow: 'hidden' }}>{focusedPage.avatarUrl ? <img src={focusedPage.avatarUrl} alt={focusedPage.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={21} />}</span>
                 <span className="section-kicker">HALAMAN KOMUNITAS</span>
-                <h2>{focusedPage.name}</h2>
+                <button type="button" onClick={() => setPageProfileId(focusedPage.id)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, textAlign: 'left', color: 'inherit' }} title="Lihat profil publik halaman"><h2>{focusedPage.name}</h2></button>
                 <p>{focusedPage.description || 'Halaman untuk berbagi kabar dan membangun komunitas.'}</p>
                 <div className="page-count"><Users size={15} />{focusedPage.followerCount} pengikut · {focusedPage.privacy === 'private' ? 'Privat' : 'Publik'}</div>
                 {focusedPage.ownerId === user.id ? (
@@ -219,12 +229,19 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
                       <button type="submit" className="hc-btn-small" disabled={busy}><UserPlus size={14} /> Kirim Undangan</button>
                     </form>
                   </div>
-                ) : focusedPage.isFollowing ? (
-                  <button className="follow-button is-following" onClick={() => void toggleFollow(focusedPage.id, false)}>
-                    <Check size={15} /> Mengikuti
-                  </button>
                 ) : (
-                  <p className="hc-muted" style={{ marginTop: 8, fontSize: 12 }}>Hanya pengguna yang menerima undangan yang dapat mengikuti halaman ini.</p>
+                  <div className="hc-field-stack" style={{ marginTop: 10, width: '100%', gap: 8 }}>
+                    {focusedPage.isFollowing ? (
+                      <button className="follow-button is-following" onClick={() => void toggleFollow(focusedPage.id, false)}>
+                        <Check size={15} /> Mengikuti
+                      </button>
+                    ) : (
+                      <p className="hc-muted" style={{ margin: 0, fontSize: 12 }}>Hanya pengguna yang menerima undangan yang dapat mengikuti halaman ini.</p>
+                    )}
+                    <button type="button" className="hc-btn-small" onClick={() => setShowPageGift(true)}>
+                      <Gift size={14} /> Kirim Gift ke Halaman
+                    </button>
+                  </div>
                 )}
               </section>
             ) : (
@@ -310,6 +327,26 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
           userId={profileUserId}
           currentUserId={user.id}
           onClose={() => setProfileUserId(null)}
+        />
+      )}
+      {showPageGift && focusedPage && (
+        <GroupGiftModal
+          targetKind="halaman"
+          targetName={focusedPage.name}
+          ownerId={focusedPage.ownerId}
+          currentUserId={user.id}
+          onClose={() => setShowPageGift(false)}
+          onSent={({ giftLabel, amount }) => {
+            setNotice(`Gift ${giftLabel} sebesar Rp${amount.toLocaleString('id-ID')} berhasil dikirim ke halaman ${focusedPage.name} (saldo masuk ke admin halaman).`)
+          }}
+        />
+      )}
+      {pageProfileId && (
+        <EntityProfileModal
+          kind="page"
+          entityId={pageProfileId}
+          currentUserId={user.id}
+          onClose={() => setPageProfileId(null)}
         />
       )}
     </main>
