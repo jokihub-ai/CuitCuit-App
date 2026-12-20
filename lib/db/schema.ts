@@ -283,7 +283,12 @@ export const textAds = pgTable('text_ads', {
   targetUrl: text('targetUrl').notNull().default(''),
   placement: text('placement').notNull().default('all'), // 'personal' | 'group' | 'fanspage' | 'all'
   cost: integer('cost').notNull().default(0),
-  status: text('status').notNull().default('pending'), // 'pending' | 'active' | 'paused' | 'rejected'
+  durationDays: integer('durationDays').notNull().default(1),
+  targetImpressions: integer('targetImpressions').notNull().default(1000),
+  impressions: integer('impressions').notNull().default(0),
+  approvedAt: timestamp('approvedAt'),
+  expiresAt: timestamp('expiresAt'),
+  status: text('status').notNull().default('pending'), // 'pending' | 'active' | 'paused' | 'rejected' | 'completed'
   createdAt: timestamp('createdAt').notNull().defaultNow(),
 }, (table) => [
   index('text_ads_placement_idx').on(table.placement, table.status),

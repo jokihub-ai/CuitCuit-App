@@ -18,6 +18,7 @@ const AD_STATUS_LABEL: Record<string, string> = {
   pending: 'Menunggu Konfirmasi',
   active: 'Aktif',
   paused: 'Dijeda',
+  completed: 'Selesai',
   rejected: 'Ditolak',
 }
 
@@ -31,6 +32,7 @@ export function AdminHub({ initial, initialExtRates }: { initial: AdminData; ini
   const [groupPerActiveMember, setGroupPerActiveMember] = useState(String(initialExtRates.groupPerActiveMember))
   const [pagePer1kViews, setPagePer1kViews] = useState(String(initialExtRates.pagePer1kViews))
   const [adCost, setAdCost] = useState(String(initial.adCost))
+  const [adTargetPerDay, setAdTargetPerDay] = useState(String(initial.adTargetPerDay))
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -65,10 +67,11 @@ export function AdminHub({ initial, initialExtRates }: { initial: AdminData; ini
     setBusy(true)
     setMsg('')
     try {
-      const res = await updateAdCost(Number(adCost))
+      const res = await updateAdCost(Number(adCost), Number(adTargetPerDay))
       setAdCost(String(res.adCost))
+      if (res.adTargetPerDay !== undefined) setAdTargetPerDay(String(res.adTargetPerDay))
       await refresh()
-      setMsg(`Biaya pasang iklan diperbarui menjadi ${rupiah(res.adCost)}.`)
+      setMsg(`Paket iklan diperbarui: ${rupiah(res.adCost)} / hari · target ${(res.adTargetPerDay ?? Number(adTargetPerDay)).toLocaleString('id-ID')} tayangan / hari.`)
     } catch {
       setMsg('Gagal memperbarui biaya iklan.')
     } finally {
@@ -100,8 +103,9 @@ export function AdminHub({ initial, initialExtRates }: { initial: AdminData; ini
         <form className="hc-card hc-field-stack" onSubmit={(e) => void saveAdCost(e)}>
           <h3>Pengaturan Biaya Iklan</h3>
           <p className="hc-muted">Biaya ini otomatis dipotong dari saldo pengguna saat mengajukan iklan. Isi 0 jika ingin gratis.</p>
-          <label>Biaya Pasang Iklan (Rp)<input type="number" min={0} value={adCost} onChange={(e) => setAdCost(e.target.value)} required /></label>
-          <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Biaya Iklan</button>
+          <label>Biaya Iklan per Hari (Rp)<input type="number" min={0} value={adCost} onChange={(e) => setAdCost(e.target.value)} required /></label>
+          <label>Target Tayangan per Hari<input type="number" min={1} value={adTargetPerDay} onChange={(e) => setAdTargetPerDay(e.target.value)} required /></label>
+          <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Pengaturan Iklan</button>
         </form>
 
         <div className="hc-card">
@@ -151,7 +155,7 @@ export function AdminHub({ initial, initialExtRates }: { initial: AdminData; ini
                   <div>
                     <strong>{ad.title} · {ad.cost > 0 ? rupiah(ad.cost) : 'Gratis'}</strong>
                     <div className="hc-muted">{ad.body}</div>
-                    <div className="hc-muted">Pengiklan: {ad.ownerName} ({ad.ownerEmail}) · Lokasi: {ad.placement}</div>
+                    <div className="hc-muted">Pengiklan: {ad.ownerName} ({ad.ownerEmail}) · Lokasi: {ad.placement} · Durasi: {ad.durationDays} hari · Target: {ad.targetImpressions.toLocaleString('id-ID')} tayangan</div>
                     {ad.targetUrl && <div className="hc-muted">Tautan: {ad.targetUrl}</div>}
                   </div>
                   <div className="hc-row-actions">
@@ -207,7 +211,7 @@ export function AdminHub({ initial, initialExtRates }: { initial: AdminData; ini
                   <div>
                     <strong>{ad.title}</strong>
                     <div className="hc-muted">
-                      {ad.body} · ({ad.placement}, {AD_STATUS_LABEL[ad.status] ?? ad.status}, {ad.cost > 0 ? rupiah(ad.cost) : 'Gratis'})
+                      {ad.body} · ({ad.placement}, {AD_STATUS_LABEL[ad.status] ?? ad.status}, {ad.durationDays} hari, {ad.impressions.toLocaleString('id-ID')}/{ad.targetImpressions.toLocaleString('id-ID')} tayangan, {ad.cost > 0 ? rupiah(ad.cost) : 'Gratis'})
                     </div>
                   </div>
                   <button

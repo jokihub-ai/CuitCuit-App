@@ -720,9 +720,10 @@ export async function updateCommissionSettings(input: {
 
 export async function getAdminOverview() {
   await requireAdmin()
-  const [rates, adCost, pendingTx, ads] = await Promise.all([
+  const [rates, adCost, adTargetPerDay, pendingTx, ads] = await Promise.all([
     getCommissionSettings(),
     getNumericSetting('ad_cost', 10000),
+    getNumericSetting('ad_target_impressions_per_day', 1000),
     db
       .select()
       .from(walletTransactions)
@@ -741,6 +742,7 @@ export async function getAdminOverview() {
   return {
     rates,
     adCost,
+    adTargetPerDay,
     pendingTransactions: pendingTx.map((t) => ({
       ...t,
       userName: userMap.get(t.userId)?.name ?? 'Pengguna',
@@ -801,6 +803,11 @@ export type TextAdItem = {
   targetUrl: string
   placement: string
   cost: number
+  durationDays: number
+  targetImpressions: number
+  impressions: number
+  approvedAt: Date | null
+  expiresAt: Date | null
   status: string
   createdAt: Date
 }
@@ -810,7 +817,16 @@ export async function getAdCost(): Promise<number> {
   return getNumericSetting('ad_cost', 10000)
 }
 
-export async function updateAdCost(cost: number) {
+export async function getAdPackageConfig(): Promise<{ baseCostPerDay: number; baseImpressionsPerDay: number }> {
+  await ensureFeatureTables()
+  const [baseCostPerDay, baseImpressionsPerDay] = await Promise.all([
+    getNumericSetting('ad_cost', 10000),
+    getNumericSetting('ad_target_impressions_per_day', 1000),
+  ])
+  return { baseCostPerDay, baseImpressionsPerDay }
+}
+
+export async function updateAdCost(cost: number, targetImpressionsPerDay?: number) {
   await requireAdmin()
   const parsed = Math.max(0, Math.floor(Number(cost) || 0))
   await db
@@ -820,7 +836,18 @@ export async function updateAdCost(cost: number) {
       target: appSettings.key,
       set: { value: String(parsed), updatedAt: new Date() },
     })
-  return { ok: true, adCost: parsed }
+  let parsedTarget: number | undefined
+  if (targetImpressionsPerDay !== undefined) {
+    parsedTarget = Math.max(1, Math.floor(Number(targetImpressionsPerDay) || 1000))
+    await db
+      .insert(appSettings)
+      .values({ key: 'ad_target_impressions_per_day', value: String(parsedTarget), updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: appSettings.key,
+        set: { value: String(parsedTarget), updatedAt: new Date() },
+      })
+  }
+  return { ok: true, adCost: parsed, adTargetPerDay: parsedTarget }
 }
 
 export async function getCurrentWalletBalance(): Promise<number> {
@@ -832,7 +859,8 @@ export async function getCurrentWalletBalance(): Promise<number> {
 export async function getActiveAds(placement: 'personal' | 'group' | 'fanspage'): Promise<TextAdItem[]> {
   try {
     await ensureFeatureTables()
-    return await db
+    const now = new Date()
+    const rows = await db
       .select()
       .from(textAds)
       .where(
@@ -842,7 +870,31 @@ export async function getActiveAds(placement: 'personal' | 'group' | 'fanspage')
         ),
       )
       .orderBy(desc(textAds.createdAt))
-      .limit(5)
+      .limit(10)
+
+    const valid: TextAdItem[] = []
+    for (const row of rows) {
+      const expired = row.expiresAt !== null && new Date(row.expiresAt).getTime() <= now.getTime()
+      const hitTarget = row.targetImpressions > 0 && row.impressions >= row.targetImpressions
+      if (expired || hitTarget) {
+        await db.update(textAds).set({ status: 'completed' }).where(eq(textAds.id, row.id))
+        continue
+      }
+      valid.push(row)
+    }
+
+    if (valid.length > 0) {
+      const served = valid[0]
+      const nextCount = served.impressions + 1
+      const nextStatus = served.targetImpressions > 0 && nextCount >= served.targetImpressions ? 'completed' : 'active'
+      await db
+        .update(textAds)
+        .set({ impressions: nextCount, status: nextStatus })
+        .where(eq(textAds.id, served.id))
+      valid[0] = { ...served, impressions: nextCount, status: nextStatus }
+    }
+
+    return valid.slice(0, 5)
   } catch {
     return []
   }
@@ -850,12 +902,28 @@ export async function getActiveAds(placement: 'personal' | 'group' | 'fanspage')
 
 export async function getMyAds(): Promise<TextAdItem[]> {
   const user = await requireUser()
-  return db
+  const now = new Date()
+  const rows = await db
     .select()
     .from(textAds)
     .where(eq(textAds.ownerId, user.id))
     .orderBy(desc(textAds.createdAt))
     .limit(50)
+
+  const updated: TextAdItem[] = []
+  for (const row of rows) {
+    if (row.status === 'active') {
+      const expired = row.expiresAt !== null && new Date(row.expiresAt).getTime() <= now.getTime()
+      const hitTarget = row.targetImpressions > 0 && row.impressions >= row.targetImpressions
+      if (expired || hitTarget) {
+        await db.update(textAds).set({ status: 'completed' }).where(eq(textAds.id, row.id))
+        updated.push({ ...row, status: 'completed' })
+        continue
+      }
+    }
+    updated.push(row)
+  }
+  return updated
 }
 
 export async function createTextAd(input: {
@@ -863,6 +931,7 @@ export async function createTextAd(input: {
   body: string
   targetUrl?: string
   placement: 'personal' | 'group' | 'fanspage' | 'all'
+  durationDays?: number
 }) {
   const user = await requireUser()
   const title = input.title.trim().slice(0, 80)
@@ -883,13 +952,27 @@ export async function createTextAd(input: {
     ? input.placement
     : 'all'
 
+  const allowedDurations = [1, 3, 7, 14, 30]
+  const durationDays = allowedDurations.includes(Number(input.durationDays))
+    ? Number(input.durationDays)
+    : 1
+
   const adId = makeId('ad')
   let chargedCost = 0
+  let targetImpressions = 1000
 
   await db.transaction(async (tx) => {
     const [costRow] = await tx.select().from(appSettings).where(eq(appSettings.key, 'ad_cost'))
+    const [targetRow] = await tx.select().from(appSettings).where(eq(appSettings.key, 'ad_target_impressions_per_day'))
+
     const parsedCost = costRow ? Number.parseInt(costRow.value, 10) : 10000
-    chargedCost = Number.isFinite(parsedCost) && parsedCost >= 0 ? parsedCost : 10000
+    const baseCostPerDay = Number.isFinite(parsedCost) && parsedCost >= 0 ? parsedCost : 10000
+
+    const parsedTarget = targetRow ? Number.parseInt(targetRow.value, 10) : 1000
+    const baseTargetPerDay = Number.isFinite(parsedTarget) && parsedTarget >= 1 ? parsedTarget : 1000
+
+    chargedCost = baseCostPerDay * durationDays
+    targetImpressions = baseTargetPerDay * durationDays
 
     await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
     const [wallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
@@ -901,7 +984,7 @@ export async function createTextAd(input: {
           currency: 'IDR',
           maximumFractionDigits: 0,
         }).format(chargedCost)
-        throw new Error(`Saldo tidak mencukupi untuk memasang iklan (biaya ${formatted}). Silakan deposit terlebih dahulu.`)
+        throw new Error(`Saldo tidak mencukupi untuk paket ${durationDays} hari (biaya ${formatted}). Silakan deposit terlebih dahulu.`)
       }
 
       await tx
@@ -916,7 +999,7 @@ export async function createTextAd(input: {
         amount: -chargedCost,
         status: 'completed',
         referenceId: adId,
-        note: `Biaya pemasangan iklan: ${title}`,
+        note: `Biaya iklan (${durationDays} hari / ${targetImpressions.toLocaleString('id-ID')} tayangan): ${title}`,
       })
     }
 
@@ -928,11 +1011,14 @@ export async function createTextAd(input: {
       targetUrl: safeUrl,
       placement,
       cost: chargedCost,
+      durationDays,
+      targetImpressions,
+      impressions: 0,
       status: 'pending',
     })
   })
 
-  return { ok: true, status: 'pending' as const, cost: chargedCost }
+  return { ok: true, status: 'pending' as const, cost: chargedCost, durationDays, targetImpressions }
 }
 
 export async function reviewTextAd(adId: string, decision: 'approve' | 'reject') {
@@ -943,7 +1029,13 @@ export async function reviewTextAd(adId: string, decision: 'approve' | 'reject')
     if (ad.status !== 'pending') throw new Error('Iklan sudah diproses sebelumnya.')
 
     if (decision === 'approve') {
-      await tx.update(textAds).set({ status: 'active' }).where(eq(textAds.id, adId))
+      const now = new Date()
+      const durationMs = Math.max(1, ad.durationDays || 1) * 24 * 60 * 60 * 1000
+      const expiresAt = new Date(now.getTime() + durationMs)
+      await tx
+        .update(textAds)
+        .set({ status: 'active', approvedAt: now, expiresAt })
+        .where(eq(textAds.id, adId))
     } else {
       await tx.update(textAds).set({ status: 'rejected' }).where(eq(textAds.id, adId))
       if (ad.cost > 0) {
@@ -977,6 +1069,7 @@ export async function toggleAdStatus(adId: string) {
   if (!ad || (!isAdmin && ad.ownerId !== user.id)) throw new Error('Iklan tidak ditemukan.')
   if (ad.status === 'pending') throw new Error('Iklan masih menunggu konfirmasi admin.')
   if (ad.status === 'rejected') throw new Error('Iklan yang ditolak tidak dapat diaktifkan.')
+  if (ad.status === 'completed') throw new Error('Masa tayang atau target tayangan iklan sudah selesai.')
 
   const nextStatus = ad.status === 'active' ? 'paused' : 'active'
   await db.update(textAds).set({ status: nextStatus }).where(eq(textAds.id, adId))
