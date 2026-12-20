@@ -22,6 +22,14 @@ const AD_STATUS_LABEL: Record<string, string> = {
   rejected: 'Ditolak',
 }
 
+const AD_DURATION_PACKAGES = [
+  { days: 1, label: '1 Hari' },
+  { days: 3, label: '3 Hari' },
+  { days: 7, label: '1 Minggu (7 Hari)' },
+  { days: 14, label: '2 Minggu (14 Hari)' },
+  { days: 30, label: '1 Bulan (30 Hari)' },
+] as const
+
 function rupiah(n: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
@@ -33,8 +41,13 @@ export function AdminHub({ initial, initialExtRates }: { initial: AdminData; ini
   const [pagePer1kViews, setPagePer1kViews] = useState(String(initialExtRates.pagePer1kViews))
   const [adCost, setAdCost] = useState(String(initial.adCost))
   const [adTargetPerDay, setAdTargetPerDay] = useState(String(initial.adTargetPerDay))
+  const [previewDays, setPreviewDays] = useState<number>(1)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const parsedDailyCost = Math.max(0, Math.floor(Number(adCost) || 0))
+  const parsedDailyTarget = Math.max(1, Math.floor(Number(adTargetPerDay) || 1))
+  const selectedPackage = AD_DURATION_PACKAGES.find((p) => p.days === previewDays) ?? AD_DURATION_PACKAGES[0]
 
   const pendingAds = data.ads.filter((ad) => ad.status === 'pending')
   const reviewedAds = data.ads.filter((ad) => ad.status !== 'pending')
@@ -102,9 +115,75 @@ export function AdminHub({ initial, initialExtRates }: { initial: AdminData; ini
 
         <form className="hc-card hc-field-stack" onSubmit={(e) => void saveAdCost(e)}>
           <h3>Pengaturan Biaya Iklan</h3>
-          <p className="hc-muted">Biaya ini otomatis dipotong dari saldo pengguna saat mengajukan iklan. Isi 0 jika ingin gratis.</p>
+          <p className="hc-muted">Tarif harian otomatis menghitung biaya dan target tayangan untuk semua paket durasi (default Rp10.000 untuk 1.000 tayangan per 1 hari). Isi 0 jika ingin gratis.</p>
           <label>Biaya Iklan per Hari (Rp)<input type="number" min={0} value={adCost} onChange={(e) => setAdCost(e.target.value)} required /></label>
           <label>Target Tayangan per Hari<input type="number" min={1} value={adTargetPerDay} onChange={(e) => setAdTargetPerDay(e.target.value)} required /></label>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12, borderRadius: 12, border: '1px solid var(--border, #e2e8f0)', background: 'rgba(15, 118, 110, 0.04)' }}>
+            <strong style={{ fontSize: 13 }}>Simulasi Paket Durasi Iklan</strong>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {AD_DURATION_PACKAGES.map((pkg) => {
+                const active = pkg.days === previewDays
+                return (
+                  <button
+                    key={pkg.days}
+                    type="button"
+                    onClick={() => setPreviewDays(pkg.days)}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 999,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      border: active ? '1px solid #0f766e' : '1px solid var(--border, #cbd5e1)',
+                      background: active ? '#0f766e' : '#ffffff',
+                      color: active ? '#ffffff' : '#0f172a',
+                    }}
+                  >
+                    {pkg.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            <div style={{ fontSize: 13, color: '#0f172a', padding: '8px 10px', borderRadius: 8, background: '#ffffff', border: '1px solid var(--border, #e2e8f0)' }}>
+              Paket <strong>{selectedPackage.label}</strong>: Biaya <strong>{parsedDailyCost === 0 ? 'Gratis' : rupiah(parsedDailyCost * selectedPackage.days)}</strong> · Target <strong>{(parsedDailyTarget * selectedPackage.days).toLocaleString('id-ID')} tayangan</strong>
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border, #e2e8f0)' }}>
+                    <th style={{ padding: '6px 8px' }}>Paket Durasi</th>
+                    <th style={{ padding: '6px 8px' }}>Biaya Otomatis</th>
+                    <th style={{ padding: '6px 8px' }}>Target Tayangan</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {AD_DURATION_PACKAGES.map((pkg) => {
+                    const active = pkg.days === previewDays
+                    return (
+                      <tr
+                        key={pkg.days}
+                        onClick={() => setPreviewDays(pkg.days)}
+                        style={{
+                          cursor: 'pointer',
+                          borderBottom: '1px solid var(--border, #f1f5f9)',
+                          background: active ? 'rgba(15, 118, 110, 0.08)' : 'transparent',
+                          fontWeight: active ? 600 : 400,
+                        }}
+                      >
+                        <td style={{ padding: '6px 8px' }}>{pkg.label}</td>
+                        <td style={{ padding: '6px 8px' }}>{parsedDailyCost === 0 ? 'Gratis' : rupiah(parsedDailyCost * pkg.days)}</td>
+                        <td style={{ padding: '6px 8px' }}>{(parsedDailyTarget * pkg.days).toLocaleString('id-ID')} tayangan</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Pengaturan Iklan</button>
         </form>
 

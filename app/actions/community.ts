@@ -30,9 +30,11 @@ export type FeedPost = {
   id: string
   authorId: string
   authorName: string
+  authorImage: string | null
   pageId: string | null
   pageName: string | null
   pageSlug: string | null
+  pageAvatarUrl: string | null
   body: string
   createdAt: Date
   attachment: { id: string; filename: string; contentType: string; byteSize: number } | null
@@ -58,9 +60,11 @@ export async function getCommunityData() {
     id: posts.id,
     authorId: posts.authorId,
     authorName: users.name,
+    authorImage: users.image,
     pageId: posts.pageId,
     pageName: communityPages.name,
     pageSlug: communityPages.slug,
+    pageAvatarUrl: communityPages.avatarUrl,
     body: posts.body,
     createdAt: posts.createdAt,
     attachmentId: attachments.id,
@@ -100,9 +104,11 @@ export async function getCommunityData() {
     id: post.id,
     authorId: post.authorId,
     authorName: post.authorName,
+    authorImage: post.authorImage ?? null,
     pageId: post.pageId,
     pageName: post.pageName,
     pageSlug: post.pageSlug,
+    pageAvatarUrl: post.pageAvatarUrl ?? null,
     body: post.body,
     createdAt: post.createdAt,
     attachment: post.attachmentId && post.attachmentName && post.attachmentType
@@ -194,6 +200,7 @@ export type PageSearchResult = {
   name: string
   slug: string
   description: string
+  avatarUrl: string
   privacy: string
   followerCount: number
   isFollowing: boolean
@@ -245,6 +252,7 @@ export async function searchPagesByName(query: string): Promise<PageSearchResult
       name: p.name,
       slug: p.slug,
       description: p.description,
+      avatarUrl: p.avatarUrl,
       privacy: p.privacy,
       followerCount: countMap.get(p.id) ?? 0,
       isFollowing: followSet.has(p.id),
@@ -273,9 +281,11 @@ export async function getPageByShareToken(token: string) {
       id: posts.id,
       authorId: posts.authorId,
       authorName: users.name,
+      authorImage: users.image,
       pageId: posts.pageId,
       pageName: communityPages.name,
       pageSlug: communityPages.slug,
+      pageAvatarUrl: communityPages.avatarUrl,
       body: posts.body,
       createdAt: posts.createdAt,
       attachmentId: attachments.id,
@@ -307,9 +317,11 @@ export async function getPageByShareToken(token: string) {
       id: post.id,
       authorId: post.authorId,
       authorName: post.authorName,
+      authorImage: post.authorImage ?? null,
       pageId: post.pageId,
       pageName: post.pageName,
       pageSlug: post.pageSlug,
+      pageAvatarUrl: post.pageAvatarUrl ?? null,
       body: post.body,
       createdAt: post.createdAt,
       attachment: post.attachmentId && post.attachmentName && post.attachmentType
