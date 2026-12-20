@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from 'react'
 import { Gift, Send, X } from 'lucide-react'
 import { sendGiftByUserId } from '@/app/actions/features'
+import { formatActionError } from '@/lib/action-error'
 
 const GIFTS = [
   { id: 'Kopi', label: '☕ Kopi' },
@@ -53,6 +54,10 @@ export function GroupGiftModal({
         note,
         targetLabel: `${targetKind === 'grup' ? 'Grup' : 'Halaman'} ${targetName}`,
       })
+      if (!res.ok) {
+        setError(res.error)
+        return
+      }
       await onSent?.({
         giftLabel: res.giftLabel,
         amount: res.amount,
@@ -60,7 +65,7 @@ export function GroupGiftModal({
       })
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengirim gift.')
+      setError(formatActionError(err, 'Gagal mengirim gift. Silakan periksa saldo Anda dan coba lagi.'))
     } finally {
       setBusy(false)
     }

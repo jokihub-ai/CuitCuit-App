@@ -1223,70 +1223,83 @@ export async function sendGiftByUserId(input: {
   giftLabel?: string
   note?: string
   targetLabel?: string
-}) {
-  const user = await requireUser()
-  const amount = Math.floor(Number(input.amount))
-  if (!Number.isFinite(amount) || amount < 100) {
-    throw new Error('Minimal nominal gift Rp100.')
-  }
-  const recipientId = (input.recipientId ?? '').trim()
-  if (!recipientId) throw new Error('Penerima gift wajib dipilih.')
-  if (recipientId === user.id) throw new Error('Tidak dapat mengirim gift ke diri sendiri.')
-
-  const [recipient] = await db
-    .select({ id: users.id, name: users.name, email: users.email })
-    .from(users)
-    .where(eq(users.id, recipientId))
-    .limit(1)
-  if (!recipient) throw new Error('Pengguna penerima tidak ditemukan.')
-
-  const giftLabel = (input.giftLabel || 'Kopi').trim().slice(0, 30)
-  const label = `Gift ${giftLabel}`
-
-  await db.transaction(async (tx) => {
-    await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
-    await tx.insert(wallets).values({ userId: recipient.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
-
-    const [senderWallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
-    if (!senderWallet || senderWallet.balance < amount) {
-      throw new Error('Saldo tidak mencukupi. Silakan deposit di menu Dompet terlebih dahulu.')
+}): Promise<
+  | { ok: true; recipientName: string; giftLabel: string; amount: number }
+  | { ok: false; error: string }
+> {
+  try {
+    const user = await requireUser()
+    const amount = Math.floor(Number(input.amount))
+    if (!Number.isFinite(amount) || amount < 100) {
+      return { ok: false, error: 'Minimal nominal gift Rp100.' }
     }
+    const recipientId = (input.recipientId ?? '').trim()
+    if (!recipientId) return { ok: false, error: 'Penerima gift wajib dipilih.' }
+    if (recipientId === user.id) return { ok: false, error: 'Tidak dapat mengirim gift ke diri sendiri.' }
 
-    await tx
-      .update(wallets)
-      .set({ balance: sql`${wallets.balance} - ${amount}`, updatedAt: new Date() })
-      .where(eq(wallets.userId, user.id))
+    const [recipient] = await db
+      .select({ id: users.id, name: users.name, email: users.email })
+      .from(users)
+      .where(eq(users.id, recipientId))
+      .limit(1)
+    if (!recipient) return { ok: false, error: 'Pengguna penerima tidak ditemukan.' }
 
-    await tx
-      .update(wallets)
-      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
-      .where(eq(wallets.userId, recipient.id))
+    const giftLabel = (input.giftLabel || 'Kopi').trim().slice(0, 30)
+    const label = `Gift ${giftLabel}`
 
-    const suffix = input.note?.trim() ? ` — ${input.note.trim().slice(0, 120)}` : ''
-    const targetDesc = input.targetLabel?.trim() ? ` (${input.targetLabel.trim().slice(0, 80)})` : ''
-    await tx.insert(walletTransactions).values([
-      {
-        id: makeId('tx'),
-        userId: user.id,
-        type: 'gift_out',
-        amount: -amount,
-        status: 'completed',
-        referenceId: recipient.id,
-        destination: recipient.email,
-        note: `${label} ke ${recipient.name}${targetDesc}${suffix}`,
-      },
-      {
-        id: makeId('tx'),
-        userId: recipient.id,
-        type: 'gift_in',
-        amount,
-        status: 'completed',
-        referenceId: user.id,
-        destination: user.email,
-        note: `${label} dari ${user.name}${targetDesc}${suffix}`,
-      },
-    ])
-  })
+    const txErr = await db.transaction(async (tx) => {
+      await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+      await tx.insert(wallets).values({ userId: recipient.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
 
-  return { ok: true, recipientName: recipient.name, giftLabel, amount }
+      const [senderWallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
+      if (!senderWallet || senderWallet.balance < amount) {
+        return 'Saldo tidak mencukupi. Silakan deposit di menu Dompet terlebih dahulu.'
+      }
+
+      await tx
+        .update(wallets)
+        .set({ balance: sql`${wallets.balance} - ${amount}`, updatedAt: new Date() })
+        .where(eq(wallets.userId, user.id))
+
+      await tx
+        .update(wallets)
+        .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
+        .where(eq(wallets.userId, recipient.id))
+
+      const suffix = input.note?.trim() ? ` — ${input.note.trim().slice(0, 120)}` : ''
+      const targetDesc = input.targetLabel?.trim() ? ` (${input.targetLabel.trim().slice(0, 80)})` : ''
+      await tx.insert(walletTransactions).values([
+        {
+          id: makeId('tx'),
+          userId: user.id,
+          type: 'gift_out',
+          amount: -amount,
+          status: 'completed',
+          referenceId: recipient.id,
+          destination: recipient.email,
+          note: `${label} ke ${recipient.name}${targetDesc}${suffix}`,
+        },
+        {
+          id: makeId('tx'),
+          userId: recipient.id,
+          type: 'gift_in',
+          amount,
+          status: 'completed',
+          referenceId: user.id,
+          destination: user.email,
+          note: `${label} dari ${user.name}${targetDesc}${suffix}`,
+        },
+      ])
+      return null
+    })
+
+    if (txErr) return { ok: false, error: txErr }
+    return { ok: true, recipientName: recipient.name, giftLabel, amount }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : ''
+    if (message.includes('masuk terlebih dahulu')) {
+      return { ok: false, error: message }
+    }
+    return { ok: false, error: 'Gagal mengirim gift. Silakan coba lagi.' }
+  }
 }

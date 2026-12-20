@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react'
 import Link from 'next/link'
 import { ArrowDownLeft, ArrowUpRight, Gift, Lock, Plus, QrCode, Send, Settings, Sparkles, Wallet } from 'lucide-react'
 import { MyGiftQrCard } from '@/components/my-gift-qr-card'
+import { formatActionError } from '@/lib/action-error'
 import { AppRail } from '@/components/app-rail'
 import {
   claimDailyLoginCommission,

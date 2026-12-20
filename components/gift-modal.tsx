@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react'
 import { Gift, QrCode, Send, X } from 'lucide-react'
 import { QrScannerModal } from '@/components/qr-scanner-modal'
 import { sendGiftByUserId } from '@/app/actions/features'
+import { formatActionError } from '@/lib/action-error'
 
 const GIFTS = [
   { id: 'Kopi', label: '☕ Kopi' },
@@ -47,10 +48,14 @@ export function GiftModal({
         giftLabel,
         note,
       })
+      if (!res.ok) {
+        setError(res.error)
+        return
+      }
       await onSent?.({ giftLabel: res.giftLabel, amount: res.amount, note: note.trim() })
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengirim gift.')
+      setError(formatActionError(err, 'Gagal mengirim gift. Silakan periksa saldo Anda dan coba lagi.'))
     } finally {
       setBusy(false)
     }

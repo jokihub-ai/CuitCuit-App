@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ArrowLeft, Gift, Send, Wallet } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import { sendGiftByUserId } from '@/app/actions/features'
+import { formatActionError } from '@/lib/action-error'
 
 const GIFT_PRESETS = [
   { label: 'Kopi', amount: 5000, emoji: '☕' },
@@ -49,17 +50,21 @@ export function QrGiftPage({
     setMsg('')
     setError('')
     try {
-      await sendGiftByUserId({
+      const res = await sendGiftByUserId({
         recipientId: recipient.id,
         amount: numericAmount,
         giftLabel,
         note: note.trim() || undefined,
       })
+      if (!res.ok) {
+        setError(res.error)
+        return
+      }
       setBalance((prev) => Math.max(0, prev - numericAmount))
       setNote('')
       setMsg(`Gift ${giftLabel} sebesar ${rupiah(numericAmount)} berhasil dikirim ke ${recipient.name}!`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengirim gift.')
+      setError(formatActionError(err, 'Gagal mengirim gift. Silakan periksa saldo Anda dan coba lagi.'))
     } finally {
       setBusy(false)
     }
