@@ -519,9 +519,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
     box-shadow: 0 -4px 20px rgba(23, 49, 46, 0.06);
   }
 
-  /* Hide bottom nav while inside an active chat so composer sits cleanly at bottom */
+  /* Keep bottom nav visible on all mobile screens including active chats, groups, and pages */
   .has-active-chat .mobile-bottom-nav {
-    display: none;
+    display: grid;
   }
 
   .mobile-nav-item {
@@ -3034,6 +3034,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   }
   .composer-tool:first-child {
     display: grid;
+  }
+}
+
+@media (max-width: 720px) {
+  .chat-app.has-active-chat .chat-panel {
+    padding-bottom: calc(62px + env(safe-area-inset-bottom, 0px));
   }
 }
 

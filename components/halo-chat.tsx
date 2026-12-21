@@ -1132,34 +1132,38 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
         const isMuted = mutedIds.includes(actionChat.id)
         const isBlocked = blockedIds.includes(actionChat.peerId)
         return (
-          <div className="msg-action-backdrop" role="dialog" aria-modal="true" aria-label={`Aksi untuk ${actionChat.peerName}`} onClick={() => setActionChat(null)}>
-            <div className="msg-action-sheet" onClick={(e) => e.stopPropagation()}>
-              <div className="msg-action-preview" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Avatar name={actionChat.peerName} image={actionChat.peerImage} small online={actionChat.peerOnline} />
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <strong>{actionChat.peerName}</strong>
-                  <span style={{ display: 'block', fontSize: 11, opacity: 0.75 }}>
-                    {actionChat.peerOnline ? 'Sedang aktif' : 'Tidak aktif'}
-                    {isMuted ? ' · Disenyapkan' : ''}
-                    {isBlocked ? ' · Diblokir' : ''}
-                  </span>
-                </div>
-              </div>
-              <div className="msg-action-list">
+          <div
+            className="msg-action-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Aksi untuk ${actionChat.peerName}`}
+            onClick={() => setActionChat(null)}
+          >
+            <div className="msg-action-popup" onClick={(e) => e.stopPropagation()}>
+              <p className="msg-action-preview">
+                {actionChat.peerName}
+                {isMuted ? ' · Silent' : ''}
+                {isBlocked ? ' · Diblokir' : ''}
+              </p>
+              <div className="message-icon-actions is-compact" role="toolbar" aria-label="Aksi kontak">
                 <button
                   type="button"
-                  className="msg-action-item"
+                  className="msg-icon-btn"
+                  title="Profil Publik"
+                  aria-label="Profil Publik"
                   onClick={() => {
                     const pid = actionChat.peerId
                     setActionChat(null)
                     setProfileUserId(pid)
                   }}
                 >
-                  <User size={16} /> <span>Profil Publik</span>
+                  <User size={16} />
                 </button>
                 <button
                   type="button"
-                  className="msg-action-item"
+                  className="msg-icon-btn"
+                  title={isMuted ? 'Aktifkan Suara' : 'Silent'}
+                  aria-label={isMuted ? 'Aktifkan Suara' : 'Silent'}
                   onClick={async () => {
                     const cid = actionChat.id
                     const pname = actionChat.peerName
@@ -1173,11 +1177,13 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                     }
                   }}
                 >
-                  {isMuted ? <Volume2 size={16} /> : <VolumeX size={16} />} <span>{isMuted ? 'Aktifkan Suara' : 'Silent'}</span>
+                  {isMuted ? <Volume2 size={16} /> : <VolumeX size={16} />}
                 </button>
                 <button
                   type="button"
-                  className="msg-action-item is-danger"
+                  className="msg-icon-btn"
+                  title="Hapus riwayat pesan"
+                  aria-label="Hapus riwayat pesan"
                   onClick={async () => {
                     const cid = actionChat.id
                     const pname = actionChat.peerName
@@ -1193,11 +1199,14 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                     }
                   }}
                 >
-                  <Trash2 size={16} /> <span>Hapus</span>
+                  <Trash2 size={16} />
                 </button>
                 <button
                   type="button"
-                  className="msg-action-item is-danger"
+                  className="msg-icon-btn"
+                  title={isBlocked ? 'Buka Blokir' : 'Blokir'}
+                  aria-label={isBlocked ? 'Buka Blokir' : 'Blokir'}
+                  style={isBlocked ? { color: '#dc2626' } : undefined}
                   onClick={async () => {
                     const pid = actionChat.peerId
                     const pname = actionChat.peerName
@@ -1211,10 +1220,16 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                     }
                   }}
                 >
-                  <Ban size={16} /> <span>{isBlocked ? 'Buka Blokir' : 'Blokir'}</span>
+                  <Ban size={16} />
                 </button>
-                <button type="button" className="msg-action-item msg-action-cancel" onClick={() => setActionChat(null)}>
-                  <X size={16} /> <span>Batal</span>
+                <button
+                  type="button"
+                  className="msg-icon-btn"
+                  title="Tutup"
+                  aria-label="Tutup"
+                  onClick={() => setActionChat(null)}
+                >
+                  <X size={16} />
                 </button>
               </div>
             </div>
