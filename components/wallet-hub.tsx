@@ -2,17 +2,19 @@
 
 import { type FormEvent, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Coins, Gift, Lock, Plus, QrCode, Send, Settings, Sparkles, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Check, Coins, Copy, Gift, Headphones, Lock, Plus, QrCode, Send, Settings, Sparkles, Wallet, X } from 'lucide-react'
 import { BankPicker } from '@/components/bank-picker'
 import { MyGiftQrCard } from '@/components/my-gift-qr-card'
 import { formatActionError } from '@/lib/action-error'
 import { AppRail } from '@/components/app-rail'
 import {
   claimDailyLoginCommission,
+  getDepositDestinationSettings,
   getWalletOverview,
   requestDeposit,
   requestWithdraw,
   sendTransferOrGift,
+  type DepositDestinationSettings,
 } from '@/app/actions/features'
 import {
   convertBalance,
@@ -42,6 +44,17 @@ function koin(n: number) {
   return `${Math.round(n).toLocaleString('id-ID')} Koin`
 }
 
+function getTxStatusMeta(status: string): { label: string; bg: string; color: string; border: string } {
+  const s = status.toLowerCase()
+  if (s === 'completed' || s === 'approved' || s === 'success') {
+    return { label: 'Selesai', bg: '#dcfce7', color: '#166534', border: '#86efac' }
+  }
+  if (s === 'rejected' || s === 'cancelled' || s === 'canceled' || s === 'failed') {
+    return { label: s === 'rejected' ? 'Batal / Ditolak' : 'Batal', bg: '#fee2e2', color: '#991b1b', border: '#fca5a5' }
+  }
+  return { label: 'Pending', bg: '#fef3c7', color: '#92400e', border: '#fcd34d' }
+}
+
 export function WalletHub({
   initial,
   initialEligibility,
@@ -63,11 +76,20 @@ export function WalletHub({
   const [busy, setBusy] = useState(false)
 
   const [coinBalance, setCoinBalance] = useState(0)
+  const [coinRate, setCoinRate] = useState(COIN_TO_IDR_RATE)
   const [coinTransactions, setCoinTransactions] = useState<CoinTransaction[]>([])
   const [depAmount, setDepAmount] = useState('50000')
   const [depMethod, setDepMethod] = useState('Transfer Bank / QRIS')
   const [depNote, setDepNote] = useState('')
-  const [convDir, setConvDir] = useState<'coin_to_idr' | 'idr_to_coin'>('coin_to_idr')
+  const [depDest, setDepDest] = useState<DepositDestinationSettings>({
+    bankName: '',
+    accountNumber: '',
+    accountHolder: '',
+    supportContact: '',
+  })
+  const [submittedDeposit, setSubmittedDeposit] = useState<{ amount: number; method: string; note: string } | null>(null)
+  const [copiedRek, setCopiedRek] = useState(false)
+  const [convDir, setConvDir] = useState<'coin_to_idr' | 'idr_to_coin'>('idr_to_coin')
   const [convAmount, setConvAmount] = useState('')
 
   const [wdAmount, setWdAmount] = useState('')
@@ -94,6 +116,7 @@ export function WalletHub({
     setElig(e)
     setBanks(b)
     setCoinBalance(c.coinBalance)
+    if (c.coinToIdrRate > 0) setCoinRate(c.coinToIdrRate)
     setCoinTransactions(c.transactions)
     if (!selectedBankId && b[0]) setSelectedBankId(b[0].id)
   }
@@ -102,8 +125,12 @@ export function WalletHub({
     void getMyCoinOverview()
       .then((c) => {
         setCoinBalance(c.coinBalance)
+        if (c.coinToIdrRate > 0) setCoinRate(c.coinToIdrRate)
         setCoinTransactions(c.transactions)
       })
+      .catch(() => undefined)
+    void getDepositDestinationSettings()
+      .then((d) => setDepDest(d))
       .catch(() => undefined)
   }, [])
 
@@ -130,8 +157,12 @@ export function WalletHub({
     }
     void run(async () => {
       await requestDeposit({ amount, method: depMethod, note: depNote })
+      const latestDest = await getDepositDestinationSettings().catch(() => depDest)
+      setDepDest(latestDest)
+      setSubmittedDeposit({ amount, method: depMethod, note: depNote })
       setDepNote('')
-      return `Permintaan deposit ${rupiah(amount)} dikirim. Setelah disetujui admin, saldo Rupiah langsung masuk.`
+      setCopiedRek(false)
+      return `Permintaan deposit ${rupiah(amount)} dibuat. Silakan transfer ke rekening tujuan di bawah ini.`
     })
   }
 
@@ -429,6 +460,83 @@ export function WalletHub({
         )}
 
         {tab === 'deposit' && (
+          <div className="hc-stack">
+          {submittedDeposit && (
+            <div
+              className="hc-card hc-field-stack"
+              style={{
+                border: '2px solid var(--primary)',
+                background: 'var(--card)',
+                color: 'var(--foreground)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <h3 style={{ margin: 0, color: 'var(--primary)' }}>Instruksi Transfer Deposit</h3>
+                <button
+                  type="button"
+                  className="hc-btn-small"
+                  onClick={() => setSubmittedDeposit(null)}
+                  aria-label="Tutup instruksi deposit"
+                >
+                  <X size={14} /> Tutup
+                </button>
+              </div>
+              <p className="hc-muted" style={{ margin: 0 }}>
+                Silakan transfer tepat sebesar <strong>{rupiah(submittedDeposit.amount)}</strong> ke rekening tujuan berikut agar segera dikonfirmasi admin:
+              </p>
+              <div
+                style={{
+                  display: 'grid',
+                  gap: 10,
+                  padding: '12px 14px',
+                  borderRadius: 12,
+                  border: '1px solid var(--border)',
+                  background: 'var(--background)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span className="hc-muted">Bank / E-Wallet</span>
+                  <strong>{depDest.bankName || 'Belum diatur admin'}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span className="hc-muted">Nomor Rekening</span>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <strong style={{ fontSize: 16, letterSpacing: '0.03em' }}>
+                      {depDest.accountNumber || 'Belum diatur admin'}
+                    </strong>
+                    {depDest.accountNumber && (
+                      <button
+                        type="button"
+                        className="hc-btn-small"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(depDest.accountNumber)
+                          setCopiedRek(true)
+                          setTimeout(() => setCopiedRek(false), 2000)
+                        }}
+                      >
+                        {copiedRek ? <><Check size={13} /> Disalin</> : <><Copy size={13} /> Salin</>}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span className="hc-muted">Nama Penerima</span>
+                  <strong>{depDest.accountHolder || 'Belum diatur admin'}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--border)' }}>
+                  <span className="hc-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <Headphones size={14} /> Kontak Support
+                  </span>
+                  <strong>{depDest.supportContact || 'Menu Bantuan / Support'}</strong>
+                </div>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <Link href="/support" className="hc-btn-small" style={{ textDecoration: 'none' }}>
+                  <Headphones size={14} /> Hubungi Support
+                </Link>
+              </div>
+            </div>
+          )}
           <form className="hc-card hc-field-stack" onSubmit={handleDeposit}>
             <h3><Wallet size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Deposit Saldo (Rupiah)</h3>
             <p className="hc-muted" style={{ margin: 0 }}>
@@ -452,9 +560,10 @@ export function WalletHub({
             <label>Metode pembayaran<input value={depMethod} onChange={(e) => setDepMethod(e.target.value)} required /></label>
             <label>Catatan / Nomor referensi<input placeholder="Opsional" value={depNote} onChange={(e) => setDepNote(e.target.value)} /></label>
             <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}>
-              Kirim Permintaan Deposit ({rupiah(Math.max(0, Math.floor(Number(depAmount) || 0)))})
+              Deposit
             </button>
           </form>
+          </div>
         )}
 
         {tab === 'withdraw' && (
@@ -462,22 +571,22 @@ export function WalletHub({
           <form className="hc-card hc-field-stack" onSubmit={handleConvert}>
             <h3><ArrowLeftRight size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Konversi Koin ↔ Rupiah (Instan)</h3>
             <p className="hc-muted" style={{ margin: 0 }}>
-              Saldo Rupiah: <strong>{rupiah(data.balance)}</strong> · Saldo Koin (Gift): <strong>{koin(coinBalance)}</strong> · Kurs tetap: <strong>1 Koin = Rp{COIN_TO_IDR_RATE}</strong>.
+              Saldo Rupiah: <strong>{rupiah(data.balance)}</strong> · Saldo Koin (Gift): <strong>{koin(coinBalance)}</strong> · Kurs tetap: <strong>1 Koin = Rp{coinRate.toLocaleString('id-ID')}</strong>.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              <button
-                type="button"
-                className={convDir === 'coin_to_idr' ? 'hc-btn-primary' : 'hc-btn-small'}
-                onClick={() => { setConvDir('coin_to_idr'); setConvAmount('') }}
-              >
-                Koin → Rupiah
-              </button>
               <button
                 type="button"
                 className={convDir === 'idr_to_coin' ? 'hc-btn-primary' : 'hc-btn-small'}
                 onClick={() => { setConvDir('idr_to_coin'); setConvAmount('') }}
               >
                 Rupiah → Koin
+              </button>
+              <button
+                type="button"
+                className={convDir === 'coin_to_idr' ? 'hc-btn-primary' : 'hc-btn-small'}
+                onClick={() => { setConvDir('coin_to_idr'); setConvAmount('') }}
+              >
+                Koin → Rupiah
               </button>
             </div>
             {convDir === 'coin_to_idr' ? (
@@ -487,7 +596,7 @@ export function WalletHub({
                   <input type="number" min={1} max={Math.max(1, coinBalance)} value={convAmount} onChange={(e) => setConvAmount(e.target.value)} placeholder="Contoh: 100" required />
                 </label>
                 <div style={{ fontSize: 13, padding: '8px 12px', borderRadius: 10, background: 'rgba(15, 118, 110, 0.06)', border: '1px solid var(--border, #e2e8f0)' }}>
-                  Hasil konversi: <strong>{rupiah(Math.max(0, Math.floor(Number(convAmount) || 0)) * COIN_TO_IDR_RATE)}</strong> langsung masuk ke Saldo Rupiah.
+                  Hasil konversi: <strong>{rupiah(Math.max(0, Math.floor(Number(convAmount) || 0)) * coinRate)}</strong> langsung masuk ke Saldo Rupiah.
                 </div>
                 <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy || coinBalance < 1}>
                   Konversi ke Rupiah
@@ -496,13 +605,13 @@ export function WalletHub({
             ) : (
               <>
                 <label>
-                  Nominal Rupiah yang Dikonversi (min. Rp{COIN_TO_IDR_RATE})
-                  <input type="number" min={COIN_TO_IDR_RATE} step={COIN_TO_IDR_RATE} max={Math.max(COIN_TO_IDR_RATE, data.balance)} value={convAmount} onChange={(e) => setConvAmount(e.target.value)} placeholder="Contoh: 1000" required />
+                  Nominal Rupiah yang Dikonversi (min. Rp{coinRate.toLocaleString('id-ID')})
+                  <input type="number" min={coinRate} step={coinRate} max={Math.max(coinRate, data.balance)} value={convAmount} onChange={(e) => setConvAmount(e.target.value)} placeholder="Contoh: 1000" required />
                 </label>
                 <div style={{ fontSize: 13, padding: '8px 12px', borderRadius: 10, background: 'rgba(15, 118, 110, 0.06)', border: '1px solid var(--border, #e2e8f0)' }}>
-                  Hasil konversi: <strong>{koin(Math.floor(Math.max(0, Math.floor(Number(convAmount) || 0)) / COIN_TO_IDR_RATE))}</strong> langsung masuk ke Saldo Koin (Gift).
+                  Hasil konversi: <strong>{koin(Math.floor(Math.max(0, Math.floor(Number(convAmount) || 0)) / coinRate))}</strong> langsung masuk ke Saldo Koin (Gift).
                 </div>
-                <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy || data.balance < COIN_TO_IDR_RATE}>
+                <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy || data.balance < coinRate}>
                   Konversi ke Koin
                 </button>
               </>
@@ -569,9 +678,27 @@ export function WalletHub({
                 <li key={t.id} className="hc-list-row">
                   <div>
                     <strong>{t.type === 'deposit_coin' ? `Top Up ${t.packageName || 'Koin'}` : t.type === 'gift_coin_out' ? `Kirim ${t.packageName || 'Gift Koin'}` : t.type === 'gift_coin_in' ? `Terima ${t.packageName || 'Gift Koin'}` : t.type === 'convert_to_idr' ? 'Konversi Koin → Rupiah' : t.type === 'convert_to_coin' ? 'Konversi Rupiah → Koin' : 'Penarikan Koin'}</strong>
-                    <div className="hc-muted">
-                      {rupiah(t.amountIdr)} · {t.method} · Status: {t.status === 'completed' ? 'Selesai' : t.status === 'rejected' ? 'Ditolak' : 'Menunggu Admin'}
-                    </div>
+                    {(() => {
+                      const sm = getTxStatusMeta(t.status)
+                      return (
+                        <div className="hc-muted" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                          <span>{rupiah(t.amountIdr)} · {t.method}</span>
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 700,
+                              padding: '2px 8px',
+                              borderRadius: 999,
+                              background: sm.bg,
+                              color: sm.color,
+                              border: `1px solid ${sm.border}`,
+                            }}
+                          >
+                            {sm.label}
+                          </span>
+                        </div>
+                      )
+                    })()}
                   </div>
                   <span className={t.coins >= 0 ? 'hc-amt-pos' : 'hc-amt-neg'}>
                     {t.coins >= 0 ? '+' : ''}{t.coins.toLocaleString('id-ID')} Koin
@@ -592,7 +719,27 @@ export function WalletHub({
                 <li key={t.id} className="hc-list-row">
                   <div>
                     <strong>{t.note || t.type}</strong>
-                    <div className="hc-muted">{t.method ? `${t.method} · ` : ''}Status: {t.status}</div>
+                    {(() => {
+                      const sm = getTxStatusMeta(t.status)
+                      return (
+                        <div className="hc-muted" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                          {t.method ? <span>{t.method}</span> : null}
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 700,
+                              padding: '2px 8px',
+                              borderRadius: 999,
+                              background: sm.bg,
+                              color: sm.color,
+                              border: `1px solid ${sm.border}`,
+                            }}
+                          >
+                            {sm.label}
+                          </span>
+                        </div>
+                      )
+                    })()}
                   </div>
                   <span className={t.amount >= 0 ? 'hc-amt-pos' : 'hc-amt-neg'}>
                     {t.amount >= 0 ? '+' : ''}{rupiah(t.amount)}

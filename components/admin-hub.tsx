@@ -1,6 +1,6 @@
 'use client'
 
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Coins, Film, Inbox, Megaphone, Settings, ShieldCheck } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
@@ -9,7 +9,9 @@ import { AdminCoinPanel } from '@/components/admin-coin-panel'
 import { AdminVideoAdsPanel } from '@/components/admin-video-ads-panel'
 import {
   getAdminOverview,
+  getDepositDestinationSettings,
   updateAdCost,
+  updateDepositDestinationSettings,
 } from '@/app/actions/features'
 import { updateSupportContact, type SupportContactInfo } from '@/app/actions/support'
 import { updateExtendedAdminRates } from '@/app/actions/upgrades'
@@ -66,6 +68,22 @@ export function AdminHub({
   const [supportHours, setSupportHours] = useState(initialSupport.hours)
   const [supportNote, setSupportNote] = useState(initialSupport.note)
   const [msg, setMsg] = useState('')
+  const [depBankName, setDepBankName] = useState('')
+  const [depAccountNumber, setDepAccountNumber] = useState('')
+  const [depAccountHolder, setDepAccountHolder] = useState('')
+  const [depSupportContact, setDepSupportContact] = useState('')
+  const [depSaving, setDepSaving] = useState(false)
+
+  useEffect(() => {
+    void getDepositDestinationSettings()
+      .then((s) => {
+        setDepBankName(s.bankName)
+        setDepAccountNumber(s.accountNumber)
+        setDepAccountHolder(s.accountHolder)
+        setDepSupportContact(s.supportContact)
+      })
+      .catch(() => undefined)
+  }, [])
   const [busy, setBusy] = useState(false)
   const [adminTab, setAdminTab] = useState<'general' | 'deposit' | 'text-ads' | 'video-ads' | 'promo'>('general')
 
@@ -210,6 +228,50 @@ export function AdminHub({
           <label>Jam Layanan<input type="text" value={supportHours} onChange={(e) => setSupportHours(e.target.value)} placeholder="Senin–Jumat, 09.00–17.00 WIB" /></label>
           <label>Catatan Bantuan<textarea rows={2} value={supportNote} onChange={(e) => setSupportNote(e.target.value)} placeholder="Pesan singkat untuk pengguna yang membutuhkan bantuan." /></label>
           <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Kontak Support</button>
+        </form>
+
+        <form
+          className="hc-card hc-field-stack"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            setDepSaving(true)
+            setMsg('')
+            try {
+              await updateDepositDestinationSettings({
+                bankName: depBankName,
+                accountNumber: depAccountNumber,
+                accountHolder: depAccountHolder,
+                supportContact: depSupportContact,
+              })
+              setMsg('Rekening tujuan deposit berhasil disimpan.')
+            } catch (err) {
+              setMsg(err instanceof Error ? err.message : 'Gagal menyimpan rekening tujuan deposit.')
+            } finally {
+              setDepSaving(false)
+            }
+          }}
+        >
+          <h3>Rekening Tujuan Deposit</h3>
+          <p className="hc-muted" style={{ margin: 0 }}>
+            Informasi ini akan ditampilkan kepada pengguna setelah menekan tombol <strong>Deposit</strong>.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+            <label>Bank / E-Wallet
+              <input value={depBankName} onChange={(e) => setDepBankName(e.target.value)} placeholder="Contoh: BCA" required />
+            </label>
+            <label>Nomor Rekening
+              <input value={depAccountNumber} onChange={(e) => setDepAccountNumber(e.target.value)} placeholder="Contoh: 1234567890" required />
+            </label>
+            <label>Nama Penerima
+              <input value={depAccountHolder} onChange={(e) => setDepAccountHolder(e.target.value)} placeholder="Contoh: PT CuitCuit Indonesia" required />
+            </label>
+            <label>Kontak Support
+              <input value={depSupportContact} onChange={(e) => setDepSupportContact(e.target.value)} placeholder="Contoh: WhatsApp 0812-xxxx-xxxx" required />
+            </label>
+          </div>
+          <button type="submit" className="hc-btn-primary hc-self-start" disabled={depSaving}>
+            Simpan Rekening Deposit
+          </button>
         </form>
 
         </div>

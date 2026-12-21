@@ -8,6 +8,7 @@ import {
   reviewCoinTransaction,
   saveCoinPackage,
   toggleCoinPackageActive,
+  updateCoinToIdrRate,
   type CoinPackage,
   type CoinTransaction,
 } from '@/app/actions/coins'
@@ -21,6 +22,7 @@ export function AdminCoinPanel() {
   const [pendingTx, setPendingTx] = useState<CoinTransaction[]>([])
   const [recentTx, setRecentTx] = useState<CoinTransaction[]>([])
   const [rate, setRate] = useState(10)
+  const [rateInput, setRateInput] = useState('10')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
@@ -39,6 +41,7 @@ export function AdminCoinPanel() {
     setPendingTx(res.pendingTransactions)
     setRecentTx(res.recentTransactions)
     setRate(res.coinToIdrRate)
+    setRateInput(String(res.coinToIdrRate))
   }
 
   useEffect(() => {
@@ -102,13 +105,49 @@ export function AdminCoinPanel() {
     <div className="hc-stack">
       {msg && <div className="hc-alert">{msg}</div>}
 
-      <div className="hc-card">
-        <h3><Coins size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Konsep Rupiah, Koin Gift & Kurs Konversi</h3>
+      <form
+        className="hc-card hc-field-stack"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setBusy(true)
+          setMsg('')
+          try {
+            const res = await updateCoinToIdrRate(Number(rateInput))
+            setRate(res.coinToIdrRate)
+            setRateInput(String(res.coinToIdrRate))
+            setMsg(`Kurs konversi berhasil diperbarui: 1 Koin = ${rupiah(res.coinToIdrRate)}.`)
+          } catch (err) {
+            setMsg(err instanceof Error ? err.message : 'Gagal menyimpan kurs konversi.')
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        <h3><Coins size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Kurs Konversi Koin ↔ Rupiah</h3>
         <p className="hc-muted" style={{ margin: 0 }}>
           <strong>Deposit</strong>, <strong>Iklan Teks</strong>, <strong>Iklan Grup</strong>, dan <strong>Iklan FP</strong> menggunakan saldo <strong>Rupiah</strong>.
-          Saldo <strong>Koin</strong> digunakan khusus untuk <strong>Gift</strong> dan dapat dikonversi dua arah (Koin ↔ Rupiah) dengan kurs tetap <strong>1 koin = {rupiah(rate)}</strong>.
+          Saldo <strong>Koin</strong> digunakan khusus untuk <strong>Gift</strong> dan dapat dikonversi dua arah (Rupiah ↔ Koin) sesuai kurs di bawah.
         </p>
-      </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
+          <label style={{ minWidth: 220, flex: '0 1 260px' }}>
+            Nilai Rupiah per 1 Koin (Rp)
+            <input
+              type="number"
+              min={1}
+              max={1000000}
+              value={rateInput}
+              onChange={(e) => setRateInput(e.target.value)}
+              required
+            />
+          </label>
+          <button type="submit" className="hc-btn-primary" disabled={busy}>
+            <Check size={14} /> Simpan Kurs
+          </button>
+        </div>
+        <div style={{ fontSize: 13, padding: '8px 12px', borderRadius: 10, background: 'rgba(15, 118, 110, 0.06)', border: '1px solid var(--border, #e2e8f0)' }}>
+          Kurs aktif: <strong>1 Koin = {rupiah(rate)}</strong> · <strong>1.000 Koin = {rupiah(rate * 1000)}</strong>
+        </div>
+      </form>
 
       <form className="hc-card hc-field-stack" onSubmit={(e) => void handleSave(e)}>
         <h3>{editId ? 'Edit Paket Deposit Koin' : 'Tambah Pilihan Paket Deposit Koin'}</h3>

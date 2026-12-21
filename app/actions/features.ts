@@ -587,6 +587,56 @@ export async function claimPageCommission(pageId: string) {
   return { amount }
 }
 
+
+export type DepositDestinationSettings = {
+  bankName: string
+  accountNumber: string
+  accountHolder: string
+  supportContact: string
+}
+
+export async function getDepositDestinationSettings(): Promise<DepositDestinationSettings> {
+  await ensureFeatureTables()
+  const keys = [
+    'deposit_bank_name',
+    'deposit_account_number',
+    'deposit_account_holder',
+    'deposit_support_contact',
+  ]
+  const res = await pool.query<{ key: string; value: string }>(
+    `SELECT "key", "value" FROM "app_settings" WHERE "key" = ANY($1::text[])`,
+    [keys],
+  )
+  const map = new Map(res.rows.map((r) => [r.key, r.value]))
+  return {
+    bankName: map.get('deposit_bank_name') ?? '',
+    accountNumber: map.get('deposit_account_number') ?? '',
+    accountHolder: map.get('deposit_account_holder') ?? '',
+    supportContact: map.get('deposit_support_contact') ?? '',
+  }
+}
+
+export async function updateDepositDestinationSettings(input: DepositDestinationSettings) {
+  await requireAdmin()
+  await ensureFeatureTables()
+  const entries: Array<[string, string]> = [
+    ['deposit_bank_name', input.bankName.trim().slice(0, 80)],
+    ['deposit_account_number', input.accountNumber.trim().slice(0, 80)],
+    ['deposit_account_holder', input.accountHolder.trim().slice(0, 100)],
+    ['deposit_support_contact', input.supportContact.trim().slice(0, 120)],
+  ]
+  for (const [key, value] of entries) {
+    await db
+      .insert(appSettings)
+      .values({ key, value, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: appSettings.key,
+        set: { value, updatedAt: new Date() },
+      })
+  }
+  return { ok: true }
+}
+
 export async function requestDeposit(input: { amount: number; method: string; note?: string }) {
   const user = await requireUser()
   const amount = Math.floor(Number(input.amount))

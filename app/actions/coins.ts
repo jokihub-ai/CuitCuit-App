@@ -6,7 +6,36 @@ import { auth } from '@/lib/auth'
 import { pool } from '@/lib/db'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
 
-const COIN_TO_IDR_RATE = 10 // 1 koin = Rp 10 (konversi penarikan manual)
+const DEFAULT_COIN_TO_IDR_RATE = 10 // Default 1 koin = Rp 10
+
+async function getCoinToIdrRate(): Promise<number> {
+  try {
+    const res = await pool.query<{ value: string }>(
+      `SELECT "value" FROM "app_settings" WHERE "key" = 'coin_to_idr_rate' LIMIT 1`,
+    )
+    const parsed = Number.parseInt(res.rows[0]?.value ?? '', 10)
+    if (Number.isFinite(parsed) && parsed >= 1) return parsed
+  } catch {
+    // Fallback to default rate
+  }
+  return DEFAULT_COIN_TO_IDR_RATE
+}
+
+export async function updateCoinToIdrRate(rate: number) {
+  await requireAdmin()
+  await ensureFeatureTables()
+  const cleanRate = Math.floor(Number(rate))
+  if (!Number.isFinite(cleanRate) || cleanRate < 1 || cleanRate > 1_000_000) {
+    throw new Error('Kurs konversi harus antara Rp1 hingga Rp1.000.000 per 1 Koin.')
+  }
+  await pool.query(
+    `INSERT INTO "app_settings" ("key", "value", "updatedAt")
+     VALUES ('coin_to_idr_rate', $1, NOW())
+     ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = NOW()`,
+    [String(cleanRate)],
+  )
+  return { ok: true, coinToIdrRate: cleanRate }
+}
 
 export type CoinPackage = {
   id: string
@@ -133,7 +162,7 @@ export async function getMyCoinOverview(): Promise<{
     [user.id],
   )
 
-  const [walletRes, pkgRes, txRes] = await Promise.all([
+  const [walletRes, pkgRes, txRes, rate] = await Promise.all([
     pool.query(`SELECT "coinBalance" FROM "wallets" WHERE "userId" = $1`, [user.id]),
     pool.query(
       `SELECT "id", "name", "coins", "priceIdr", "discountPercent", "isActive", "sortOrder"
@@ -150,11 +179,12 @@ export async function getMyCoinOverview(): Promise<{
        LIMIT 50`,
       [user.id],
     ),
+    getCoinToIdrRate(),
   ])
 
   return {
     coinBalance: Number(walletRes.rows[0]?.coinBalance ?? 0),
-    coinToIdrRate: COIN_TO_IDR_RATE,
+    coinToIdrRate: rate,
     packages: pkgRes.rows.map(mapPackage),
     transactions: txRes.rows.map((r) => ({
       ...r,
@@ -224,6 +254,7 @@ export async function convertBalance(input: {
   }
 
   await ensureFeatureTables()
+  const coinRate = await getCoinToIdrRate()
   const client = await pool.connect()
   let newCoinBalance = 0
   let newBalance = 0
@@ -253,7 +284,7 @@ export async function convertBalance(input: {
       if (currentCoins < coinsToConvert) {
         throw new Error(`Saldo koin tidak mencukupi (tersedia ${currentCoins.toLocaleString('id-ID')} Koin).`)
       }
-      const idrOut = coinsToConvert * COIN_TO_IDR_RATE
+      const idrOut = coinsToConvert * coinRate
       coinsDelta = -coinsToConvert
       idrDelta = idrOut
       const upd = await client.query(
@@ -272,7 +303,7 @@ export async function convertBalance(input: {
         `INSERT INTO "coin_transactions"
           ("id", "userId", "type", "packageId", "packageName", "coins", "amountIdr", "discountPercent", "method", "destination", "note", "status", "processedAt")
          VALUES ($1, $2, 'convert_to_idr', NULL, 'Konversi Koin → Rupiah', $3, $4, 0, 'Konversi Instan', 'Saldo Rupiah', $5, 'completed', NOW())`,
-        [makeId('conv'), user.id, -coinsToConvert, idrOut, `1 Koin = Rp${COIN_TO_IDR_RATE}`],
+        [makeId('conv'), user.id, -coinsToConvert, idrOut, `1 Koin = Rp${coinRate}`],
       )
       await client.query(
         `INSERT INTO "wallet_transactions"
@@ -281,11 +312,11 @@ export async function convertBalance(input: {
         [makeId('tx'), user.id, idrOut, `Konversi ${coinsToConvert.toLocaleString('id-ID')} Koin ke Rupiah`],
       )
     } else {
-      const coinsOut = Math.floor(rawAmount / COIN_TO_IDR_RATE)
+      const coinsOut = Math.floor(rawAmount / coinRate)
       if (coinsOut < 1) {
-        throw new Error(`Minimal konversi Rp${COIN_TO_IDR_RATE.toLocaleString('id-ID')} (1 Koin).`)
+        throw new Error(`Minimal konversi Rp${coinRate.toLocaleString('id-ID')} (1 Koin).`)
       }
-      const idrUsed = coinsOut * COIN_TO_IDR_RATE
+      const idrUsed = coinsOut * coinRate
       if (currentIdr < idrUsed) {
         throw new Error(`Saldo Rupiah tidak mencukupi (tersedia Rp${currentIdr.toLocaleString('id-ID')}).`)
       }
@@ -307,7 +338,7 @@ export async function convertBalance(input: {
         `INSERT INTO "coin_transactions"
           ("id", "userId", "type", "packageId", "packageName", "coins", "amountIdr", "discountPercent", "method", "destination", "note", "status", "processedAt")
          VALUES ($1, $2, 'convert_to_coin', NULL, 'Konversi Rupiah → Koin', $3, $4, 0, 'Konversi Instan', 'Saldo Koin (Gift)', $5, 'completed', NOW())`,
-        [makeId('conv'), user.id, coinsOut, idrUsed, `1 Koin = Rp${COIN_TO_IDR_RATE}`],
+        [makeId('conv'), user.id, coinsOut, idrUsed, `1 Koin = Rp${coinRate}`],
       )
       await client.query(
         `INSERT INTO "wallet_transactions"
@@ -325,7 +356,7 @@ export async function convertBalance(input: {
     client.release()
   }
 
-  return { ok: true, balance: newBalance, coinBalance: newCoinBalance, coinsDelta, idrDelta, rate: COIN_TO_IDR_RATE }
+  return { ok: true, balance: newBalance, coinBalance: newCoinBalance, coinsDelta, idrDelta, rate: coinRate }
 }
 
 export async function requestCoinWithdraw(input: {
@@ -344,7 +375,8 @@ export async function requestCoinWithdraw(input: {
   }
 
   await ensureFeatureTables()
-  const payoutIdr = coins * COIN_TO_IDR_RATE
+  const coinRate = await getCoinToIdrRate()
+  const payoutIdr = coins * coinRate
 
   const client = await pool.connect()
   try {
@@ -406,6 +438,7 @@ export async function getAdminCoinData(): Promise<{
 }> {
   await requireAdmin()
   await ensureFeatureTables()
+  const coinToIdrRate = await getCoinToIdrRate()
 
   const [pkgRes, txRes] = await Promise.all([
     pool.query(
@@ -435,7 +468,7 @@ export async function getAdminCoinData(): Promise<{
   }))
 
   return {
-    coinToIdrRate: COIN_TO_IDR_RATE,
+    coinToIdrRate,
     packages: pkgRes.rows.map(mapPackage),
     pendingTransactions: allTx.filter((t) => t.status === 'pending'),
     recentTransactions: allTx.filter((t) => t.status !== 'pending'),
