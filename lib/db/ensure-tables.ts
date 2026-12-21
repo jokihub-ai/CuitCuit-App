@@ -250,6 +250,13 @@ CREATE TABLE IF NOT EXISTS "group_clears" (
   "clearedAt" timestamp DEFAULT now() NOT NULL,
   CONSTRAINT "group_clears_pk" PRIMARY KEY("userId", "groupId")
 );
+
+CREATE TABLE IF NOT EXISTS "blocked_users" (
+  "blockerId" text NOT NULL,
+  "blockedId" text NOT NULL,
+  "createdAt" timestamp DEFAULT now() NOT NULL,
+  CONSTRAINT "blocked_users_pk" PRIMARY KEY("blockerId", "blockedId")
+);
 `
 
 export function ensureFeatureTables(): Promise<void> {
