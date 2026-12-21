@@ -172,6 +172,7 @@ export function CallModal({
 
 
   const localVideoRef = useRef<HTMLVideoElement>(null)
+  const flippingRef = useRef(false)
   const remoteVideoRef = useRef<HTMLVideoElement>(null)
   const remoteAudioRef = useRef<HTMLAudioElement>(null)
 
@@ -764,26 +765,107 @@ export function CallModal({
   }
 
   async function flipCamera() {
-    const nextFacing = facing === 'user' ? 'environment' : 'user'
-    setFacing(nextFacing)
-    if (!navigator.mediaDevices?.getUserMedia) return
+    if (flippingRef.current) return
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMediaWarning('Browser tidak mendukung pergantian kamera.')
+      return
+    }
+    flippingRef.current = true
+    const currentFacing = facing
+    const nextFacing: 'user' | 'environment' = currentFacing === 'user' ? 'environment' : 'user'
+
+    const oldStream = localStreamRef.current
+    const oldTracks = oldStream ? oldStream.getVideoTracks() : []
+    const currentDeviceId = oldTracks[0]?.getSettings?.().deviceId
+
+    // Release active camera hardware first (required on many Android/iOS browsers)
+    oldTracks.forEach((t) => {
+      oldStream?.removeTrack(t)
+      t.stop()
+    })
+
+    const tryGetVideo = async (videoConstraint: MediaTrackConstraints): Promise<MediaStream | null> => {
+      try {
+        return await navigator.mediaDevices.getUserMedia({ video: videoConstraint, audio: false })
+      } catch {
+        return null
+      }
+    }
+
     try {
-      const newStream = await navigator.mediaDevices.getUserMedia({
-        video: makeVideoConstraints(nextFacing),
-        audio: false,
+      let newStream: MediaStream | null = null
+
+      // 1. Try exact facingMode first (most reliable on mobile browsers)
+      newStream = await tryGetVideo({
+        ...makeVideoConstraints(nextFacing),
+        facingMode: { exact: nextFacing },
       })
-      const [newTrack] = newStream.getVideoTracks()
-      if (!newTrack) return
+
+      // 2. Fallback: exact facingMode without resolution constraints
+      if (!newStream) {
+        newStream = await tryGetVideo({ facingMode: { exact: nextFacing } })
+      }
+
+      // 3. Fallback: enumerate videoinput devices and cycle to another camera
+      if (!newStream && navigator.mediaDevices.enumerateDevices) {
+        try {
+          const devices = (await navigator.mediaDevices.enumerateDevices()).filter(
+            (d) => d.kind === 'videoinput',
+          )
+          if (devices.length >= 2) {
+            const currentIndex = currentDeviceId
+              ? devices.findIndex((d) => d.deviceId === currentDeviceId)
+              : -1
+            const nextDevice = devices[(currentIndex + 1) % devices.length]
+            if (nextDevice?.deviceId) {
+              newStream =
+                (await tryGetVideo({ deviceId: { exact: nextDevice.deviceId } })) ??
+                (await tryGetVideo({ ...makeVideoConstraints(nextFacing), deviceId: { exact: nextDevice.deviceId } }))
+            }
+          }
+        } catch {
+          // Ignore enumerateDevices failure
+        }
+      }
+
+      // 4. Fallback: ideal facingMode
+      if (!newStream) {
+        newStream = await tryGetVideo(makeVideoConstraints(nextFacing))
+      }
+
+      // 5. If switching failed, restore original camera so user isn't stuck on black screen
+      let switched = Boolean(newStream)
+      if (!newStream) {
+        newStream =
+          (currentDeviceId
+            ? await tryGetVideo({ deviceId: { exact: currentDeviceId } })
+            : null) ?? (await tryGetVideo({ facingMode: currentFacing }))
+        if (newStream) {
+          setMediaWarning('Hanya ada satu kamera atau kamera lain tidak tersedia.')
+          window.setTimeout(() => setMediaWarning(''), 2500)
+        }
+      }
+
+      const newTrack = newStream?.getVideoTracks()[0]
+      if (!newTrack) {
+        setMediaWarning('Gagal mengakses kamera.')
+        return
+      }
+
+      const actualFacing = newTrack.getSettings?.().facingMode
+      const resolvedFacing: 'user' | 'environment' =
+        actualFacing === 'environment' || actualFacing === 'user'
+          ? actualFacing
+          : switched
+            ? nextFacing
+            : currentFacing
+
       newTrack.enabled = camOn
       if (!localStreamRef.current) {
         localStreamRef.current = new MediaStream()
       }
-      const oldTracks = localStreamRef.current.getVideoTracks()
-      oldTracks.forEach((t) => {
-        localStreamRef.current?.removeTrack(t)
-        t.stop()
-      })
       localStreamRef.current.addTrack(newTrack)
+
       const sender = pcRef.current?.getSenders().find((s) => s.track?.kind === 'video')
       if (sender) {
         await sender.replaceTrack(newTrack)
@@ -791,12 +873,17 @@ export function CallModal({
         pcRef.current.addTrack(newTrack, localStreamRef.current)
         await renegotiateOffer()
       }
+
       if (localVideoRef.current && localStreamRef.current) {
+        localVideoRef.current.srcObject = null
         localVideoRef.current.srcObject = localStreamRef.current
         void localVideoRef.current.play().catch(() => undefined)
       }
+      setFacing(resolvedFacing)
     } catch {
-      // Keep existing camera if flip unavailable
+      setMediaWarning('Gagal membalik kamera.')
+    } finally {
+      flippingRef.current = false
     }
   }
 
