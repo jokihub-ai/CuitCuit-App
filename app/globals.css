@@ -3613,12 +3613,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   background: rgba(23, 49, 46, 0.16);
 }
 
-/* === Horizontal Resize Grip at Top-Right of Composer (Chat, Grup, FP) === */
+/* === Horizontal Resize Grip at Top-Center of Composer (Chat, Grup, FP) === */
 .composer-resize-handle {
   top: 3px;
-  right: 10px;
-  left: auto;
-  transform: none;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
   width: 24px;
   height: 14px;
   display: flex;
