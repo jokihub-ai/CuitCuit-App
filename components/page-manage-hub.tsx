@@ -73,7 +73,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
       setMsg('Ukuran gambar maksimal 350 KB agar cepat dimuat.')
       return
     }
-    if (file.size > 2 * 1024 * 1024) { setNotice('Ukuran foto/banner maksimal 2 MB.'); e.target.value = ''; return }
+    if (file.size > 2 * 1024 * 1024) { setMsg('Ukuran foto/banner maksimal 2 MB.'); e.target.value = ''; return }
     const reader = new FileReader()
     reader.onload = () => {
       if (typeof reader.result === 'string') setter(reader.result)

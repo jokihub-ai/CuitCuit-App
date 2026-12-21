@@ -242,11 +242,6 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
   const [notice, setNotice] = useState('')
   const [profileUserId, setProfileUserId] = useState<string | null>(null)
   const [showPageGift, setShowPageGift] = useState(false)
-  const { data: pinnedState = { itemId: null, canPin: false }, mutate: mutatePin } = useSWR<PinnedState>(
-    focusedPage?.id ? ['page-pin', focusedPage.id] : null,
-    ([, pid]) => getPinnedState('page', pid as string),
-    { refreshInterval: 8000 },
-  )
   const [pageProfileId, setPageProfileId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const pageSearchSequence = useRef(0)
@@ -264,6 +259,11 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
   )
 
   const focusedPage = focusedSlug ? data.pages.find((page) => page.slug === focusedSlug) ?? null : null
+  const { data: pinnedState = { itemId: null, canPin: false }, mutate: mutatePin } = useSWR<PinnedState>(
+    focusedPage?.id ? ['page-pin', focusedPage.id] : null,
+    ([, pid]) => getPinnedState('page', pid as string),
+    { refreshInterval: 8000 },
+  )
   const feed = focusedSlug ? data.feed.filter((post) => post.pageSlug === focusedSlug) : data.feed
   const myPages = data.pages.filter((page) => page.ownerId === user.id)
   const showingPageSearch = pageQuery.trim().length >= 2

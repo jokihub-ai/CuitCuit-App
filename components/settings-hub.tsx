@@ -18,10 +18,10 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
     const file = e.target.files?.[0]
     if (!file) return
     if (file.size > 350_000) {
-      setMessage('Ukuran foto profil maksimal 350 KB.')
+      setMessage('Ukuran foto profil maksimal 2 MB.')
       return
     }
-    if (file.size > 2 * 1024 * 1024) { setNotice('Ukuran foto profil maksimal 2 MB.'); e.target.value = ''; return }
+    if (file.size > 2 * 1024 * 1024) { setMessage('Ukuran foto profil maksimal 2 MB.'); e.target.value = ''; return }
     const reader = new FileReader()
     reader.onload = () => {
       if (typeof reader.result === 'string') setAvatar(reader.result)
