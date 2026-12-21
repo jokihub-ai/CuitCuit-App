@@ -149,7 +149,7 @@ export function PublicUsernameProfile({ profile }: { profile: ProfileData }) {
               <div style={{ minWidth: 0 }}>
                 <div className="hc-muted" style={{ fontSize: 11 }}>Bio</div>
                 <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                  {profile.about || 'Halo! Saya menggunakan Cuit Cuit.'}
+                  {profile.about || 'Halo! Saya menggunakan CuitCuit.'}
                 </div>
               </div>
             </li>

@@ -306,7 +306,7 @@ export async function getUserSettings(): Promise<UserSettingsData> {
     username: row?.username ?? '',
     email: user.email,
     phone: row?.phone ?? '',
-    about: row?.about ?? 'Halo! Saya menggunakan Cuit Cuit.',
+    about: (row?.about ?? 'Halo! Saya menggunakan CuitCuit.').replace(/halochat/gi, 'CuitCuit'),
     lastSeenPrivacy: 'everyone',
     photoPrivacy: 'everyone',
     readReceipts: true,
@@ -354,7 +354,7 @@ export async function updateUserSettings(input: Partial<UserSettingsData>) {
     userId: user.id,
     username: nextUsername,
     phone: (input.phone ?? '').replace(/[^\d+]/g, '').slice(0, 30),
-    about: (input.about ?? 'Halo! Saya menggunakan Cuit Cuit.').trim().slice(0, 180),
+    about: (input.about ?? 'Halo! Saya menggunakan CuitCuit.').replace(/halochat/gi, 'CuitCuit').trim().slice(0, 180),
     lastSeenPrivacy: 'everyone',
     photoPrivacy: 'everyone',
     readReceipts: true,
@@ -1192,6 +1192,9 @@ export async function deleteTextAd(adId: string) {
 export type PublicProfileData = {
   id: string
   name: string
+  username: string
+  email: string
+  phone: string
   image: string | null
   about: string
   joinedAt: Date
@@ -1205,14 +1208,24 @@ export async function getPublicProfile(targetUserId: string): Promise<PublicProf
   if (!cleanId) return null
 
   const [targetUser] = await db
-    .select({ id: users.id, name: users.name, image: users.image, createdAt: users.createdAt })
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      image: users.image,
+      createdAt: users.createdAt,
+    })
     .from(users)
     .where(eq(users.id, cleanId))
     .limit(1)
   if (!targetUser) return null
 
   const [[settings], userPages, userPosts] = await Promise.all([
-    db.select({ about: userSettings.about, photoPrivacy: userSettings.photoPrivacy })
+    db.select({
+      username: userSettings.username,
+      phone: userSettings.phone,
+      about: userSettings.about,
+    })
       .from(userSettings)
       .where(eq(userSettings.userId, targetUser.id))
       .limit(1),
@@ -1227,13 +1240,18 @@ export async function getPublicProfile(targetUserId: string): Promise<PublicProf
       .limit(500),
   ])
 
-  const showImage = !settings || settings.photoPrivacy !== 'nobody'
+  const publicEmail = targetUser.email.endsWith('@users.halochat.invalid')
+    ? 'Nomor HP terverifikasi'
+    : targetUser.email
 
   return {
     id: targetUser.id,
     name: targetUser.name,
-    image: showImage ? targetUser.image : null,
-    about: settings?.about || 'Halo! Saya menggunakan Cuit Cuit.',
+    username: settings?.username ?? '',
+    email: publicEmail,
+    phone: settings?.phone ?? '',
+    image: targetUser.image,
+    about: (settings?.about || 'Halo! Saya menggunakan CuitCuit.').replace(/halochat/gi, 'CuitCuit'),
     joinedAt: targetUser.createdAt,
     postCount: userPosts.length,
     pages: userPages,

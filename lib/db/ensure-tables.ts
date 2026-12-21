@@ -40,7 +40,7 @@ CREATE INDEX IF NOT EXISTS "muted_threads_user_idx" ON "muted_threads" ("userId"
 CREATE TABLE IF NOT EXISTS "user_settings" (
   "userId" text PRIMARY KEY NOT NULL,
   "phone" text DEFAULT '' NOT NULL,
-  "about" text DEFAULT 'Halo! Saya menggunakan Cuit Cuit.' NOT NULL,
+  "about" text DEFAULT 'Halo! Saya menggunakan CuitCuit.' NOT NULL,
   "lastSeenPrivacy" text DEFAULT 'everyone' NOT NULL,
   "photoPrivacy" text DEFAULT 'everyone' NOT NULL,
   "readReceipts" boolean DEFAULT true NOT NULL,
@@ -267,6 +267,11 @@ ALTER TABLE "chat_groups" ADD COLUMN IF NOT EXISTS "slug" text DEFAULT '' NOT NU
 CREATE UNIQUE INDEX IF NOT EXISTS "chat_groups_slug_unique_idx"
   ON "chat_groups" (lower("slug"))
   WHERE "slug" <> '';
+
+ALTER TABLE "user_settings" ALTER COLUMN "about" SET DEFAULT 'Halo! Saya menggunakan CuitCuit.';
+UPDATE "user_settings"
+  SET "about" = regexp_replace("about", 'halochat', 'CuitCuit', 'gi')
+  WHERE "about" ILIKE '%halochat%';
 `
 
 export function ensureFeatureTables(): Promise<void> {

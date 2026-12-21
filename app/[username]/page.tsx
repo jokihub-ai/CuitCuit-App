@@ -60,7 +60,7 @@ export default async function UserProfileByUsernamePage({
         email: publicEmail,
         phone: row.phone,
         image: row.image,
-        about: row.about,
+        about: (row.about || 'Halo! Saya menggunakan CuitCuit.').replace(/halochat/gi, 'CuitCuit'),
         isSelf,
         isSignedIn,
       }}

@@ -43,8 +43,14 @@ function daysSince(date: Date | string): number {
 function sanitizeImageUrl(raw: string | undefined): string {
   const val = (raw ?? '').trim()
   if (!val) return ''
-  if (val.startsWith('https://') || val.startsWith('http://') || val.startsWith('data:image/')) {
-    return val.slice(0, 500_000)
+  if (val.startsWith('https://') || val.startsWith('http://')) {
+    return val.slice(0, 2000)
+  }
+  if (val.startsWith('data:image/')) {
+    if (val.length > 3_500_000) {
+      throw new Error('Ukuran foto/banner maksimal 2 MB.')
+    }
+    return val
   }
   throw new Error('Format gambar tidak valid. Gunakan URL http(s):// atau unggah file gambar.')
 }

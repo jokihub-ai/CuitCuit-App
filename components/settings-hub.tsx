@@ -18,11 +18,11 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
   function handleAvatarFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
-    if (file.size > 350_000) {
+    if (file.size > 2 * 1024 * 1024) {
       setMessage('Ukuran foto profil maksimal 2 MB.')
+      e.target.value = ''
       return
     }
-    if (file.size > 2 * 1024 * 1024) { setMessage('Ukuran foto profil maksimal 2 MB.'); e.target.value = ''; return }
     const reader = new FileReader()
     reader.onload = () => {
       if (typeof reader.result === 'string') setAvatar(reader.result)
@@ -66,7 +66,7 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
                   {avatar ? <img src={avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : form.name.slice(0, 2).toUpperCase()}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
-                  <input placeholder="URL foto profil (https://...)" value={avatar.startsWith('data:') ? '' : avatar} onChange={(e) => setAvatar(e.target.value)} />
+                  <small className="hc-muted" style={{ fontWeight: 600 }}>Foto profil (unggah file maks. 2 MB)</small>
                   <input type="file" accept="image/*" onChange={handleAvatarFile} />
                 </div>
               </div>

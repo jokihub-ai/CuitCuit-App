@@ -71,11 +71,11 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
   function handleFile(e: ChangeEvent<HTMLInputElement>, setter: (v: string) => void) {
     const file = e.target.files?.[0]
     if (!file) return
-    if (file.size > 350_000) {
-      setMsg('Ukuran gambar maksimal 350 KB agar cepat dimuat.')
+    if (file.size > 2 * 1024 * 1024) {
+      setMsg('Ukuran foto/banner maksimal 2 MB.')
+      e.target.value = ''
       return
     }
-    if (file.size > 2 * 1024 * 1024) { setMsg('Ukuran foto/banner maksimal 2 MB.'); e.target.value = ''; return }
     const reader = new FileReader()
     reader.onload = () => {
       if (typeof reader.result === 'string') setter(reader.result)
@@ -218,12 +218,10 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
                       <option value="Hiburan">Hiburan</option>
                     </select>
                   </label>
-                  <label>Foto Profil Halaman (URL atau unggah maks. 350 KB)
-                    <input placeholder="https://..." value={avatarUrl.startsWith('data:') ? '' : avatarUrl} onChange={(e) => setAvatarUrl(e.target.value)} />
+                  <label>Foto Profil Halaman (unggah file maks. 2 MB)
                     <input type="file" accept="image/*" onChange={(e) => handleFile(e, setAvatarUrl)} />
                   </label>
-                  <label>Banner Halaman (URL atau unggah maks. 350 KB)
-                    <input placeholder="https://..." value={bannerUrl.startsWith('data:') ? '' : bannerUrl} onChange={(e) => setBannerUrl(e.target.value)} />
+                  <label>Banner Halaman (unggah file maks. 2 MB)
                     <input type="file" accept="image/*" onChange={(e) => handleFile(e, setBannerUrl)} />
                   </label>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

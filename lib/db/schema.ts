@@ -221,7 +221,7 @@ export const userSettings = pgTable('user_settings', {
   userId: text('userId').primaryKey(),
   username: text('username').notNull().default(''),
   phone: text('phone').notNull().default(''),
-  about: text('about').notNull().default('Halo! Saya menggunakan Cuit Cuit.'),
+  about: text('about').notNull().default('Halo! Saya menggunakan CuitCuit.'),
   lastSeenPrivacy: text('lastSeenPrivacy').notNull().default('everyone'), // 'everyone' | 'contacts' | 'nobody'
   photoPrivacy: text('photoPrivacy').notNull().default('everyone'),
   readReceipts: boolean('readReceipts').notNull().default(true),
