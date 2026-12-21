@@ -415,7 +415,7 @@ export async function getWalletOverview() {
   const claimedSet = new Set(todayClaims.map((c) => `${c.targetType}:${c.targetId}`))
 
   return {
-    balance: wallet?.coinBalance ?? 0,
+    balance: wallet?.balance ?? 0,
     coinBalance: wallet?.coinBalance ?? 0,
     loginClaimedToday: claimedSet.has('login:daily'),
     rates,
@@ -460,7 +460,7 @@ export async function claimDailyLoginCommission() {
     await tx
       .update(wallets)
       .set({
-        coinBalance: sql`${wallets.coinBalance} + ${amount}`,
+        balance: sql`${wallets.balance} + ${amount}`,
         lastLoginClaimDate: date,
         updatedAt: new Date(),
       })
@@ -516,7 +516,7 @@ export async function claimGroupCommission(groupId: string) {
 
     await tx
       .update(wallets)
-      .set({ coinBalance: sql`${wallets.coinBalance} + ${amount}`, updatedAt: new Date() })
+      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
       .where(eq(wallets.userId, user.id))
 
     await tx.insert(walletTransactions).values({
@@ -570,7 +570,7 @@ export async function claimPageCommission(pageId: string) {
 
     await tx
       .update(wallets)
-      .set({ coinBalance: sql`${wallets.coinBalance} + ${amount}`, updatedAt: new Date() })
+      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
       .where(eq(wallets.userId, user.id))
 
     await tx.insert(walletTransactions).values({
@@ -926,7 +926,7 @@ export async function updateAdCost(
 export async function getCurrentWalletBalance(): Promise<number> {
   const user = await requireUser()
   const wallet = await ensureWallet(user.id)
-  return wallet?.coinBalance ?? 0
+  return wallet?.balance ?? 0
 }
 
 export async function getActiveAds(placement: 'personal' | 'group' | 'fanspage'): Promise<TextAdItem[]> {
@@ -1056,14 +1056,14 @@ export async function createTextAd(input: {
     const [wallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
 
     if (chargedCost > 0) {
-      if (!wallet || wallet.coinBalance < chargedCost) {
-        const formatted = `${chargedCost.toLocaleString('id-ID')} Koin`
-        throw new Error(`Saldo koin tidak mencukupi untuk paket ${durationDays} hari (biaya ${formatted}). Silakan top up koin di menu Dompet terlebih dahulu.`)
+      if (!wallet || wallet.balance < chargedCost) {
+        const formatted = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(chargedCost)
+        throw new Error(`Saldo Rupiah tidak mencukupi untuk paket ${durationDays} hari (biaya ${formatted}). Silakan deposit di menu Dompet terlebih dahulu.`)
       }
 
       await tx
         .update(wallets)
-        .set({ coinBalance: sql`${wallets.coinBalance} - ${chargedCost}`, updatedAt: new Date() })
+        .set({ balance: sql`${wallets.balance} - ${chargedCost}`, updatedAt: new Date() })
         .where(eq(wallets.userId, user.id))
 
       await tx.insert(walletTransactions).values({
@@ -1116,7 +1116,7 @@ export async function reviewTextAd(adId: string, decision: 'approve' | 'reject')
         await tx.insert(wallets).values({ userId: ad.ownerId, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
         await tx
           .update(wallets)
-          .set({ coinBalance: sql`${wallets.coinBalance} + ${ad.cost}`, updatedAt: new Date() })
+          .set({ balance: sql`${wallets.balance} + ${ad.cost}`, updatedAt: new Date() })
           .where(eq(wallets.userId, ad.ownerId))
 
         await tx.insert(walletTransactions).values({
@@ -1216,7 +1216,7 @@ export async function deleteTextAd(adId: string) {
       await tx.insert(wallets).values({ userId: ad.ownerId, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
       await tx
         .update(wallets)
-        .set({ coinBalance: sql`${wallets.coinBalance} + ${ad.cost}`, updatedAt: new Date() })
+        .set({ balance: sql`${wallets.balance} + ${ad.cost}`, updatedAt: new Date() })
         .where(eq(wallets.userId, ad.ownerId))
 
       await tx.insert(walletTransactions).values({

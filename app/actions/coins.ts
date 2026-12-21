@@ -24,7 +24,7 @@ export type CoinTransaction = {
   userId: string
   userName?: string
   userEmail?: string
-  type: 'deposit_coin' | 'withdraw_coin' | 'gift_coin_out' | 'gift_coin_in'
+  type: 'deposit_coin' | 'withdraw_coin' | 'gift_coin_out' | 'gift_coin_in' | 'convert_to_idr' | 'convert_to_coin'
   packageId: string | null
   packageName: string
   coins: number
@@ -211,6 +211,121 @@ export async function requestCoinDeposit(input: {
   )
 
   return { ok: true, pkg }
+}
+
+export async function convertBalance(input: {
+  direction: 'coin_to_idr' | 'idr_to_coin'
+  amount: number
+}) {
+  const user = await requireUser()
+  const rawAmount = Math.floor(Number(input.amount))
+  if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
+    throw new Error('Nominal konversi harus lebih dari 0.')
+  }
+
+  await ensureFeatureTables()
+  const client = await pool.connect()
+  let newCoinBalance = 0
+  let newBalance = 0
+  let coinsDelta = 0
+  let idrDelta = 0
+
+  try {
+    await client.query('BEGIN')
+    await client.query(
+      `INSERT INTO "wallets" ("userId", "balance", "coinBalance", "lastLoginClaimDate")
+       VALUES ($1, 0, 0, '')
+       ON CONFLICT ("userId") DO NOTHING`,
+      [user.id],
+    )
+    const wRes = await client.query(
+      `SELECT "balance", "coinBalance" FROM "wallets" WHERE "userId" = $1 FOR UPDATE`,
+      [user.id],
+    )
+    const currentIdr = Number(wRes.rows[0]?.balance ?? 0)
+    const currentCoins = Number(wRes.rows[0]?.coinBalance ?? 0)
+
+    if (input.direction === 'coin_to_idr') {
+      const coinsToConvert = rawAmount
+      if (coinsToConvert < 1) {
+        throw new Error('Minimal konversi 1 Koin.')
+      }
+      if (currentCoins < coinsToConvert) {
+        throw new Error(`Saldo koin tidak mencukupi (tersedia ${currentCoins.toLocaleString('id-ID')} Koin).`)
+      }
+      const idrOut = coinsToConvert * COIN_TO_IDR_RATE
+      coinsDelta = -coinsToConvert
+      idrDelta = idrOut
+      const upd = await client.query(
+        `UPDATE "wallets"
+         SET "coinBalance" = "coinBalance" - $2,
+             "balance" = "balance" + $3,
+             "updatedAt" = NOW()
+         WHERE "userId" = $1
+         RETURNING "balance", "coinBalance"`,
+        [user.id, coinsToConvert, idrOut],
+      )
+      newBalance = Number(upd.rows[0]?.balance ?? 0)
+      newCoinBalance = Number(upd.rows[0]?.coinBalance ?? 0)
+
+      await client.query(
+        `INSERT INTO "coin_transactions"
+          ("id", "userId", "type", "packageId", "packageName", "coins", "amountIdr", "discountPercent", "method", "destination", "note", "status", "processedAt")
+         VALUES ($1, $2, 'convert_to_idr', NULL, 'Konversi Koin → Rupiah', $3, $4, 0, 'Konversi Instan', 'Saldo Rupiah', $5, 'completed', NOW())`,
+        [makeId('conv'), user.id, -coinsToConvert, idrOut, `1 Koin = Rp${COIN_TO_IDR_RATE}`],
+      )
+      await client.query(
+        `INSERT INTO "wallet_transactions"
+          ("id", "userId", "type", "amount", "status", "method", "note")
+         VALUES ($1, $2, 'convert_in', $3, 'completed', 'Konversi Koin', $4)`,
+        [makeId('tx'), user.id, idrOut, `Konversi ${coinsToConvert.toLocaleString('id-ID')} Koin ke Rupiah`],
+      )
+    } else {
+      const coinsOut = Math.floor(rawAmount / COIN_TO_IDR_RATE)
+      if (coinsOut < 1) {
+        throw new Error(`Minimal konversi Rp${COIN_TO_IDR_RATE.toLocaleString('id-ID')} (1 Koin).`)
+      }
+      const idrUsed = coinsOut * COIN_TO_IDR_RATE
+      if (currentIdr < idrUsed) {
+        throw new Error(`Saldo Rupiah tidak mencukupi (tersedia Rp${currentIdr.toLocaleString('id-ID')}).`)
+      }
+      coinsDelta = coinsOut
+      idrDelta = -idrUsed
+      const upd = await client.query(
+        `UPDATE "wallets"
+         SET "balance" = "balance" - $2,
+             "coinBalance" = "coinBalance" + $3,
+             "updatedAt" = NOW()
+         WHERE "userId" = $1
+         RETURNING "balance", "coinBalance"`,
+        [user.id, idrUsed, coinsOut],
+      )
+      newBalance = Number(upd.rows[0]?.balance ?? 0)
+      newCoinBalance = Number(upd.rows[0]?.coinBalance ?? 0)
+
+      await client.query(
+        `INSERT INTO "coin_transactions"
+          ("id", "userId", "type", "packageId", "packageName", "coins", "amountIdr", "discountPercent", "method", "destination", "note", "status", "processedAt")
+         VALUES ($1, $2, 'convert_to_coin', NULL, 'Konversi Rupiah → Koin', $3, $4, 0, 'Konversi Instan', 'Saldo Koin (Gift)', $5, 'completed', NOW())`,
+        [makeId('conv'), user.id, coinsOut, idrUsed, `1 Koin = Rp${COIN_TO_IDR_RATE}`],
+      )
+      await client.query(
+        `INSERT INTO "wallet_transactions"
+          ("id", "userId", "type", "amount", "status", "method", "note")
+         VALUES ($1, $2, 'convert_out', $3, 'completed', 'Konversi Koin', $4)`,
+        [makeId('tx'), user.id, -idrUsed, `Konversi Rupiah ke ${coinsOut.toLocaleString('id-ID')} Koin`],
+      )
+    }
+
+    await client.query('COMMIT')
+  } catch (err) {
+    await client.query('ROLLBACK')
+    throw err
+  } finally {
+    client.release()
+  }
+
+  return { ok: true, balance: newBalance, coinBalance: newCoinBalance, coinsDelta, idrDelta, rate: COIN_TO_IDR_RATE }
 }
 
 export async function requestCoinWithdraw(input: {

@@ -11,7 +11,7 @@ import {
 } from '@/app/actions/coins'
 
 function rupiah(n: number) {
-  return `${Math.round(n).toLocaleString('id-ID')} Koin`
+  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -79,7 +79,7 @@ export function AdminVideoAdsPanel() {
 
       <form className="hc-card hc-field-stack" onSubmit={(e) => void handleCreate(e)}>
         <h3><Film size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Tambah Iklan Video</h3>
-        <p className="hc-muted" style={{ margin: 0 }}>Menu khusus iklan video, terpisah dari pengaturan iklan teks dan deposit koin.</p>
+        <p className="hc-muted" style={{ margin: 0 }}>Menu khusus iklan video, terpisah dari pengaturan iklan teks dan deposit Rupiah.</p>
         <label>Judul Iklan Video<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Contoh: Promo Spesial Akhir Tahun" required /></label>
         <label>Deskripsi Singkat<textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Keterangan singkat yang tampil di bawah video" /></label>
         <label>URL Video (MP4 / WebM)<input type="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="https://.../video.mp4" required /></label>
@@ -95,7 +95,7 @@ export function AdminVideoAdsPanel() {
             </select>
           </label>
           <label>Durasi (hari)<input type="number" min={1} value={durationDays} onChange={(e) => setDurationDays(e.target.value)} /></label>
-          <label>Biaya (Koin, 0 = Gratis)<input type="number" min={0} value={cost} onChange={(e) => setCost(e.target.value)} /></label>
+          <label>Biaya (Rp, 0 = Gratis)<input type="number" min={0} value={cost} onChange={(e) => setCost(e.target.value)} /></label>
         </div>
         <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}>
           <Plus size={14} /> Publikasikan Iklan Video

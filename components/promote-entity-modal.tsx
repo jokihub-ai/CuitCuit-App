@@ -5,8 +5,8 @@ import { Clock, Megaphone, Wallet, X } from 'lucide-react'
 import { getPromoSettings, promoteEntity, type PromoSettings } from '@/app/actions/promotions'
 import { formatActionError } from '@/lib/action-error'
 
-function koin(n: number) {
-  return `${Math.round(n).toLocaleString('id-ID')} Koin`
+function rupiah(n: number) {
+  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
 
 export function PromoteEntityModal({
@@ -74,7 +74,7 @@ export function PromoteEntityModal({
       }
       const costText =
         res.cost > 0
-          ? ` Biaya ${koin(res.cost)} dipotong dari saldo koin (sisa ${koin(res.newBalance)}).`
+          ? ` Biaya ${rupiah(res.cost)} dipotong dari saldo Rupiah (sisa ${rupiah(res.newBalance)}).`
           : ' Tarif saat ini gratis.'
       const statusText =
         res.status === 'pending'
@@ -83,7 +83,7 @@ export function PromoteEntityModal({
       onSuccess(`${statusText}${costText}`)
       onClose()
     } catch (err) {
-      setError(formatActionError(err, 'Gagal memasang iklan. Silakan periksa saldo koin Anda.'))
+      setError(formatActionError(err, 'Gagal memasang iklan. Silakan periksa saldo Rupiah Anda.'))
     } finally {
       setBusy(false)
     }
@@ -137,10 +137,10 @@ export function PromoteEntityModal({
                   <strong>{plan.days} Hari</strong>
                   {plan.discountPct > 0 && plan.gross > 0 && (
                     <span style={{ fontSize: 11, textDecoration: 'line-through', opacity: 0.65 }}>
-                      {koin(plan.gross)}
+                      {rupiah(plan.gross)}
                     </span>
                   )}
-                  <span>{plan.cost === 0 ? 'Gratis' : koin(plan.cost)}</span>
+                  <span>{plan.cost === 0 ? 'Gratis' : rupiah(plan.cost)}</span>
                   {plan.discountPct > 0 && (
                     <span style={{ fontSize: 10, fontWeight: 700, color: '#0f766e' }}>
                       Hemat {plan.discountPct}%
@@ -162,7 +162,7 @@ export function PromoteEntityModal({
 
             {settings?.requireApproval && (
               <div className="hc-muted" style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Clock size={14} /> Iklan akan tayang setelah disetujui admin (jika ditolak, koin dikembalikan otomatis).
+                <Clock size={14} /> Iklan akan tayang setelah disetujui admin (jika ditolak, saldo dikembalikan otomatis).
               </div>
             )}
 
@@ -171,10 +171,10 @@ export function PromoteEntityModal({
                 <Wallet size={14} />
                 {selectedPlan.cost > 0 ? (
                   <>
-                    Biaya <strong>{koin(selectedPlan.cost)}</strong> langsung dipotong dari saldo Koin Anda.
+                    Biaya <strong>{rupiah(selectedPlan.cost)}</strong> langsung dipotong dari saldo Rupiah Anda.
                   </>
                 ) : (
-                  <>Promo saat ini <strong>Gratis</strong> (tidak memotong saldo Koin).</>
+                  <>Promo saat ini <strong>Gratis</strong> (tidak memotong saldo Rupiah).</>
                 )}
               </div>
             )}
@@ -195,7 +195,7 @@ export function PromoteEntityModal({
               ? 'Iklan Dinonaktifkan'
               : selectedPlan
                 ? selectedPlan.cost > 0
-                  ? `Bayar & Iklankan (${koin(selectedPlan.cost)})`
+                  ? `Bayar & Iklankan (${rupiah(selectedPlan.cost)})`
                   : 'Pasang Iklan Gratis'
                 : 'Iklankan'}
         </button>

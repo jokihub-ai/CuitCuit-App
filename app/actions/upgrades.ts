@@ -749,7 +749,7 @@ export async function claimQualifiedGroupCommission(groupId: string) {
 
     await tx
       .update(wallets)
-      .set({ coinBalance: sql`${wallets.coinBalance} + ${amount}`, updatedAt: new Date() })
+      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
       .where(eq(wallets.userId, user.id))
 
     await tx.insert(walletTransactions).values({
@@ -809,7 +809,7 @@ export async function claimQualifiedPageCommission(pageId: string) {
 
     await tx
       .update(wallets)
-      .set({ coinBalance: sql`${wallets.coinBalance} + ${amount}`, updatedAt: new Date() })
+      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
       .where(eq(wallets.userId, user.id))
 
     await tx.insert(walletTransactions).values({

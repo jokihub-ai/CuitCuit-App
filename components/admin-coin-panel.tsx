@@ -51,7 +51,7 @@ export function AdminCoinPanel() {
     setEditId(pkg.id)
     setName(pkg.name)
     setCoins(String(pkg.coins))
-    setPriceIdr(String(pkg.priceIdr))
+    setPriceIdr(String(Math.round((pkg.priceIdr / Math.max(1, pkg.coins)) * 1000)))
     setDiscountPercent(String(pkg.discountPercent))
     setSortOrder(String(pkg.sortOrder))
     setIsActive(pkg.isActive)
@@ -77,7 +77,7 @@ export function AdminCoinPanel() {
         id: editId ?? undefined,
         name,
         coins: Number(coins),
-        priceIdr: Number(priceIdr),
+        priceIdr: previewGross,
         discountPercent: Number(discountPercent),
         isActive,
         sortOrder: Number(sortOrder),
@@ -92,7 +92,9 @@ export function AdminCoinPanel() {
     }
   }
 
-  const previewGross = Math.max(0, Math.floor(Number(priceIdr) || 0))
+  const previewCoins = Math.max(1, Math.floor(Number(coins) || 1))
+  const previewRatePer1000 = Math.max(0, Math.floor(Number(priceIdr) || 0))
+  const previewGross = Math.max(0, Math.round((previewCoins / 1000) * previewRatePer1000))
   const previewDisc = Math.min(95, Math.max(0, Math.floor(Number(discountPercent) || 0)))
   const previewFinal = Math.max(0, Math.round((previewGross * (100 - previewDisc)) / 100))
 
@@ -101,10 +103,10 @@ export function AdminCoinPanel() {
       {msg && <div className="hc-alert">{msg}</div>}
 
       <div className="hc-card">
-        <h3><Coins size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Konsep Koin & Kurs Penarikan</h3>
+        <h3><Coins size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Konsep Rupiah, Koin Gift & Kurs Konversi</h3>
         <p className="hc-muted" style={{ margin: 0 }}>
-          Deposit pengguna langsung dikonversi menjadi <strong>Koin</strong> sesuai paket pilihan.
-          Saat penarikan, koin dikonversi secara manual ke Rupiah dengan kurs tetap <strong>1 koin = {rupiah(rate)}</strong>.
+          <strong>Deposit</strong>, <strong>Iklan Teks</strong>, <strong>Iklan Grup</strong>, dan <strong>Iklan FP</strong> menggunakan saldo <strong>Rupiah</strong>.
+          Saldo <strong>Koin</strong> digunakan khusus untuk <strong>Gift</strong> dan dapat dikonversi dua arah (Koin ↔ Rupiah) dengan kurs tetap <strong>1 koin = {rupiah(rate)}</strong>.
         </p>
       </div>
 
@@ -120,7 +122,7 @@ export function AdminCoinPanel() {
             <input type="number" min={1} value={coins} onChange={(e) => setCoins(e.target.value)} required />
           </label>
           <label>
-            Harga Normal (Rp)
+            Harga per 1.000 Koin (Rp)
             <input type="number" min={100} value={priceIdr} onChange={(e) => setPriceIdr(e.target.value)} required />
           </label>
           <label>
@@ -240,7 +242,11 @@ export function AdminCoinPanel() {
                   <strong>
                     {t.type === 'deposit_coin'
                       ? `Deposit Koin · +${Math.abs(t.coins).toLocaleString('id-ID')} Koin (${rupiah(t.amountIdr)})`
-                      : `Penarikan Koin · ${Math.abs(t.coins).toLocaleString('id-ID')} Koin → Transfer ${rupiah(t.amountIdr)}`}
+                      : t.type === 'convert_to_idr'
+                        ? `Konversi Koin → Rupiah · ${Math.abs(t.coins).toLocaleString('id-ID')} Koin → ${rupiah(t.amountIdr)}`
+                        : t.type === 'convert_to_coin'
+                          ? `Konversi Rupiah → Koin · ${rupiah(t.amountIdr)} → +${Math.abs(t.coins).toLocaleString('id-ID')} Koin`
+                          : `Penarikan Koin · ${Math.abs(t.coins).toLocaleString('id-ID')} Koin → Transfer ${rupiah(t.amountIdr)}`}
                   </strong>
                   <div className="hc-muted">
                     {t.userName} ({t.userEmail}) · {t.method} {t.destination ? `→ ${t.destination}` : ''}

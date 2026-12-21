@@ -2,7 +2,7 @@
 
 import { type FormEvent, useState } from 'react'
 import Link from 'next/link'
-import { Clock, ExternalLink, Eye, Megaphone, Pause, Pencil, Play, Save, Trash2, Wallet, X } from 'lucide-react'
+import { Clock, ExternalLink, Eye, Flag, Megaphone, Pause, Pencil, Play, Save, Trash2, Users, Wallet, X } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import {
   createTextAd,
@@ -27,7 +27,7 @@ const STATUS_LABEL: Record<string, string> = {
   active: 'Aktif Tayang',
   paused: 'Dijeda',
   completed: 'Selesai',
-  rejected: 'Ditolak (Koin Dikembalikan)',
+  rejected: 'Ditolak (Saldo Dikembalikan)',
 }
 
 const DURATIONS = [
@@ -40,8 +40,8 @@ const DURATIONS = [
 
 const MAX_AD_EDITS = 3
 
-function koin(n: number) {
-  return `${Math.round(n).toLocaleString('id-ID')} Koin`
+function rupiah(n: number) {
+  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
 
 function durationLabel(days: number) {
@@ -197,7 +197,7 @@ export function AdsHub({
       await refresh()
       setMsg(
         res.cost > 0
-          ? `Iklan ${durationLabel(res.durationDays)} (target ${res.targetImpressions.toLocaleString('id-ID')} tayangan) diajukan. Biaya ${koin(res.cost)} dipotong dan menunggu konfirmasi admin.`
+          ? `Iklan ${durationLabel(res.durationDays)} (target ${res.targetImpressions.toLocaleString('id-ID')} tayangan) diajukan. Biaya ${rupiah(res.cost)} dipotong dan menunggu konfirmasi admin.`
           : `Iklan ${durationLabel(res.durationDays)} diajukan dan menunggu konfirmasi admin.`,
       )
     } catch (err) {
@@ -237,13 +237,30 @@ export function AdsHub({
         <header className="hc-page-header">
           <div>
             <h1>Pasang Iklan Teks</h1>
-            <p>Pilih durasi tayang (1 hari hingga 1 bulan). Biaya dipotong dari saldo koin dan iklan tayang setelah dikonfirmasi admin.</p>
+            <p>Pilih durasi tayang (1 hari hingga 1 bulan). Biaya dipotong dari saldo Rupiah dan iklan tayang setelah dikonfirmasi admin.</p>
           </div>
           <div className="hc-balance-pill">
             <Wallet size={18} />
-            <span>{koin(balance)}</span>
+            <span>{rupiah(balance)}</span>
           </div>
         </header>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+          <Link
+            href="/groups/manage"
+            className="hc-btn-small hc-promo-cta"
+            style={{ textDecoration: 'none' }}
+          >
+            <Users size={14} /> Iklankan Grup
+          </Link>
+          <Link
+            href="/community/manage"
+            className="hc-btn-small hc-promo-cta"
+            style={{ textDecoration: 'none' }}
+          >
+            <Flag size={14} /> Iklankan FP
+          </Link>
+        </div>
 
         {msg && <div className="hc-alert">{msg}</div>}
 
@@ -265,7 +282,7 @@ export function AdsHub({
               {DURATIONS.map((d) => {
                 const p = calcPrice(d.days)
                 const priceText = p.finalCost > 0
-                  ? `${koin(p.finalCost)}${p.discountPct > 0 ? ` (Diskon ${p.discountPct}%)` : ''}`
+                  ? `${rupiah(p.finalCost)}${p.discountPct > 0 ? ` (Diskon ${p.discountPct}%)` : ''}`
                   : 'Gratis'
                 return (
                   <option key={d.days} value={d.days}>
@@ -284,9 +301,9 @@ export function AdsHub({
           <div className="hc-muted" style={{ fontSize: 13 }}>
             Ringkasan: <strong>{durationLabel(durationDays)}</strong> · Target <strong>{totalTarget.toLocaleString('id-ID')} tayangan</strong> · Biaya{' '}
             {selectedPrice.discountPct > 0 && selectedPrice.gross > 0 && (
-              <span style={{ textDecoration: 'line-through', marginRight: 4 }}>{koin(selectedPrice.gross)}</span>
+              <span style={{ textDecoration: 'line-through', marginRight: 4 }}>{rupiah(selectedPrice.gross)}</span>
             )}
-            <strong>{totalCost > 0 ? koin(totalCost) : 'Gratis'}</strong>
+            <strong>{totalCost > 0 ? rupiah(totalCost) : 'Gratis'}</strong>
             {selectedPrice.discountPct > 0 && (
               <span style={{ color: 'var(--primary)', marginLeft: 4 }}>(Diskon {selectedPrice.discountPct}%)</span>
             )}
@@ -295,7 +312,7 @@ export function AdsHub({
             )}
           </div>
           <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy || insufficientBalance}>
-            {totalCost > 0 ? `Ajukan Iklan (${koin(totalCost)})` : 'Ajukan Iklan'}
+            {totalCost > 0 ? `Ajukan Iklan (${rupiah(totalCost)})` : 'Ajukan Iklan'}
           </button>
         </form>
 
@@ -355,7 +372,7 @@ export function AdsHub({
                             <strong>{ad.title}</strong>
                             <div className="hc-muted">{ad.body}</div>
                             <div className="hc-muted" style={{ fontSize: 12 }}>
-                              {PLACEMENT_LABEL[ad.placement] ?? ad.placement} · Durasi: {durationLabel(ad.durationDays)} · Biaya: {ad.cost > 0 ? koin(ad.cost) : 'Gratis'} · Edit: {usedEdits}/{MAX_AD_EDITS}
+                              {PLACEMENT_LABEL[ad.placement] ?? ad.placement} · Durasi: {durationLabel(ad.durationDays)} · Biaya: {ad.cost > 0 ? rupiah(ad.cost) : 'Gratis'} · Edit: {usedEdits}/{MAX_AD_EDITS}
                             </div>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 4, fontSize: 12 }}>
                               <span>Status: <strong>{STATUS_LABEL[ad.status] ?? ad.status}</strong></span>
@@ -402,7 +419,7 @@ export function AdsHub({
                                 try {
                                   await deleteTextAd(ad.id)
                                   await refresh()
-                                  setMsg(ad.status === 'pending' && ad.cost > 0 ? `Iklan dibatalkan dan koin ${koin(ad.cost)} dikembalikan.` : 'Iklan dihapus.')
+                                  setMsg(ad.status === 'pending' && ad.cost > 0 ? `Iklan dibatalkan dan koin ${rupiah(ad.cost)} dikembalikan.` : 'Iklan dihapus.')
                                 } catch (err) {
                                   setMsg(err instanceof Error ? err.message : 'Gagal menghapus iklan.')
                                 }

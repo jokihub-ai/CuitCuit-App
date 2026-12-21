@@ -326,7 +326,7 @@ export async function moderatePromotion(input: {
           await tx.insert(wallets).values({ userId: row.ownerId, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
           await tx
             .update(wallets)
-            .set({ coinBalance: sql`${wallets.coinBalance} + ${row.cost}`, updatedAt: new Date() })
+            .set({ balance: sql`${wallets.balance} + ${row.cost}`, updatedAt: new Date() })
             .where(eq(wallets.userId, row.ownerId))
           await tx.insert(walletTransactions).values({
             id: makeId('tx'),
@@ -420,20 +420,22 @@ export async function promoteEntity(input: {
     const result = await db.transaction(async (tx) => {
       await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
       const [wallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
-      const balance = wallet?.coinBalance ?? 0
+      const balance = wallet?.balance ?? 0
       if (balance < plan.cost) {
+        const need = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(plan.cost)
+        const have = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(balance)
         return {
           ok: false as const,
-          error: `Saldo tidak mencukupi (butuh ${plan.cost.toLocaleString('id-ID')} Koin, saldo koin Anda ${balance.toLocaleString('id-ID')} Koin). Silakan top up koin di menu Dompet.`,
+          error: `Saldo tidak mencukupi (butuh ${need}, saldo Anda ${have}). Silakan deposit Rupiah di menu Dompet.`,
         }
       }
 
       if (plan.cost > 0) {
         const [updated] = await tx
           .update(wallets)
-          .set({ coinBalance: sql`${wallets.coinBalance} - ${plan.cost}`, updatedAt: new Date() })
+          .set({ balance: sql`${wallets.balance} - ${plan.cost}`, updatedAt: new Date() })
           .where(eq(wallets.userId, user.id))
-          .returning({ balance: wallets.coinBalance })
+          .returning({ balance: wallets.balance })
 
         const labelType = entityType === 'page' ? 'Halaman' : 'Grup'
         await tx.insert(walletTransactions).values({
