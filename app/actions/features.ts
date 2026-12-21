@@ -4,7 +4,7 @@ import crypto from 'node:crypto'
 import { headers } from 'next/headers'
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
-import { db } from '@/lib/db'
+import { db, pool } from '@/lib/db'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
 import { validateUsername } from '@/lib/username'
 import {
