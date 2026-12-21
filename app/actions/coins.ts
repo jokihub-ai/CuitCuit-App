@@ -88,9 +88,7 @@ export async function updateCoinToIdrRate(rate: number) {
   const cfg = await getConversionConfig()
   return updateConversionConfig({
     idrToCoinRate: cfg.idrToCoinRate,
-    idrToCoinRate: convCfg.idrToCoinRate,
-    coinToIdrRate: convCfg.coinToIdrRate,
-    bonusTiers: convCfg.bonusTiers,
+    coinToIdrRate: rate,
     bonusTiers: cfg.bonusTiers,
   })
 }
@@ -277,7 +275,9 @@ export async function getMyCoinOverview(): Promise<{
 
   return {
     coinBalance: Number(walletRes.rows[0]?.coinBalance ?? 0),
-    coinToIdrRate: rate,
+    idrToCoinRate: convCfg.idrToCoinRate,
+    coinToIdrRate: convCfg.coinToIdrRate,
+    bonusTiers: convCfg.bonusTiers,
     packages: pkgRes.rows.map(mapPackage),
     transactions: txRes.rows.map((r) => ({
       ...r,
