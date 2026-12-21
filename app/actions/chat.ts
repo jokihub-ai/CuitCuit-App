@@ -226,8 +226,26 @@ export async function sendMessage(conversationId: string, body: string, attachme
       eq(attachments.id, attachmentId),
       eq(attachments.ownerId, currentUser.id),
     )).limit(1)
-    if (!ownedFile) throw new Error('Attachment not found')
-    file = ownedFile
+    if (ownedFile) {
+      file = ownedFile
+    } else {
+      const [sharedFile] = await db.select({
+        id: attachments.id,
+        filename: attachments.filename,
+        contentType: attachments.contentType,
+        byteSize: attachments.byteSize,
+      })
+        .from(attachments)
+        .innerJoin(messages, eq(messages.attachmentId, attachments.id))
+        .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+        .where(and(
+          eq(attachments.id, attachmentId),
+          or(eq(conversations.participantOneId, currentUser.id), eq(conversations.participantTwoId, currentUser.id)),
+        ))
+        .limit(1)
+      if (!sharedFile) throw new Error('Attachment not found')
+      file = sharedFile
+    }
   }
 
   const [message] = await db.insert(messages).values({

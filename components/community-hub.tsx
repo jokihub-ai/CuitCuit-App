@@ -371,152 +371,246 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
   }
 
   return (
-    <main className="community-app">
+    <main className={`chat-app groups-app community-chat-layout ${focusedPage ? 'has-active-chat' : ''}`}>
       <AppRail />
-      <div className="community-workspace">
-        <AdBanner placement="fanspage" />
-        <header className="community-topbar"><div><span className="section-kicker">RUANG PUBLIK CUIT CUIT</span>{focusedPage ? (
-            <button type="button" onClick={() => setPageProfileId(focusedPage.id)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, textAlign: 'left', color: 'inherit' }} title="Lihat profil publik halaman">
-              <h1>{focusedPage.name}<span className="heading-period">.</span></h1>
+
+      <section className="inbox-panel" aria-label="Daftar halaman komunitas">
+        <header className="inbox-header">
+          <div className="inbox-heading">
+            <div>
+              <span className="section-kicker">RUANG PUBLIK</span>
+              <h1>Halaman<span className="heading-period">.</span></h1>
+            </div>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <Link className="new-chat-button" href="/community/manage" aria-label="Pengaturan halaman" title="Pengaturan halaman (logo, banner, dll)">
+                <Settings size={17} />
+              </Link>
+              <button className="new-chat-button" aria-label="Buat halaman komunitas" title="Buat halaman baru" onClick={() => setShowPageForm((value) => !value)}>
+                <Plus size={19} />
+              </button>
+            </div>
+          </div>
+          <label className="search-box" htmlFor="page-name-search">
+            <Search size={16} aria-hidden="true" />
+            <input id="page-name-search" type="search" value={pageQuery} onChange={(e) => void findPages(e.target.value)} placeholder="Cari nama halaman" autoComplete="off" />
+            {pageQuery && <button type="button" className="clear-search" onClick={() => void findPages('')} aria-label="Hapus pencarian halaman"><X size={15} /></button>}
+          </label>
+          <p className="groups-count">{data.pages.length} halaman · undangan masuk: {invitations.length}</p>
+        </header>
+
+        <div className="conversation-list">
+          {showPageForm && (
+            <form className="page-create-form" style={{ margin: '0 8px 12px' }} onSubmit={(event) => void submitPage(event)}>
+              <label className="form-field"><span>Nama halaman</span><input required minLength={2} maxLength={60} value={pageName} onChange={(event) => setPageName(event.target.value)} placeholder="Nama komunitas" /></label>
+              <label className="form-field"><span>Deskripsi</span><textarea maxLength={240} rows={3} value={pageDescription} onChange={(event) => setPageDescription(event.target.value)} placeholder="Apa yang dibagikan halaman ini?" /></label>
+              <label className="form-field"><span>Privasi</span><select value={pagePrivacy} onChange={(e) => setPagePrivacy(e.target.value as 'public' | 'private')}><option value="public">Publik (Muncul di daftar & pencarian)</option><option value="private">Privat (Hanya lewat link / undangan)</option></select></label>
+              <button className="auth-submit" disabled={busy}>{busy ? 'Membuat…' : 'Buat halaman'}</button>
+            </form>
+          )}
+
+          {invitations.length > 0 && !showingPageSearch && (
+            <div style={{ padding: '0 8px 10px' }}>
+              <p className="list-caption">UNDANGAN HALAMAN ({invitations.length})</p>
+              {invitations.map((inv) => (
+                <article key={inv.id} className="page-list-item" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6, marginBottom: 6 }}>
+                  <span><strong>{inv.targetName}</strong><small style={{ display: 'block' }}>Diundang oleh {inv.inviterName}</small></span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button type="button" className="hc-btn-small" disabled={busy} onClick={() => void handleRespondInvite(inv.id, 'accept')}><Check size={13} /> Terima</button>
+                    <button type="button" className="hc-btn-small" disabled={busy} onClick={() => void handleRespondInvite(inv.id, 'decline')}><X size={13} /> Tolak</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+
+          {showingPageSearch ? (
+            <div className="directory-results">
+              <p className="list-caption">HASIL PENCARIAN HALAMAN</p>
+              {searchingPages && <p className="search-hint">Sedang mencari…</p>}
+              {!searchingPages && pageResults.length === 0 && <p className="search-hint">Tidak ada halaman dengan nama tersebut.</p>}
+              {pageResults.map((page) => (
+                <div key={page.id} className="conversation-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
+                  <Link href={`/community/${page.slug}`} style={{ display: 'flex', alignItems: 'center', gap: 11, textDecoration: 'none', color: 'inherit' }}>
+                    <span className="group-avatar" style={{ overflow: 'hidden' }}>{page.avatarUrl ? <img src={page.avatarUrl} alt={page.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={18} />}</span>
+                    <span className="conversation-copy">
+                      <span className="conversation-top"><strong>{page.name}</strong></span>
+                      <span className="conversation-bottom"><span>{page.followerCount} pengikut · {page.isFollowing ? 'Mengikuti' : page.pendingInvitationId ? 'Ada undangan' : 'Perlu undangan'}</span></span>
+                    </span>
+                  </Link>
+                  {page.pendingInvitationId && (
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" className="hc-btn-small" disabled={busy} onClick={() => void handleRespondInvite(page.pendingInvitationId!, 'accept')}><Check size={13} /> Terima Undangan</button>
+                      <button type="button" className="hc-btn-small" disabled={busy} onClick={() => void handleRespondInvite(page.pendingInvitationId!, 'decline')}><X size={13} /> Tolak</button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <>
+              <Link href="/community" className={`conversation-row ${!focusedPage ? 'conversation-selected' : ''}`} style={{ textDecoration: 'none' }}>
+                <span className="group-avatar"><Globe2 size={18} /></span>
+                <span className="conversation-copy">
+                  <span className="conversation-top"><strong>Semua Halaman</strong></span>
+                  <span className="conversation-bottom"><span>Feed komunitas & kabar terbaru</span></span>
+                </span>
+              </Link>
+
+              {promotedPages.length > 0 && (
+                <div className="hc-sponsor-section" style={{ padding: '8px 10px 4px' }}>
+                  <p className="list-caption">HALAMAN DISPONSORI</p>
+                  {promotedPages.filter((sp) => sp.entityType === 'page').slice(0, 4).map((sp) => (
+                    <Link key={sp.id} href={sp.slug ? `/community/${sp.slug}` : '/community'} className="conversation-row hc-sponsor-card" style={{ textDecoration: 'none', marginBottom: 4, borderRadius: 10 }}>
+                      <span className="group-avatar" style={{ width: 36, height: 36, overflow: 'hidden' }}>
+                        {sp.avatarUrl ? <img src={sp.avatarUrl} alt={sp.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={16} />}
+                      </span>
+                      <span className="conversation-copy">
+                        <span className="conversation-top"><strong>{sp.name} <span className="hc-sponsor-badge">Disponsori</span></strong></span>
+                        <span className="conversation-bottom"><span>{sp.tagline || `${sp.count} pengikut`}</span></span>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              {data.pages.length ? data.pages.map((page) => (
+                <Link
+                  key={page.id}
+                  href={`/community/${page.slug}`}
+                  className={`conversation-row ${focusedPage?.id === page.id ? 'conversation-selected' : ''}`}
+                  style={{ textDecoration: 'none' }}
+                >
+                  <span className="group-avatar" style={{ overflow: 'hidden' }}>
+                    {page.avatarUrl ? <img src={page.avatarUrl} alt={page.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={18} />}
+                  </span>
+                  <span className="conversation-copy">
+                    <span className="conversation-top"><strong>{page.name}</strong></span>
+                    <span className="conversation-bottom"><span>{page.followerCount} pengikut · {page.privacy === 'private' ? 'Privat' : 'Publik'}</span></span>
+                  </span>
+                </Link>
+              )) : (
+                <div className="inbox-empty">
+                  <span className="empty-icon"><Globe2 size={21} /></span>
+                  <strong>Belum ada halaman</strong>
+                  <p>Klik tombol + di atas untuk membuat halaman komunitas pertamamu.</p>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </section>
+
+      <section className="chat-panel" aria-label={focusedPage ? `Halaman ${focusedPage.name}` : 'Feed komunitas'}>
+        <header className="chat-header">
+          {focusedPage && (
+            <Link href="/community" className="mobile-back" aria-label="Kembali ke daftar halaman">
+              <ArrowLeft size={19} />
+            </Link>
+          )}
+          <span className="group-avatar" style={{ overflow: 'hidden' }}>
+            {focusedPage?.avatarUrl ? <img src={focusedPage.avatarUrl} alt={focusedPage.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={19} />}
+          </span>
+          {focusedPage ? (
+            <button type="button" className="chat-contact" onClick={() => setPageProfileId(focusedPage.id)} style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', padding: 0 }} title="Lihat profil publik halaman">
+              <h2>{focusedPage.name}</h2>
+              <span>{focusedPage.followerCount} pengikut · {focusedPage.privacy === 'private' ? 'Privat' : 'Publik'}</span>
             </button>
           ) : (
-            <h1>Komunitas<span className="heading-period">.</span></h1>
-          )}</div><nav className="section-nav" aria-label="Ruang Cuit Cuit"><Link href="/"><MessageCircle size={14} />Obrolan</Link><Link href="/groups"><Users size={14} />Grup</Link><Link className="section-nav-active" href="/community" aria-current="page"><Globe2 size={14} />Komunitas</Link></nav></header>
-        <div className="community-columns">
-          <aside className="community-sidebar">
+            <div className="chat-contact">
+              <h2>Feed Komunitas</h2>
+              <span>{feed.length} postingan · kabar terbaru dari semua halaman</span>
+            </div>
+          )}
+          <div className="chat-header-actions">
             {focusedPage ? (
-              <section className="page-profile-card">
-                <Link href="/community" className="back-to-community"><ArrowLeft size={14} /> Semua halaman</Link>
-                {focusedPage.bannerUrl && <div style={{ width: '100%', height: 110, borderRadius: 12, marginBottom: 10, background: `center/cover url(${focusedPage.bannerUrl})` }} />}
-                <span className="page-emblem" style={{ overflow: 'hidden' }}>{focusedPage.avatarUrl ? <img src={focusedPage.avatarUrl} alt={focusedPage.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={21} />}</span>
-                <span className="section-kicker">HALAMAN KOMUNITAS</span>
-                <button type="button" onClick={() => setPageProfileId(focusedPage.id)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, textAlign: 'left', color: 'inherit' }} title="Lihat profil publik halaman"><h2>{focusedPage.name}</h2></button>
-                <p>{focusedPage.description || 'Halaman untuk berbagi kabar dan membangun komunitas.'}</p>
-                <div className="page-count"><Users size={15} />{focusedPage.followerCount} pengikut · {focusedPage.privacy === 'private' ? 'Privat' : 'Publik'}</div>
-                {focusedPage.ownerId === user.id ? (
-                  <div className="hc-field-stack" style={{ marginTop: 12, width: '100%' }}>
-                    <Link className="hc-btn-small" href="/community/manage">
-                      <Settings size={14} /> Pengaturan Halaman (Logo/Banner)
-                    </Link>
-                    <button type="button" className="hc-btn-small" onClick={() => void handleSharePage(focusedPage.id)}>
-                      <Share2 size={14} /> Bagikan Link Halaman
+              focusedPage.ownerId === user.id ? (
+                <>
+                  <button type="button" className="icon-button" aria-label="Bagikan link halaman" title="Bagikan Link Halaman" onClick={() => void handleSharePage(focusedPage.id)}>
+                    <Share2 size={18} />
+                  </button>
+                  <Link href="/community/manage" className="icon-button" aria-label="Pengaturan halaman" title="Pengaturan Halaman">
+                    <Settings size={18} />
+                  </Link>
+                </>
+              ) : (
+                <>
+                  {focusedPage.isFollowing && (
+                    <button type="button" className="icon-button" aria-label="Berhenti mengikuti" title="Berhenti mengikuti" onClick={() => void toggleFollow(focusedPage.id, false)}>
+                      <Check size={18} />
                     </button>
-                    <form onSubmit={(e) => void handleInvitePage(e)} className="hc-field-stack" style={{ gap: 6 }}>
-                      <input value={inviteTarget} onChange={(e) => setInviteTarget(e.target.value)} placeholder="Undang (email atau nomor HP)" required style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border, #d1d5db)', fontSize: 13 }} />
-                      <button type="submit" className="hc-btn-small" disabled={busy}><UserPlus size={14} /> Kirim Undangan</button>
-                    </form>
-                  </div>
-                ) : (
-                  <div className="hc-field-stack" style={{ marginTop: 10, width: '100%', gap: 8 }}>
-                    {focusedPage.isFollowing ? (
-                      <button className="follow-button is-following" onClick={() => void toggleFollow(focusedPage.id, false)}>
-                        <Check size={15} /> Mengikuti
-                      </button>
-                    ) : (
-                      <p className="hc-muted" style={{ margin: 0, fontSize: 12 }}>Hanya pengguna yang menerima undangan yang dapat mengikuti halaman ini.</p>
-                    )}
-                    <button type="button" className="hc-btn-small" onClick={() => setShowPageGift(true)}>
-                      <Gift size={14} /> Kirim Gift ke Halaman
-                    </button>
-                  </div>
-                )}
-              </section>
+                  )}
+                  <button type="button" className="icon-button" aria-label="Kirim gift ke halaman" title="Kirim Gift ke Halaman" onClick={() => setShowPageGift(true)}>
+                    <Gift size={18} />
+                  </button>
+                </>
+              )
             ) : (
-              <>
-                <div className="community-sidebar-heading"><div><span className="section-kicker">TEMUKAN HALAMAN</span><h2>Halaman</h2></div><div style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Link className="new-chat-button" href="/community/manage" aria-label="Pengaturan halaman" title="Pengaturan halaman (logo, banner, dll)"><Settings size={16} /></Link><button className="new-chat-button" aria-label="Buat halaman komunitas" onClick={() => setShowPageForm((value) => !value)}><Plus size={18} /></button></div></div>
-                <label className="search-box" htmlFor="page-name-search" style={{ marginBottom: 10 }}>
-                  <Search size={15} aria-hidden="true" />
-                  <input id="page-name-search" type="search" value={pageQuery} onChange={(e) => void findPages(e.target.value)} placeholder="Cari nama halaman" autoComplete="off" />
-                  {pageQuery && <button type="button" className="clear-search" onClick={() => void findPages('')} aria-label="Hapus pencarian halaman"><X size={15} /></button>}
-                </label>
-
-                {invitations.length > 0 && !showingPageSearch && (
-                  <div className="page-list" style={{ marginBottom: 12 }}>
-                    <p className="list-caption">UNDANGAN HALAMAN ({invitations.length})</p>
-                    {invitations.map((inv) => (
-                      <article key={inv.id} className="page-list-item" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
-                        <span><strong>{inv.targetName}</strong><small style={{ display: 'block' }}>Diundang oleh {inv.inviterName}</small></span>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button type="button" className="hc-btn-small" disabled={busy} onClick={() => void handleRespondInvite(inv.id, 'accept')}><Check size={13} /> Terima</button>
-                          <button type="button" className="hc-btn-small" disabled={busy} onClick={() => void handleRespondInvite(inv.id, 'decline')}><X size={13} /> Tolak</button>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                )}
-
-                {showPageForm && <form className="page-create-form" onSubmit={(event) => void submitPage(event)}><label className="form-field"><span>Nama halaman</span><input required minLength={2} maxLength={60} value={pageName} onChange={(event) => setPageName(event.target.value)} placeholder="Nama komunitas" /></label><label className="form-field"><span>Deskripsi</span><textarea maxLength={240} rows={3} value={pageDescription} onChange={(event) => setPageDescription(event.target.value)} placeholder="Apa yang dibagikan halaman ini?" /></label><label className="form-field"><span>Privasi</span><select value={pagePrivacy} onChange={(e) => setPagePrivacy(e.target.value as 'public' | 'private')}><option value="public">Publik (Muncul di daftar & pencarian)</option><option value="private">Privat (Hanya lewat link / undangan)</option></select></label><button className="auth-submit" disabled={busy}>{busy ? 'Membuat…' : 'Buat halaman'}</button></form>}
-
-                {showingPageSearch ? (
-                  <div className="page-list">
-                    <p className="list-caption">HASIL PENCARIAN HALAMAN</p>
-                    {searchingPages && <p className="community-empty-copy">Sedang mencari…</p>}
-                    {!searchingPages && pageResults.length === 0 && <p className="community-empty-copy">Tidak ada halaman dengan nama tersebut.</p>}
-                    {pageResults.map((page) => (
-                      <article key={page.id} className="page-list-item" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
-                        <Link href={`/community/${page.slug}`} className="page-list-link">
-                          <span className="page-emblem page-emblem-small" style={{ overflow: 'hidden' }}>{page.avatarUrl ? <img src={page.avatarUrl} alt={page.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={16} />}</span>
-                          <span><strong>{page.name}</strong><small>{page.followerCount} pengikut · {page.isFollowing ? 'Mengikuti' : page.pendingInvitationId ? 'Ada undangan' : 'Perlu undangan'}</small></span>
-                        </Link>
-                        {page.pendingInvitationId && (
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <button type="button" className="hc-btn-small" disabled={busy} onClick={() => void handleRespondInvite(page.pendingInvitationId!, 'accept')}><Check size={13} /> Terima Undangan</button>
-                            <button type="button" className="hc-btn-small" disabled={busy} onClick={() => void handleRespondInvite(page.pendingInvitationId!, 'decline')}><X size={13} /> Tolak</button>
-                          </div>
-                        )}
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="page-list">
-                    {promotedPages.length > 0 && (
-                      <div className="hc-sponsor-section">
-                        <p className="list-caption">HALAMAN DISPONSORI</p>
-                        {promotedPages.filter((sp) => sp.entityType === 'page').slice(0, 4).map((sp) => (
-                          <article key={sp.id} className="page-list-item hc-sponsor-card">
-                            <Link href={sp.slug ? `/community/${sp.slug}` : '/community'} className="page-list-link">
-                              <span className="page-emblem page-emblem-small" style={{ overflow: 'hidden' }}>
-                                {sp.avatarUrl ? <img src={sp.avatarUrl} alt={sp.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={16} />}
-                              </span>
-                              <span>
-                                <strong>{sp.name} <span className="hc-sponsor-badge">Disponsori</span></strong>
-                                <small>{sp.tagline || `${sp.count} pengikut`}</small>
-                              </span>
-                            </Link>
-                          </article>
-                        ))}
-                      </div>
-                    )}
-                    {data.pages.length ? data.pages.map((page) => (
-                      <article key={page.id} className="page-list-item">
-                        <Link href={`/community/${page.slug}`} className="page-list-link">
-                          <span className="page-emblem page-emblem-small" style={{ overflow: 'hidden' }}>{page.avatarUrl ? <img src={page.avatarUrl} alt={page.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={16} />}</span>
-                          <span><strong>{page.name}</strong><small>{page.followerCount} pengikut</small></span>
-                        </Link>
-                        {page.ownerId === user.id ? (
-                          <button className="page-follow-mini" aria-label={`Bagikan link ${page.name}`} title="Bagikan link halaman" onClick={() => void handleSharePage(page.id)}>
-                            <Share2 size={13} />
-                          </button>
-                        ) : page.isFollowing ? (
-                          <button className="page-follow-mini following" aria-label={`Berhenti mengikuti ${page.name}`} onClick={() => void toggleFollow(page.id, false)}>
-                            <Check size={14} />
-                          </button>
-                        ) : null}
-                      </article>
-                    )) : <p className="community-empty-copy">Belum ada halaman. Jadilah yang pertama membuat ruang komunitas.</p>}
-                  </div>
-                )}
-              </>
+              <Link href="/community/manage" className="icon-button" aria-label="Kelola halaman" title="Kelola Halaman">
+                <Settings size={18} />
+              </Link>
             )}
-            {notice && <p className="inline-notice" role="status">{notice}</p>}
-          </aside>
-          <section className="community-feed" aria-label="Feed komunitas">
-            {!focusedPage && <form className="post-composer" onSubmit={(event) => void submitPost(event)}><div className="post-composer-head"><span className="avatar avatar-small" style={{ overflow: 'hidden' }}>{user.image ? <img src={user.image} alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : initials(user.name)}</span><span><strong>{user.name}</strong><small>Bagikan sesuatu ke komunitas</small></span></div><textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={3} maxLength={2000} aria-label="Tulis postingan" placeholder="Apa yang ingin kamu bagikan?" />{pendingFile && <div className="post-pending-file"><ImagePlus size={15} /><span>{pendingFile.name}</span><button type="button" onClick={() => setPendingFile(null)} aria-label="Hapus lampiran">×</button></div>}<div className="post-composer-actions"><label className="attach-post-button"><ImagePlus size={16} />Lampiran<input ref={fileInputRef} type="file" className="file-input-hidden" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} /></label><select aria-label="Posting sebagai" value={selectedPageId} onChange={(event) => setSelectedPageId(event.target.value)}><option value="">Profil pribadi</option>{myPages.map((page) => <option key={page.id} value={page.id}>{page.name}</option>)}</select><button className="post-submit" disabled={busy || (!draft.trim() && !pendingFile)}>{busy ? 'Mengirim…' : 'Terbitkan'}<Send size={15} /></button></div></form>}
-            {focusedPage && <div className="focused-page-heading"><span className="section-kicker">KABAR TERBARU</span><h2>Postingan dari {focusedPage.name}</h2></div>}
-            <div className="feed-list">{feed.length ? feed.map((post) => <PostCard key={post.id} post={post} ownId={user.id} onOpenProfile={setProfileUserId} onRefresh={() => void mutate()} onNotify={setNotice} />) : <div className="feed-empty"><span className="empty-icon"><Globe2 size={20} /></span><strong>{focusedPage ? 'Belum ada postingan' : 'Feed masih baru'}</strong><p>{focusedPage ? 'Postingan dari halaman ini akan tampil di sini.' : 'Buat halaman, ikuti komunitas, atau bagikan kabar pertamamu.'}</p></div>}</div>
-          </section>
+          </div>
+        </header>
+
+        <AdBanner placement="fanspage" />
+
+        <div className="message-area community-feed-area">
+          {focusedPage && (
+            <div className="community-page-hero">
+              {focusedPage.bannerUrl && (
+                <div className="community-page-banner" style={{ backgroundImage: `url(${focusedPage.bannerUrl})` }} />
+              )}
+              <p className="community-page-desc">{focusedPage.description || 'Halaman untuk berbagi kabar dan membangun komunitas.'}</p>
+              {focusedPage.ownerId === user.id && (
+                <form onSubmit={(e) => void handleInvitePage(e)} className="community-inline-invite">
+                  <input value={inviteTarget} onChange={(e) => setInviteTarget(e.target.value)} placeholder="Undang pengikut (email atau nomor HP)" required />
+                  <button type="submit" className="hc-btn-small" disabled={busy}><UserPlus size={14} /> Undang</button>
+                </form>
+              )}
+            </div>
+          )}
+
+          <div className="feed-list">
+            {feed.length ? feed.map((post) => (
+              <PostCard key={post.id} post={post} ownId={user.id} onOpenProfile={setProfileUserId} onRefresh={() => void mutate()} onNotify={setNotice} />
+            )) : (
+              <div className="feed-empty">
+                <span className="empty-icon"><Globe2 size={20} /></span>
+                <strong>{focusedPage ? 'Belum ada postingan' : 'Feed masih baru'}</strong>
+                <p>{focusedPage ? 'Postingan dari halaman ini akan tampil di sini.' : 'Buat halaman, ikuti komunitas, atau bagikan kabar pertamamu.'}</p>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+
+        {notice && <p className="inline-notice" role="status">{notice}</p>}
+
+        {!focusedPage && (
+          <form className="composer community-composer" onSubmit={(event) => void submitPost(event)}>
+            <div className="composer-tools">
+              <label className="composer-tool" aria-label="Lampiran postingan" title="Lampirkan gambar/file">
+                <ImagePlus size={19} />
+                <input ref={fileInputRef} type="file" className="file-input-hidden" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} />
+              </label>
+            </div>
+            <textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={1} maxLength={2000} aria-label="Tulis postingan" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis postingan ke komunitas…'} />
+            {pendingFile && (
+              <button type="button" className="pending-file-remove" onClick={() => { setPendingFile(null); if (fileInputRef.current) fileInputRef.current.value = '' }} aria-label="Hapus lampiran">
+                <X size={15} />
+              </button>
+            )}
+            <select className="community-post-as" aria-label="Posting sebagai" value={selectedPageId} onChange={(event) => setSelectedPageId(event.target.value)}>
+              <option value="">Pribadi</option>
+              {myPages.map((page) => <option key={page.id} value={page.id}>{page.name}</option>)}
+            </select>
+            <button type="submit" className="send-button" aria-label="Terbitkan postingan" disabled={busy || (!draft.trim() && !pendingFile)}>
+              <Send size={17} />
+            </button>
+          </form>
+        )}
+        {!focusedPage && <p className="composer-note">Bagikan kabar ke profil pribadi atau halaman komunitasmu</p>}
+      </section>
+
       {profileUserId && (
         <PublicProfileModal
           userId={profileUserId}

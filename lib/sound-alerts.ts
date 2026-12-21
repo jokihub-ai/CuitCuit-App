@@ -35,7 +35,6 @@ export function unlockAudioAlerts() {
     if (ctx && ctx.state === 'suspended') {
       void ctx.resume().catch(() => undefined)
     }
-    // Also opportunistically request notification permission on user gesture if default
     if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
       void Notification.requestPermission().catch(() => undefined)
     }
@@ -75,8 +74,44 @@ function playTone(freq: number, startOffset: number, duration: number, volume: n
   }
 }
 
+function playSweepTone(
+  freqs: Array<[number, number]>,
+  startOffset: number,
+  duration: number,
+  volume: number,
+  type: OscillatorType = 'sine',
+) {
+  const ctx = getAudioContext()
+  if (!ctx) return
+  if (ctx.state === 'suspended') {
+    void ctx.resume().catch(() => undefined)
+  }
+
+  const now = ctx.currentTime + startOffset
+  const osc = ctx.createOscillator()
+  const gain = ctx.createGain()
+
+  osc.type = type
+  if (freqs.length > 0) {
+    osc.frequency.setValueAtTime(freqs[0][1], now + freqs[0][0])
+    for (let i = 1; i < freqs.length; i++) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqs[i][1]), now + freqs[i][0])
+    }
+  }
+
+  gain.gain.setValueAtTime(0.0001, now)
+  gain.gain.exponentialRampToValueAtTime(volume, now + Math.min(0.018, duration * 0.25))
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+
+  osc.connect(gain)
+  gain.connect(ctx.destination)
+
+  osc.start(now)
+  osc.stop(now + duration + 0.02)
+}
+
 function playRingBurst() {
-  // Classic WhatsApp-like melodic double ring
+  // Classic melodic double ring
   playTone(659.25, 0.0, 0.28, 0.22)  // E5
   playTone(880.0, 0.0, 0.28, 0.14)   // A5 harmonic
   playTone(659.25, 0.36, 0.28, 0.22) // E5
@@ -113,29 +148,141 @@ export function stopRingtone() {
   safeVibrate(0)
 }
 
-export function playMessageChime() {
-  // Crisp soft double-bell chime for incoming chat messages
-  playTone(587.33, 0.0, 0.16, 0.18)  // D5
-  playTone(880.0, 0.14, 0.26, 0.18)  // A5
-  safeVibrate([120, 60, 120])
+/**
+ * Suara gelembung (bubble pop) saat mengirim pesan.
+ */
+export function playBubbleSendSound() {
+  playSweepTone(
+    [
+      [0.0, 280],
+      [0.055, 680],
+      [0.09, 520],
+    ],
+    0.0,
+    0.1,
+    0.2,
+    'sine',
+  )
 }
 
-export function showSystemNotification(title: string, body: string, url?: string) {
+/**
+ * Suara cuitan (bird chirp) untuk pesan pribadi masuk di dalam aplikasi (bukan grup/halaman).
+ */
+export function playChirpReceiveSound() {
+  // First chirp: quick bright upward-downward whistle
+  playSweepTone(
+    [
+      [0.0, 1400],
+      [0.045, 2250],
+      [0.085, 1750],
+    ],
+    0.0,
+    0.095,
+    0.16,
+    'sine',
+  )
+  // Second chirp: higher playful "cuit!"
+  playSweepTone(
+    [
+      [0.0, 1650],
+      [0.045, 2550],
+      [0.1, 2100],
+    ],
+    0.115,
+    0.11,
+    0.16,
+    'sine',
+  )
+  safeVibrate([90, 40, 90])
+}
+
+// Backward-compatible alias
+export function playMessageChime() {
+  playChirpReceiveSound()
+}
+
+export async function registerNotificationServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null
+  try {
+    return await navigator.serviceWorker.register('/sw.js')
+  } catch {
+    return null
+  }
+}
+
+export type SystemNotificationOptions = {
+  title: string
+  body: string
+  conversationId?: string
+  url?: string
+  tag?: string
+}
+
+export async function showSystemNotification(
+  titleOrOptions: string | SystemNotificationOptions,
+  bodyArg?: string,
+  urlArg?: string,
+) {
   if (typeof window === 'undefined' || typeof Notification === 'undefined') return
   if (Notification.permission !== 'granted') return
+
+  const opts: SystemNotificationOptions =
+    typeof titleOrOptions === 'string'
+      ? { title: titleOrOptions, body: bodyArg ?? '', url: urlArg }
+      : titleOrOptions
+
+  const targetUrl = opts.url || (opts.conversationId ? `/?chat=${encodeURIComponent(opts.conversationId)}` : '/')
+
+  const swOptions: NotificationOptions & {
+    renotify?: boolean
+    vibrate?: number[]
+    actions?: Array<{ action: string; title: string; type?: 'button' | 'text'; placeholder?: string }>
+  } = {
+    body: opts.body,
+    icon: '/icon-192x192.png',
+    badge: '/icon-192x192.png',
+    tag: opts.tag || opts.conversationId || opts.title,
+    renotify: true,
+    vibrate: [120, 60, 120],
+    data: {
+      conversationId: opts.conversationId || '',
+      url: targetUrl,
+    },
+    actions: opts.conversationId
+      ? [
+          { action: 'reply', title: 'Balas', type: 'text', placeholder: 'Balas' },
+          { action: 'mark-read', title: 'Tandai sudah dibaca', type: 'button' },
+          { action: 'mute', title: 'Senyapkan', type: 'button' },
+        ]
+      : undefined,
+  }
+
+  // Prefer Service Worker notifications so Android Chrome displays popup with Reply / Mark Read / Mute
   try {
-    const n = new Notification(title, {
-      body,
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.ready.catch(() => null)
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(opts.title, swOptions)
+        return
+      }
+    }
+  } catch {
+    // Fallback to Notification constructor below
+  }
+
+  try {
+    const n = new Notification(opts.title, {
+      body: opts.body,
       icon: '/icon-192x192.png',
       badge: '/icon-192x192.png',
-      tag: title,
+      tag: swOptions.tag,
     })
     n.onclick = () => {
       window.focus()
-      if (url) window.location.href = url
+      window.location.href = targetUrl
       n.close()
     }
   } catch {
-    // Ignore on browsers that require Service Worker for notifications
+    // Ignore unsupported environments
   }
 }

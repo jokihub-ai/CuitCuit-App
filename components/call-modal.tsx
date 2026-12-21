@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Maximize2, Mic, MicOff, Minimize2, PhoneOff, RefreshCw, SwitchCamera,
-  Video, VideoOff, Volume2, VolumeX,
+  ImagePlus, Maximize2, Mic, MicOff, Minimize2, Palette, PhoneOff, RefreshCw, RotateCcw, SwitchCamera,
+  Video, VideoOff, Volume2, VolumeX, X,
 } from 'lucide-react'
 import {
   initiateWebRTCCall,
@@ -59,6 +59,53 @@ function formatDuration(sec: number) {
   return `${m}:${s}`
 }
 
+type VoiceWallpaper = {
+  mode: 'preset' | 'custom' | 'image'
+  colorA: string
+  colorB: string
+  imageDataUrl?: string
+}
+
+const VOICE_WP_KEY = 'halochat:voice-call-wallpaper'
+
+const VOICE_WP_PRESETS: Array<{ label: string; colorA: string; colorB: string }> = [
+  { label: 'Biru Langit', colorA: '#38a3f1', colorB: '#5b6ce8' },
+  { label: 'Hijau Cuit', colorA: '#0b8473', colorB: '#0f4c45' },
+  { label: 'Senja Ungu', colorA: '#7c3aed', colorB: '#db2777' },
+  { label: 'Gelap Malam', colorA: '#1e293b', colorB: '#090f1a' },
+  { label: 'Coral Hangat', colorA: '#f97316', colorB: '#e11d48' },
+  { label: 'Samudra', colorA: '#0284c7', colorB: '#0f766e' },
+]
+
+function loadVoiceWallpaper(): VoiceWallpaper {
+  if (typeof window === 'undefined') {
+    return { mode: 'preset', colorA: VOICE_WP_PRESETS[0].colorA, colorB: VOICE_WP_PRESETS[0].colorB }
+  }
+  try {
+    const raw = window.localStorage.getItem(VOICE_WP_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<VoiceWallpaper>
+      if (parsed.mode === 'image' && typeof parsed.imageDataUrl === 'string' && parsed.imageDataUrl.startsWith('data:image/')) {
+        return { mode: 'image', colorA: parsed.colorA || '#1e293b', colorB: parsed.colorB || '#090f1a', imageDataUrl: parsed.imageDataUrl }
+      }
+      if ((parsed.mode === 'preset' || parsed.mode === 'custom') && typeof parsed.colorA === 'string' && typeof parsed.colorB === 'string') {
+        return { mode: parsed.mode, colorA: parsed.colorA, colorB: parsed.colorB }
+      }
+    }
+  } catch {
+    // Ignore invalid storage
+  }
+  return { mode: 'preset', colorA: VOICE_WP_PRESETS[0].colorA, colorB: VOICE_WP_PRESETS[0].colorB }
+}
+
+function saveVoiceWallpaper(wp: VoiceWallpaper) {
+  try {
+    window.localStorage.setItem(VOICE_WP_KEY, JSON.stringify(wp))
+  } catch {
+    // Ignore quota errors
+  }
+}
+
 export function CallModal({
   peerId,
   peerName,
@@ -82,6 +129,58 @@ export function CallModal({
   const [mediaWarning, setMediaWarning] = useState('')
   const [retrying, setRetrying] = useState(false)
   const [minimized, setMinimized] = useState(false)
+  const [showWallpaperPicker, setShowWallpaperPicker] = useState(false)
+  const [voiceWallpaper, setVoiceWallpaper] = useState<VoiceWallpaper>(() => loadVoiceWallpaper())
+  const wpFileInputRef = useRef<HTMLInputElement>(null)
+
+  const applyWallpaper = (next: VoiceWallpaper) => {
+    setVoiceWallpaper(next)
+    saveVoiceWallpaper(next)
+  }
+
+  const handleWallpaperPhoto = (file: File | null) => {
+    if (!file || !file.type.startsWith('image/')) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : ''
+      if (!dataUrl) return
+      const img = new Image()
+      img.onload = () => {
+        const maxDim = 1080
+        let { width, height } = img
+        if (width > maxDim || height > maxDim) {
+          const scale = maxDim / Math.max(width, height)
+          width = Math.round(width * scale)
+          height = Math.round(height * scale)
+        }
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext('2d')
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height)
+          const compressed = canvas.toDataURL('image/jpeg', 0.78)
+          applyWallpaper({ mode: 'image', colorA: voiceWallpaper.colorA, colorB: voiceWallpaper.colorB, imageDataUrl: compressed })
+        } else {
+          applyWallpaper({ mode: 'image', colorA: voiceWallpaper.colorA, colorB: voiceWallpaper.colorB, imageDataUrl: dataUrl })
+        }
+      }
+      img.src = dataUrl
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const voiceCardStyle = !isVideo
+    ? voiceWallpaper.mode === 'image' && voiceWallpaper.imageDataUrl
+      ? {
+          backgroundImage: `linear-gradient(180deg, rgba(10, 18, 28, 0.35) 0%, rgba(10, 18, 28, 0.58) 100%), url(${voiceWallpaper.imageDataUrl})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }
+      : {
+          background: `linear-gradient(160deg, ${voiceWallpaper.colorA} 0%, ${voiceWallpaper.colorB} 100%)`,
+        }
+    : undefined
 
   const localVideoRef = useRef<HTMLVideoElement>(null)
   const remoteVideoRef = useRef<HTMLVideoElement>(null)
@@ -780,7 +879,7 @@ export function CallModal({
       aria-label={`Panggilan dengan ${peerName}`}
       style={minimized ? { display: 'none' } : undefined}
     >
-      <div className={`hc-ref-card ${isVideo ? 'is-video' : 'is-voice'}`}>
+      <div className={`hc-ref-card ${isVideo ? 'is-video' : 'is-voice'}`} style={voiceCardStyle}>
         <audio ref={remoteAudioRef} autoPlay playsInline />
 
         {isVideo && (
@@ -828,7 +927,7 @@ export function CallModal({
             </div>
           ) : null}
 
-          {isVideo && (
+          {isVideo ? (
             <button
               type="button"
               className="hc-ref-top-icon is-right"
@@ -836,6 +935,16 @@ export function CallModal({
               aria-label={speakerOn ? 'Matikan pengeras suara' : 'Nyalakan pengeras suara'}
             >
               {speakerOn ? <Volume2 size={22} /> : <VolumeX size={22} />}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="hc-ref-top-icon is-right"
+              onClick={() => setShowWallpaperPicker((v) => !v)}
+              aria-label="Sesuaikan wallpaper panggilan"
+              title="Ganti warna atau foto wallpaper"
+            >
+              <Palette size={21} />
             </button>
           )}
         </div>
@@ -848,6 +957,76 @@ export function CallModal({
             </div>
             <h2>{peerName}</h2>
             <p>{status}{connected ? ` · ${formatDuration(seconds)}` : ''}</p>
+          </div>
+        )}
+
+        {/* Voice Call Wallpaper Picker Popup */}
+        {!isVideo && showWallpaperPicker && (
+          <div className="hc-call-wp-backdrop" onClick={() => setShowWallpaperPicker(false)}>
+            <div className="hc-call-wp-sheet" role="dialog" aria-label="Wallpaper panggilan suara" onClick={(e) => e.stopPropagation()}>
+              <div className="hc-call-wp-head">
+                <strong>Wallpaper Panggilan</strong>
+                <button type="button" className="hc-call-wp-close" onClick={() => setShowWallpaperPicker(false)} aria-label="Tutup">
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="hc-call-wp-presets">
+                {VOICE_WP_PRESETS.map((preset) => {
+                  const active = voiceWallpaper.mode === 'preset' && voiceWallpaper.colorA === preset.colorA && voiceWallpaper.colorB === preset.colorB
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      className={`hc-call-wp-swatch ${active ? 'is-active' : ''}`}
+                      title={preset.label}
+                      aria-label={preset.label}
+                      style={{ background: `linear-gradient(155deg, ${preset.colorA}, ${preset.colorB})` }}
+                      onClick={() => applyWallpaper({ mode: 'preset', colorA: preset.colorA, colorB: preset.colorB })}
+                    />
+                  )
+                })}
+              </div>
+              <div className="hc-call-wp-colors">
+                <label>
+                  <span>Warna Atas</span>
+                  <input
+                    type="color"
+                    value={voiceWallpaper.colorA}
+                    onChange={(e) => applyWallpaper({ mode: 'custom', colorA: e.target.value, colorB: voiceWallpaper.colorB })}
+                  />
+                </label>
+                <label>
+                  <span>Warna Bawah</span>
+                  <input
+                    type="color"
+                    value={voiceWallpaper.colorB}
+                    onChange={(e) => applyWallpaper({ mode: 'custom', colorA: voiceWallpaper.colorA, colorB: e.target.value })}
+                  />
+                </label>
+              </div>
+              <div className="hc-call-wp-actions">
+                <input
+                  ref={wpFileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  className="file-input-hidden"
+                  onChange={(e) => {
+                    handleWallpaperPhoto(e.target.files?.[0] ?? null)
+                    if (wpFileInputRef.current) wpFileInputRef.current.value = ''
+                  }}
+                />
+                <button type="button" className="hc-call-wp-btn is-primary" onClick={() => wpFileInputRef.current?.click()}>
+                  <ImagePlus size={15} /> Ganti Foto
+                </button>
+                <button
+                  type="button"
+                  className="hc-call-wp-btn"
+                  onClick={() => applyWallpaper({ mode: 'preset', colorA: VOICE_WP_PRESETS[0].colorA, colorB: VOICE_WP_PRESETS[0].colorB })}
+                >
+                  <RotateCcw size={14} /> Reset
+                </button>
+              </div>
+            </div>
           </div>
         )}
 

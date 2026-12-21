@@ -35,6 +35,7 @@ export async function GET(request: NextRequest) {
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const attachmentId = request.nextUrl.searchParams.get('id')
   if (!attachmentId || attachmentId.length > 100) return new NextResponse('Not found', { status: 404 })
+  const forceDownload = request.nextUrl.searchParams.get('download') === '1'
 
   try {
     const file = await canReadAttachment(attachmentId, session.user.id)
@@ -52,9 +53,13 @@ export async function GET(request: NextRequest) {
       ETag: result.blob.etag,
     })
     if (result.statusCode === 304) return new NextResponse(null, { status: 304, headers })
-    const inlineImage = ['image/jpeg', 'image/png', 'image/webp'].includes(file.contentType) || file.contentType.startsWith('audio/')
+    const inlineMedia = !forceDownload && (
+      ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'application/pdf'].includes(file.contentType) ||
+      file.contentType.startsWith('audio/') ||
+      file.contentType.startsWith('video/')
+    )
     const name = file.filename.replace(/[\r\n"\\]/g, '_')
-    headers.set('Content-Disposition', `${inlineImage ? 'inline' : 'attachment'}; filename="${name}"`)
+    headers.set('Content-Disposition', `${inlineMedia ? 'inline' : 'attachment'}; filename="${name}"`)
     return new NextResponse(result.stream, { headers })
   } catch (error) {
     console.error('Cuit Cuit private file delivery failed', error)

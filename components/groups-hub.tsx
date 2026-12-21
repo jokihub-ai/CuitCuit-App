@@ -30,6 +30,8 @@ import { AppRail } from '@/components/app-rail'
 import { AdBanner } from '@/components/ad-banner'
 import { getMutedIds, toggleMuteThread } from '@/app/actions/features'
 import { uploadAttachment } from '@/lib/upload-client'
+import { playBubbleSendSound } from '@/lib/sound-alerts'
+import { ATTACHMENT_ACCEPT, formatFileSize, getAttachmentCategory, getAttachmentLabel } from '@/lib/attachment-utils'
 import { PublicProfileModal } from '@/components/public-profile-modal'
 import { GroupCallModal } from '@/components/group-call-modal'
 import { getActivePromotions, type PromotedEntityItem } from '@/app/actions/promotions'
@@ -435,7 +437,14 @@ export function GroupsHub({ user, initialGroups }: Props) {
                     </div>
                   )}
                   <p>{message.body}</p>
-                  {message.attachment && (message.attachment.contentType.startsWith('audio/') ? <audio controls preload="metadata" src={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} style={{ maxWidth: 240, width: '100%', height: 36, marginTop: 4 }} /> : <a className="message-attachment" href={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} target="_blank" rel="noreferrer">{message.attachment.contentType.startsWith('image/') ? <img src={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} alt={message.attachment.filename} /> : <span className="file-attachment">PDF · {message.attachment.filename}</span>}</a>)}
+                  {message.attachment && (() => {
+                    const cat = getAttachmentCategory(message.attachment.contentType, message.attachment.filename)
+                    const fileUrl = `/api/file?id=${encodeURIComponent(message.attachment.id)}`
+                    if (cat === 'audio') return <audio controls preload="metadata" src={fileUrl} style={{ maxWidth: 240, width: '100%', height: 36, marginTop: 4 }} />
+                    if (cat === 'video') return <video className="message-video" controls preload="metadata" src={fileUrl} />
+                    if (cat === 'image') return <a className="message-attachment" href={fileUrl} target="_blank" rel="noreferrer"><img src={fileUrl} alt={message.attachment.filename} /></a>
+                    return <a className="file-attachment-card" href={`${fileUrl}&download=1`} target="_blank" rel="noreferrer"><span className="file-card-info"><strong>{message.attachment.filename}</strong><small>{getAttachmentLabel(message.attachment.contentType, message.attachment.filename)} · {formatFileSize(message.attachment.byteSize)}</small></span></a>
+                  })()}
                   <span className="message-meta"><time>{timeLabel(message.createdAt)}</time>{message.senderId === user.id && <CheckCheck size={14} aria-label={message.readAt ? 'Dibaca' : 'Terkirim'} />}</span>
                 </div>
               </div>
@@ -467,7 +476,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
               </button>
             </div>
           )}
-          <form className="composer" onSubmit={(event) => void submitMessage(event)}><input ref={fileRef} className="file-input-hidden" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-label="Pilih lampiran" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} /><div className="composer-tools">
+          <form className="composer" onSubmit={(event) => void submitMessage(event)}><input ref={fileRef} className="file-input-hidden" type="file" accept={ATTACHMENT_ACCEPT} aria-label="Pilih lampiran" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} /><div className="composer-tools">
               <button type="button" className="composer-tool" aria-label="Panggilan suara grup" title="Panggilan suara grup" onClick={async () => { setActiveCall('voice'); try { await sendGroupMessage(activeGroup.id, '📞 Memulai panggilan suara grup'); await mutateMessages() } catch {} }}><Phone size={19} /></button>
               <button type="button" className="composer-tool" aria-label="Panggilan video grup" title="Panggilan video grup" onClick={async () => { setActiveCall('video'); try { await sendGroupMessage(activeGroup.id, '🎥 Memulai panggilan video grup'); await mutateMessages() } catch {} }}><Video size={19} /></button>
               <button type="button" className="composer-tool" aria-label="Lampirkan file" onClick={() => fileRef.current?.click()}><Paperclip size={19} /></button>
