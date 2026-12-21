@@ -170,7 +170,7 @@ export function CallModal({
     reader.readAsDataURL(file)
   }
 
-  const voiceCardStyle = !isVideo
+  const voiceCardStyle = callType !== 'video'
     ? voiceWallpaper.mode === 'image' && voiceWallpaper.imageDataUrl
       ? {
           backgroundImage: `linear-gradient(180deg, rgba(10, 18, 28, 0.35) 0%, rgba(10, 18, 28, 0.58) 100%), url(${voiceWallpaper.imageDataUrl})`,
