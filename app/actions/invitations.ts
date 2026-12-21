@@ -350,14 +350,14 @@ export async function getGroupPublicProfile(groupId: string): Promise<EntityPubl
     id: group.id,
     ownerId: group.ownerId,
     name: group.name,
-    slug: null,
+    slug: group.slug || null,
     description: group.description,
     category: group.category,
     privacy: group.privacy,
     avatarUrl: group.avatarUrl,
     bannerUrl: group.bannerUrl,
     memberOrFollowerCount: members.length,
-    sharePath: token ? `/groups/share/${token}` : '',
+    sharePath: group.slug ? `/group/${group.slug}` : token ? `/groups/share/${token}` : '',
     createdAt: group.createdAt,
   }
 }
@@ -399,7 +399,7 @@ export async function getPagePublicProfile(pageId: string): Promise<EntityPublic
     avatarUrl: page.avatarUrl,
     bannerUrl: page.bannerUrl,
     memberOrFollowerCount: follows.length,
-    sharePath: token ? `/community/share/${token}` : `/community/${page.slug}`,
+    sharePath: page.slug ? `/community/${page.slug}` : token ? `/community/share/${token}` : '',
     createdAt: page.createdAt,
   }
 }

@@ -2,12 +2,33 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Check, Copy, Globe2, Lock, Settings, Users, X } from 'lucide-react'
+import { Check, Copy, ExternalLink, Gift, Globe2, Lock, Settings, Users, X } from 'lucide-react'
 import {
   getGroupPublicProfile,
   getPagePublicProfile,
   type EntityPublicProfile,
 } from '@/app/actions/invitations'
+import { GiftModal } from '@/components/gift-modal'
+
+const ACTION_BTN_STYLE: React.CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 5,
+  padding: '10px 6px',
+  borderRadius: 14,
+  border: 'none',
+  background: '#ffffff',
+  color: '#17312e',
+  fontSize: 12,
+  fontWeight: 600,
+  cursor: 'pointer',
+  boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
+  textDecoration: 'none',
+}
 
 export function EntityProfileModal({
   kind,
@@ -23,6 +44,8 @@ export function EntityProfileModal({
   const [profile, setProfile] = useState<EntityPublicProfile | null>(null)
   const [loading, setLoading] = useState(true)
   const [copied, setCopied] = useState(false)
+  const [showGift, setShowGift] = useState(false)
+  const [msg, setMsg] = useState('')
 
   useEffect(() => {
     let active = true
@@ -52,96 +75,129 @@ export function EntityProfileModal({
     if (!shareUrl) return
     await navigator.clipboard?.writeText(shareUrl).catch(() => undefined)
     setCopied(true)
-    window.setTimeout(() => setCopied(false), 2000)
+    window.setTimeout(() => setCopied(false), 1800)
   }
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={kind === 'group' ? 'Profil publik grup' : 'Profil publik halaman'}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(0,0,0,0.45)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 75,
-        padding: 16,
-      }}
-      onClick={onClose}
-    >
-      <div
-        className="hc-card"
-        style={{ width: '100%', maxWidth: 460, padding: 0, overflow: 'hidden', position: 'relative' }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button
-          type="button"
-          className="clear-search"
-          onClick={onClose}
-          aria-label="Tutup"
-          style={{
-            position: 'absolute',
-            top: 10,
-            right: 10,
-            background: 'rgba(255,255,255,0.9)',
-            borderRadius: '50%',
-            width: 30,
-            height: 30,
-            display: 'grid',
-            placeItems: 'center',
-            zIndex: 2,
-          }}
-        >
-          <X size={16} />
-        </button>
+  const isOwner = profile?.ownerId === currentUserId
+  const openHref =
+    kind === 'page' && profile?.slug
+      ? `/community/${profile.slug}`
+      : kind === 'group' && profile?.slug
+        ? `/group/${profile.slug}`
+        : profile?.sharePath || ''
 
-        {loading ? (
-          <div style={{ padding: 24 }}><p className="hc-muted">Memuat profil…</p></div>
-        ) : !profile ? (
-          <div style={{ padding: 24 }}><p className="hc-muted">Profil tidak ditemukan atau bersifat privat.</p></div>
-        ) : (
-          <>
-            <div
-              style={{
-                height: 130,
-                background: profile.bannerUrl
-                  ? `center/cover url(${profile.bannerUrl})`
-                  : 'linear-gradient(120deg, #108b78, #2ec4b6)',
-              }}
-            />
-            <div style={{ padding: '0 20px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, marginTop: -34 }}>
+  return (
+    <>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={kind === 'group' ? 'Profil publik grup' : 'Profil publik halaman'}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(0,0,0,0.45)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 75,
+          padding: 16,
+        }}
+        onClick={onClose}
+      >
+        <div
+          style={{
+            width: '100%',
+            maxWidth: 400,
+            maxHeight: '90dvh',
+            overflowY: 'auto',
+            borderRadius: 24,
+            background: '#f2f2f7',
+            overflow: 'hidden',
+            position: 'relative',
+            boxShadow: '0 20px 50px rgba(0,0,0,0.2)',
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            style={{
+              position: 'absolute',
+              top: 12,
+              right: 12,
+              width: 32,
+              height: 32,
+              borderRadius: '50%',
+              border: 'none',
+              background: 'rgba(255,255,255,0.92)',
+              display: 'grid',
+              placeItems: 'center',
+              cursor: 'pointer',
+              color: '#475569',
+              boxShadow: '0 1px 4px rgba(0,0,0,0.1)',
+              zIndex: 2,
+            }}
+          >
+            <X size={16} />
+          </button>
+
+          {loading ? (
+            <p className="hc-muted" style={{ textAlign: 'center', padding: 28 }}>Memuat profil…</p>
+          ) : !profile ? (
+            <p className="hc-muted" style={{ textAlign: 'center', padding: 28 }}>Profil tidak ditemukan atau bersifat privat.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingBottom: 20 }}>
+              {/* Optional subtle banner */}
+              {profile.bannerUrl ? (
                 <div
                   style={{
-                    width: 68,
-                    height: 68,
-                    borderRadius: 18,
-                    border: '3px solid #fff',
+                    height: 110,
+                    background: `center/cover url(${profile.bannerUrl})`,
+                  }}
+                />
+              ) : (
+                <div style={{ height: 14 }} />
+              )}
+
+              {/* Centered Avatar + Name */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  textAlign: 'center',
+                  gap: 8,
+                  padding: '0 16px',
+                  marginTop: profile.bannerUrl ? -48 : 0,
+                }}
+              >
+                <div
+                  style={{
+                    width: 88,
+                    height: 88,
+                    borderRadius: '50%',
+                    border: profile.bannerUrl ? '3px solid #f2f2f7' : 'none',
                     overflow: 'hidden',
-                    background: '#e6f4f1',
+                    background: 'linear-gradient(135deg, #108b78, #2ec4b6)',
                     display: 'grid',
                     placeItems: 'center',
-                    fontWeight: 700,
-                    color: '#108b78',
-                    flexShrink: 0,
+                    color: '#ffffff',
+                    boxShadow: '0 6px 18px rgba(16, 139, 120, 0.25)',
                   }}
                 >
                   {profile.avatarUrl ? (
                     <img src={profile.avatarUrl} alt={profile.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   ) : kind === 'group' ? (
-                    <Users size={26} />
+                    <Users size={32} />
                   ) : (
-                    <Globe2 size={26} />
+                    <Globe2 size={32} />
                   )}
                 </div>
-                <div style={{ paddingBottom: 4 }}>
-                  <h2 style={{ margin: 0, fontSize: 18 }}>{profile.name}</h2>
-                  <div className="hc-muted" style={{ fontSize: 12 }}>
-                    {profile.slug ? `@${profile.slug} · ` : ''}
-                    {profile.category} ·{' '}
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 21, fontWeight: 700, color: '#111827' }}>{profile.name}</h2>
+                  <div style={{ fontSize: 13, color: '#6b7280', marginTop: 2 }}>
+                    {profile.memberOrFollowerCount} {kind === 'group' ? 'anggota' : 'pengikut'} ·{' '}
                     {profile.privacy === 'private' ? (
                       <><Lock size={11} style={{ display: 'inline', verticalAlign: '-1px' }} /> Privat</>
                     ) : (
@@ -151,53 +207,113 @@ export function EntityProfileModal({
                 </div>
               </div>
 
-              <p style={{ margin: 0, fontSize: 14 }}>
-                {profile.description || (kind === 'group' ? 'Grup obrolan bersama di Cuit Cuit.' : 'Halaman komunitas di Cuit Cuit.')}
-              </p>
-
-              <div className="hc-muted" style={{ fontSize: 13 }}>
-                <Users size={13} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
-                {profile.memberOrFollowerCount} {kind === 'group' ? 'anggota' : 'pengikut'} · Dibuat{' '}
-                {new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date(profile.createdAt))}
-              </div>
-
-              {shareUrl && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <small className="hc-muted">Link {kind === 'group' ? 'Grup' : 'Halaman'} (hanya pemilik link yang bisa melihat):</small>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <input
-                      readOnly
-                      value={shareUrl}
-                      style={{ flex: 1, fontSize: 12, padding: '7px 10px', borderRadius: 8, border: '1px solid #d1d5db' }}
-                      onFocus={(e) => e.currentTarget.select()}
-                    />
-                    <button type="button" className="hc-btn-small" onClick={() => void handleCopy()}>
-                      {copied ? <><Check size={14} /> Disalin</> : <><Copy size={14} /> Salin</>}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {profile.slug && (
-                  <Link href={`/community/${profile.slug}`} className="hc-btn-primary" onClick={onClose}>
-                    Buka Halaman
+              {/* Quick Action Pill Buttons */}
+              <div style={{ display: 'flex', gap: 8, padding: '0 16px' }}>
+                {openHref && (
+                  <Link href={openHref} style={ACTION_BTN_STYLE} onClick={onClose}>
+                    <ExternalLink size={19} strokeWidth={1.9} />
+                    <span>Buka</span>
                   </Link>
                 )}
-                {profile.ownerId === currentUserId && (
+                {!isOwner && (
+                  <button type="button" style={ACTION_BTN_STYLE} onClick={() => setShowGift(true)}>
+                    <Gift size={19} strokeWidth={1.9} color="#108b78" />
+                    <span>Gift</span>
+                  </button>
+                )}
+                {shareUrl && (
+                  <button type="button" style={ACTION_BTN_STYLE} onClick={() => void handleCopy()} aria-label="Salin tautan">
+                    {copied ? <Check size={19} color="#108b78" /> : <Copy size={19} strokeWidth={1.9} />}
+                    <span>{copied ? 'Tersalin' : 'Salin'}</span>
+                  </button>
+                )}
+                {isOwner && (
                   <Link
                     href={kind === 'group' ? '/groups/manage' : '/community/manage'}
-                    className="hc-btn-small"
+                    style={ACTION_BTN_STYLE}
                     onClick={onClose}
                   >
-                    <Settings size={14} /> Pengaturan {kind === 'group' ? 'Grup' : 'Halaman'}
+                    <Settings size={19} strokeWidth={1.9} />
+                    <span>Atur</span>
                   </Link>
                 )}
               </div>
+
+              {/* Grouped Info Card */}
+              <div style={{ padding: '0 16px' }}>
+                <div
+                  style={{
+                    background: '#ffffff',
+                    borderRadius: 16,
+                    overflow: 'hidden',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                  }}
+                >
+                  <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 15, fontWeight: 500, color: '#111827', wordBreak: 'break-all' }}>
+                        {profile.slug ? `@${profile.slug}` : '-'}
+                      </div>
+                      <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Username</div>
+                    </div>
+                    {shareUrl && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy()}
+                        aria-label="Salin tautan"
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: copied ? '#108b78' : '#64748b',
+                          cursor: 'pointer',
+                          padding: 6,
+                          borderRadius: 8,
+                          display: 'grid',
+                          placeItems: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {copied ? <Check size={18} /> : <Copy size={18} />}
+                      </button>
+                    )}
+                  </div>
+
+                  {profile.category && (
+                    <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9' }}>
+                      <div style={{ fontSize: 15, fontWeight: 500, color: '#111827' }}>{profile.category}</div>
+                      <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Kategori</div>
+                    </div>
+                  )}
+
+                  <div style={{ padding: '12px 16px' }}>
+                    <div style={{ fontSize: 14, color: '#111827', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.45 }}>
+                      {(profile.description || (kind === 'group' ? 'Grup obrolan bersama di CuitCuit.' : 'Halaman komunitas di CuitCuit.')).replace(/halochat/gi, 'CuitCuit')}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Bio / Deskripsi</div>
+                  </div>
+                </div>
+              </div>
+
+              {msg && (
+                <div style={{ padding: '0 16px' }}>
+                  <div className="hc-alert">{msg}</div>
+                </div>
+              )}
             </div>
-          </>
-        )}
+          )}
+        </div>
       </div>
-    </div>
+
+      {showGift && profile && (
+        <GiftModal
+          recipientId={profile.ownerId}
+          recipientName={profile.name}
+          onClose={() => setShowGift(false)}
+          onSent={({ giftLabel, amount }) => {
+            setMsg(`Gift ${giftLabel} sebesar Rp${amount.toLocaleString('id-ID')} berhasil dikirim ke ${profile.name}!`)
+          }}
+        />
+      )}
+    </>
   )
 }

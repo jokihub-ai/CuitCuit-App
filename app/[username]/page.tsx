@@ -20,13 +20,12 @@ export default async function UserProfileByUsernamePage({
   const res = await pool.query<{
     id: string
     name: string
-    email: string
     image: string | null
     username: string
     phone: string
     about: string
   }>(
-    `SELECT u."id", u."name", u."email", u."image", s."username", s."phone", s."about"
+    `SELECT u."id", u."name", u."image", s."username", s."phone", s."about"
      FROM "user_settings" s
      INNER JOIN "user" u ON u."id" = s."userId"
      WHERE lower(s."username") = lower($1)
@@ -46,10 +45,6 @@ export default async function UserProfileByUsernamePage({
   const proto = hdrs.get('x-forwarded-proto') || (host.startsWith('localhost') ? 'http' : 'https')
   const profileUrl = host ? `${proto}://${host}/${row.username}` : `/${row.username}`
 
-  const publicEmail = row.email.endsWith('@users.halochat.invalid')
-    ? 'Nomor HP terverifikasi'
-    : row.email
-
   return (
     <PublicUsernameProfile
       profile={{
@@ -57,7 +52,6 @@ export default async function UserProfileByUsernamePage({
         name: row.name,
         username: row.username,
         profileUrl,
-        email: publicEmail,
         phone: row.phone,
         image: row.image,
         about: (row.about || 'Halo! Saya menggunakan CuitCuit.').replace(/halochat/gi, 'CuitCuit'),

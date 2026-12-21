@@ -3,8 +3,9 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AtSign, Check, Copy, Link2, LogIn, Mail, MessageCircle, Phone, User } from 'lucide-react'
+import { Check, Copy, Gift, LogIn, MessageCircle } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
+import { GiftModal } from '@/components/gift-modal'
 import { startConversation } from '@/app/actions/chat'
 
 type ProfileData = {
@@ -12,7 +13,6 @@ type ProfileData = {
   name: string
   username: string
   profileUrl: string
-  email: string
   phone: string
   image: string | null
   about: string
@@ -20,11 +20,32 @@ type ProfileData = {
   isSignedIn: boolean
 }
 
+const ACTION_BTN_STYLE: React.CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 5,
+  padding: '10px 6px',
+  borderRadius: 14,
+  border: 'none',
+  background: '#ffffff',
+  color: '#17312e',
+  fontSize: 12,
+  fontWeight: 600,
+  cursor: 'pointer',
+  boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
+  textDecoration: 'none',
+}
+
 export function PublicUsernameProfile({ profile }: { profile: ProfileData }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [copied, setCopied] = useState(false)
+  const [showGift, setShowGift] = useState(false)
 
   async function handleChat() {
     setBusy(true)
@@ -53,126 +74,136 @@ export function PublicUsernameProfile({ profile }: { profile: ProfileData }) {
   }
 
   return (
-    <main className="hc-shell">
-      <AppRail />
-      <section className="hc-main-area">
-        <div className="hc-card hc-field-stack" style={{ maxWidth: 560, padding: 24 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 10 }}>
+    <>
+      <main className="hc-shell">
+        <AppRail />
+        <section className="hc-main-area" style={{ alignItems: 'center' }}>
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 420,
+              borderRadius: 24,
+              background: '#f2f2f7',
+              padding: '28px 18px 22px',
+              boxShadow: '0 10px 30px rgba(0,0,0,0.08)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 8 }}>
+              <div
+                style={{
+                  width: 88,
+                  height: 88,
+                  borderRadius: '50%',
+                  overflow: 'hidden',
+                  background: 'linear-gradient(135deg, #108b78, #2ec4b6)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  fontSize: 30,
+                  fontWeight: 700,
+                  color: '#ffffff',
+                  boxShadow: '0 6px 18px rgba(16, 139, 120, 0.25)',
+                }}
+              >
+                {profile.image ? (
+                  <img src={profile.image} alt={profile.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                ) : (
+                  profile.name.slice(0, 2).toUpperCase()
+                )}
+              </div>
+              <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: '#111827' }}>{profile.name}</h1>
+              <div style={{ fontSize: 13, color: '#6b7280' }}>@{profile.username}</div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8 }}>
+              {profile.isSelf ? (
+                <Link href="/settings" style={ACTION_BTN_STYLE}>Edit Profil</Link>
+              ) : profile.isSignedIn ? (
+                <>
+                  <button type="button" style={ACTION_BTN_STYLE} disabled={busy} onClick={() => void handleChat()}>
+                    <MessageCircle size={19} strokeWidth={1.9} />
+                    <span>{busy ? 'Membuka…' : 'Obrolan'}</span>
+                  </button>
+                  <button type="button" style={ACTION_BTN_STYLE} onClick={() => setShowGift(true)}>
+                    <Gift size={19} strokeWidth={1.9} color="#108b78" />
+                    <span>Gift</span>
+                  </button>
+                </>
+              ) : (
+                <Link href="/sign-in" style={ACTION_BTN_STYLE}>
+                  <LogIn size={19} strokeWidth={1.9} />
+                  <span>Masuk</span>
+                </Link>
+              )}
+              <button type="button" style={ACTION_BTN_STYLE} onClick={() => void handleCopyLink()} aria-label="Salin link profil">
+                {copied ? <Check size={19} color="#108b78" /> : <Copy size={19} strokeWidth={1.9} />}
+                <span>{copied ? 'Tersalin' : 'Salin'}</span>
+              </button>
+            </div>
+
             <div
               style={{
-                width: 84,
-                height: 84,
-                borderRadius: 999,
+                background: '#ffffff',
+                borderRadius: 16,
                 overflow: 'hidden',
-                background: '#e6f4f1',
-                display: 'grid',
-                placeItems: 'center',
-                fontSize: 28,
-                fontWeight: 700,
-                color: '#108b78',
-                border: '3px solid #d4e8e3',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
               }}
             >
-              {profile.image ? (
-                <img src={profile.image} alt={profile.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              ) : (
-                profile.name.slice(0, 2).toUpperCase()
-              )}
-            </div>
-            <div>
-              <h1 style={{ margin: '2px 0 4px', fontSize: 22 }}>{profile.name}</h1>
-              <div className="hc-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <AtSign size={13} />
-                <span>{profile.username}</span>
+              <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9' }}>
+                <div style={{ fontSize: 15, fontWeight: 500, color: '#111827' }}>{profile.phone || '-'}</div>
+                <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Ponsel</div>
               </div>
-            </div>
-          </div>
 
-          <ul className="hc-list" style={{ marginTop: 4 }}>
-            <li className="hc-list-row">
-              <div style={{ minWidth: 0 }}>
-                <div className="hc-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11 }}>
-                  <User size={13} /> Nama
+              <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 15, fontWeight: 500, color: '#111827', wordBreak: 'break-all' }}>@{profile.username}</div>
+                  <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Username</div>
                 </div>
-                <div style={{ fontWeight: 600, wordBreak: 'break-word' }}>{profile.name}</div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLink()}
+                  aria-label="Salin link profil"
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: copied ? '#108b78' : '#64748b',
+                    cursor: 'pointer',
+                    padding: 6,
+                    borderRadius: 8,
+                    display: 'grid',
+                    placeItems: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  {copied ? <Check size={18} /> : <Copy size={18} />}
+                </button>
               </div>
-            </li>
 
-            <li className="hc-list-row">
-              <div style={{ minWidth: 0 }}>
-                <div className="hc-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11 }}>
-                  <AtSign size={13} /> Username
-                </div>
-                <div style={{ fontWeight: 600 }}>@{profile.username}</div>
-              </div>
-            </li>
-
-            <li className="hc-list-row">
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div className="hc-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11 }}>
-                  <Link2 size={13} /> Link Profil
-                </div>
-                <div style={{ fontWeight: 600, color: 'var(--primary)', wordBreak: 'break-all' }}>
-                  {profile.profileUrl}
-                </div>
-              </div>
-              <button
-                type="button"
-                className="hc-btn-small"
-                aria-label="Salin link profil"
-                onClick={() => void handleCopyLink()}
-                style={{ flexShrink: 0 }}
-              >
-                {copied ? <><Check size={14} /> Tersalin</> : <><Copy size={14} /> Salin</>}
-              </button>
-            </li>
-
-            <li className="hc-list-row">
-              <div style={{ minWidth: 0 }}>
-                <div className="hc-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11 }}>
-                  <Mail size={13} /> Email
-                </div>
-                <div style={{ fontWeight: 600, wordBreak: 'break-all' }}>{profile.email || '-'}</div>
-              </div>
-            </li>
-
-            <li className="hc-list-row">
-              <div style={{ minWidth: 0 }}>
-                <div className="hc-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11 }}>
-                  <Phone size={13} /> No HP
-                </div>
-                <div style={{ fontWeight: 600 }}>{profile.phone || '-'}</div>
-              </div>
-            </li>
-
-            <li className="hc-list-row">
-              <div style={{ minWidth: 0 }}>
-                <div className="hc-muted" style={{ fontSize: 11 }}>Bio</div>
-                <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+              <div style={{ padding: '12px 16px' }}>
+                <div style={{ fontSize: 14, color: '#111827', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.45 }}>
                   {profile.about || 'Halo! Saya menggunakan CuitCuit.'}
                 </div>
+                <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Bio</div>
               </div>
-            </li>
-          </ul>
+            </div>
 
-          {msg && <div className="hc-alert">{msg}</div>}
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 4 }}>
-            {profile.isSelf ? (
-              <Link className="hc-btn-primary" href="/settings">Edit Profil &amp; Username</Link>
-            ) : profile.isSignedIn ? (
-              <button type="button" className="hc-btn-primary" disabled={busy} onClick={() => void handleChat()}>
-                <MessageCircle size={15} /> {busy ? 'Membuka…' : 'Kirim Pesan'}
-              </button>
-            ) : (
-              <Link className="hc-btn-primary" href="/sign-in">
-                <LogIn size={15} /> Masuk untuk Kirim Pesan
-              </Link>
-            )}
-            <Link className="hc-btn-small" href="/">Kembali ke Beranda</Link>
+            {msg && <div className="hc-alert">{msg}</div>}
           </div>
-        </div>
-      </section>
-    </main>
+        </section>
+      </main>
+
+      {showGift && (
+        <GiftModal
+          recipientId={profile.id}
+          recipientName={profile.name}
+          onClose={() => setShowGift(false)}
+          onSent={({ giftLabel, amount }) => {
+            setMsg(`Gift ${giftLabel} sebesar Rp${amount.toLocaleString('id-ID')} berhasil dikirim ke ${profile.name}!`)
+          }}
+        />
+      )}
+    </>
   )
 }
