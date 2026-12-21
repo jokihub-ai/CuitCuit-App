@@ -96,7 +96,7 @@ type VoiceWallpaper = {
   imageDataUrl?: string
 }
 
-const VOICE_WP_KEY = 'halochat:voice-call-wallpaper'
+const VOICE_WP_KEY = 'cuitcuit:voice-call-wallpaper'
 
 const VOICE_WP_PRESETS: Array<{ label: string; colorA: string; colorB: string }> = [
   { label: 'Biru Langit', colorA: '#38a3f1', colorB: '#5b6ce8' },

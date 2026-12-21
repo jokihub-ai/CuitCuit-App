@@ -2,7 +2,7 @@
 
 import { exportUserBackupData, type BackupPayload } from '@/app/actions/backup'
 
-const DB_NAME = 'halochat_local_backup_db'
+const DB_NAME = 'cuitcuit_local_backup_db'
 const DB_VERSION = 1
 const BACKUP_STORE = 'backups'
 const META_STORE = 'meta'

@@ -1,5 +1,5 @@
 /**
- * HaloChat / Cuit Cuit — Smooth JavaScript Animation Engine
+ * CuitCuit — Smooth JavaScript Animation Engine
  * Mengatur splash screen, loading screen, loading konfirmasi, efek ripple tombol,
  * animasi masuk pesan/feed/modal, dan efek halus di semua menu (Chat, Grup, Halaman, Call).
  */

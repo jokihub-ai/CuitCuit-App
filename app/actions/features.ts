@@ -307,9 +307,9 @@ export async function getUserSettings(): Promise<UserSettingsData> {
     email: user.email,
     phone: row?.phone ?? '',
     about: row?.about ?? 'Halo! Saya menggunakan Cuit Cuit.',
-    lastSeenPrivacy: row?.lastSeenPrivacy ?? 'everyone',
-    photoPrivacy: row?.photoPrivacy ?? 'everyone',
-    readReceipts: row?.readReceipts ?? true,
+    lastSeenPrivacy: 'everyone',
+    photoPrivacy: 'everyone',
+    readReceipts: true,
     notifyMessages: row?.notifyMessages ?? true,
     notifyGroups: row?.notifyGroups ?? true,
     notifyCalls: row?.notifyCalls ?? true,
@@ -355,13 +355,9 @@ export async function updateUserSettings(input: Partial<UserSettingsData>) {
     username: nextUsername,
     phone: (input.phone ?? '').replace(/[^\d+]/g, '').slice(0, 30),
     about: (input.about ?? 'Halo! Saya menggunakan Cuit Cuit.').trim().slice(0, 180),
-    lastSeenPrivacy: ['everyone', 'contacts', 'nobody'].includes(input.lastSeenPrivacy ?? '')
-      ? input.lastSeenPrivacy!
-      : 'everyone',
-    photoPrivacy: ['everyone', 'contacts', 'nobody'].includes(input.photoPrivacy ?? '')
-      ? input.photoPrivacy!
-      : 'everyone',
-    readReceipts: Boolean(input.readReceipts ?? true),
+    lastSeenPrivacy: 'everyone',
+    photoPrivacy: 'everyone',
+    readReceipts: true,
     notifyMessages: Boolean(input.notifyMessages ?? true),
     notifyGroups: Boolean(input.notifyGroups ?? true),
     notifyCalls: Boolean(input.notifyCalls ?? true),

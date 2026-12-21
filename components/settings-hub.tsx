@@ -1,7 +1,7 @@
 'use client'
 
 import { type ChangeEvent, type FormEvent, useState } from 'react'
-import { Bell, Lock, MessageSquare, Save, User } from 'lucide-react'
+import { Bell, Check, Copy, MessageSquare, Save, User } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import { LocalBackupPanel } from '@/components/local-backup-panel'
 import { ChatThemePanel } from '@/components/chat-theme-panel'
@@ -13,6 +13,7 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
   const [avatar, setAvatar] = useState(initialAvatar)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
+  const [copiedLink, setCopiedLink] = useState(false)
 
   function handleAvatarFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -50,7 +51,7 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
         <header className="hc-page-header">
           <div>
             <h1>Pengaturan</h1>
-            <p>Atur profil, privasi, notifikasi, dan tampilan obrolan.</p>
+            <p>Atur profil publik, notifikasi, dan tampilan obrolan.</p>
           </div>
         </header>
 
@@ -81,9 +82,25 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
                   onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '') })}
                 />
                 {form.username && (
-                  <small className="hc-muted" style={{ fontWeight: 400 }}>
-                    Tautan profil: <a href={`/${form.username}`} style={{ color: 'var(--primary)', fontWeight: 600 }}>/{form.username}</a>
-                  </small>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <small className="hc-muted" style={{ fontWeight: 400 }}>
+                      Tautan profil: <a href={`/${form.username}`} style={{ color: 'var(--primary)', fontWeight: 600 }}>/{form.username}</a>
+                    </small>
+                    <button
+                      type="button"
+                      className="hc-btn-small"
+                      aria-label="Salin link profil"
+                      onClick={() => {
+                        const url = `${window.location.origin}/${form.username}`
+                        void navigator.clipboard?.writeText(url).then(() => {
+                          setCopiedLink(true)
+                          window.setTimeout(() => setCopiedLink(false), 1800)
+                        })
+                      }}
+                    >
+                      {copiedLink ? <><Check size={13} /> Tersalin</> : <><Copy size={13} /> Salin Link</>}
+                    </button>
+                  </div>
                 )}
               </label>
               <label>
@@ -97,32 +114,6 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
               <label>
                 Info / Bio
                 <input value={form.about} onChange={(e) => setForm({ ...form, about: e.target.value })} />
-              </label>
-            </div>
-          </div>
-
-          <div className="hc-card">
-            <h3><Lock size={16} /> Privasi</h3>
-            <div className="hc-field-stack">
-              <label>
-                Terakhir dilihat & Online
-                <select value={form.lastSeenPrivacy} onChange={(e) => setForm({ ...form, lastSeenPrivacy: e.target.value })}>
-                  <option value="everyone">Semua orang</option>
-                  <option value="contacts">Kontak saya</option>
-                  <option value="nobody">Tidak ada</option>
-                </select>
-              </label>
-              <label>
-                Foto profil
-                <select value={form.photoPrivacy} onChange={(e) => setForm({ ...form, photoPrivacy: e.target.value })}>
-                  <option value="everyone">Semua orang</option>
-                  <option value="contacts">Kontak saya</option>
-                  <option value="nobody">Tidak ada</option>
-                </select>
-              </label>
-              <label className="hc-toggle-row">
-                <span>Laporan dibaca (centang biru)</span>
-                <input type="checkbox" checked={form.readReceipts} onChange={(e) => setForm({ ...form, readReceipts: e.target.checked })} />
               </label>
             </div>
           </div>
