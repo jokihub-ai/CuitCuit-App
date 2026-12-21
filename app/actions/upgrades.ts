@@ -8,6 +8,7 @@ import { db, pool } from '@/lib/db'
 import { ensurePageModeratorsTable } from '@/app/actions/moderators'
 import { maskEmail } from '@/lib/utils'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
+import { validateUsername } from '@/lib/username'
 import {
   appSettings,
   bankAccounts,
@@ -228,6 +229,7 @@ export async function toggleBankAccountActive(
 export type GroupManageItem = {
   id: string
   name: string
+  slug: string
   description: string
   avatarUrl: string
   bannerUrl: string
@@ -299,6 +301,7 @@ export async function getMyGroupsForManage(): Promise<GroupManageItem[]> {
   return groups.map((g) => ({
     id: g.id,
     name: g.name,
+    slug: g.slug,
     description: g.description,
     avatarUrl: g.avatarUrl,
     bannerUrl: g.bannerUrl,
@@ -323,6 +326,7 @@ export async function getMyGroupsForManage(): Promise<GroupManageItem[]> {
 export async function updateGroupSettings(input: {
   groupId: string
   name: string
+  slug?: string
   description: string
   category: string
   privacy: 'public' | 'private'
@@ -336,10 +340,27 @@ export async function updateGroupSettings(input: {
     .where(and(eq(chatGroups.id, input.groupId), eq(chatGroups.ownerId, user.id)))
   if (!group) throw new Error('Grup tidak ditemukan atau Anda bukan pemiliknya.')
 
+  let nextSlug = group.slug
+  if (input.slug !== undefined) {
+    const check = validateUsername(input.slug, 'group')
+    if (!check.ok) throw new Error(check.error)
+    nextSlug = check.value
+    if (nextSlug) {
+      const taken = await pool.query<{ id: string }>(
+        `SELECT "id" FROM "chat_groups" WHERE lower("slug") = lower($1) AND "id" <> $2 LIMIT 1`,
+        [nextSlug, group.id],
+      )
+      if (taken.rows.length > 0) {
+        throw new Error(`Username grup "@${nextSlug}" sudah digunakan grup lain.`)
+      }
+    }
+  }
+
   await db
     .update(chatGroups)
     .set({
       name: input.name.trim().slice(0, 80) || group.name,
+      slug: nextSlug,
       description: input.description.trim().slice(0, 400),
       category: input.category.trim().slice(0, 40) || 'Umum',
       privacy: input.privacy === 'private' ? 'private' : 'public',
@@ -481,6 +502,7 @@ export async function getMyPagesForManage(): Promise<PageManageItem[]> {
 export async function updatePageSettings(input: {
   pageId: string
   name: string
+  slug?: string
   description: string
   category: string
   privacy?: 'public' | 'private'
@@ -504,10 +526,27 @@ export async function updatePageSettings(input: {
     }
   }
 
+  let nextSlug = page.slug
+  if (input.slug !== undefined) {
+    const check = validateUsername(input.slug, 'page')
+    if (!check.ok) throw new Error(check.error)
+    nextSlug = check.value
+    if (nextSlug.toLowerCase() !== page.slug.toLowerCase()) {
+      const taken = await pool.query<{ id: string }>(
+        `SELECT "id" FROM "community_pages" WHERE lower("slug") = lower($1) AND "id" <> $2 LIMIT 1`,
+        [nextSlug, page.id],
+      )
+      if (taken.rows.length > 0) {
+        throw new Error(`Username halaman "@${nextSlug}" sudah digunakan halaman lain.`)
+      }
+    }
+  }
+
   await db
     .update(communityPages)
     .set({
       name: input.name.trim().slice(0, 80) || page.name,
+      slug: nextSlug,
       description: input.description.trim().slice(0, 400),
       category: input.category.trim().slice(0, 40) || 'Komunitas',
       privacy: input.privacy === 'private' ? 'private' : input.privacy === 'public' ? 'public' : page.privacy,

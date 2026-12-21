@@ -100,6 +100,7 @@ export const attachments = pgTable('attachments', {
 export const chatGroups = pgTable('chat_groups', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
+  slug: text('slug').notNull().default(''),
   description: text('description').notNull().default(''),
   ownerId: text('ownerId').notNull(),
   avatarUrl: text('avatarUrl').notNull().default(''),
@@ -218,6 +219,7 @@ export const mutedThreads = pgTable('muted_threads', {
 // 5. Pengaturan Aplikasi
 export const userSettings = pgTable('user_settings', {
   userId: text('userId').primaryKey(),
+  username: text('username').notNull().default(''),
   phone: text('phone').notNull().default(''),
   about: text('about').notNull().default('Halo! Saya menggunakan Cuit Cuit.'),
   lastSeenPrivacy: text('lastSeenPrivacy').notNull().default('everyone'), // 'everyone' | 'contacts' | 'nobody'

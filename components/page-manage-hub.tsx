@@ -23,6 +23,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
   const current = pages.find((p) => p.id === selectedId) ?? null
 
   const [name, setName] = useState(current?.name ?? '')
+  const [slug, setSlug] = useState(current?.slug ?? '')
   const [description, setDescription] = useState(current?.description ?? '')
   const [category, setCategory] = useState(current?.category ?? 'Komunitas')
   const [privacy, setPrivacy] = useState<'public' | 'private'>(current?.privacy === 'private' ? 'private' : 'public')
@@ -58,6 +59,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
   function selectPage(p: PageManageItem) {
     setSelectedId(p.id)
     setName(p.name)
+    setSlug(p.slug)
     setDescription(p.description)
     setCategory(p.category)
     setPrivacy(p.privacy === 'private' ? 'private' : 'public')
@@ -90,6 +92,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
       await updatePageSettings({
         pageId: current.id,
         name,
+        slug,
         description,
         category,
         privacy,
@@ -186,6 +189,19 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
                 <form className="hc-card hc-field-stack" onSubmit={(e) => void handleSave(e)}>
                   <h3>Pengaturan Halaman</h3>
                   <label>Nama Halaman<input value={name} onChange={(e) => setName(e.target.value)} required /></label>
+                  <label>Username / URL Halaman
+                    <input
+                      placeholder="mis. cuit-berita"
+                      value={slug}
+                      onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
+                      required
+                    />
+                    {slug && (
+                      <small className="hc-muted" style={{ fontWeight: 400 }}>
+                        Tautan halaman: <a href={`/community/${slug}`} style={{ color: 'var(--primary)', fontWeight: 600 }}>/community/{slug}</a>
+                      </small>
+                    )}
+                  </label>
                   <label>Deskripsi<input value={description} onChange={(e) => setDescription(e.target.value)} /></label>
                   <label>Privasi Halaman
                     <select value={privacy} onChange={(e) => setPrivacy(e.target.value as 'public' | 'private')}>

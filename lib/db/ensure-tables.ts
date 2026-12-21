@@ -257,6 +257,16 @@ CREATE TABLE IF NOT EXISTS "blocked_users" (
   "createdAt" timestamp DEFAULT now() NOT NULL,
   CONSTRAINT "blocked_users_pk" PRIMARY KEY("blockerId", "blockedId")
 );
+
+ALTER TABLE "user_settings" ADD COLUMN IF NOT EXISTS "username" text DEFAULT '' NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS "user_settings_username_unique_idx"
+  ON "user_settings" (lower("username"))
+  WHERE "username" <> '';
+
+ALTER TABLE "chat_groups" ADD COLUMN IF NOT EXISTS "slug" text DEFAULT '' NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS "chat_groups_slug_unique_idx"
+  ON "chat_groups" (lower("slug"))
+  WHERE "slug" <> '';
 `
 
 export function ensureFeatureTables(): Promise<void> {

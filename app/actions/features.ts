@@ -6,6 +6,7 @@ import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
+import { validateUsername } from '@/lib/username'
 import {
   appSettings,
   bankAccounts,
@@ -282,6 +283,7 @@ export async function toggleMuteThread(
 
 export type UserSettingsData = {
   name: string
+  username: string
   email: string
   phone: string
   about: string
@@ -301,6 +303,7 @@ export async function getUserSettings(): Promise<UserSettingsData> {
   const [row] = await db.select().from(userSettings).where(eq(userSettings.userId, user.id))
   return {
     name: user.name,
+    username: row?.username ?? '',
     email: user.email,
     phone: row?.phone ?? '',
     about: row?.about ?? 'Halo! Saya menggunakan Cuit Cuit.',
@@ -318,6 +321,28 @@ export async function getUserSettings(): Promise<UserSettingsData> {
 
 export async function updateUserSettings(input: Partial<UserSettingsData>) {
   const user = await requireUser()
+
+  const [existingSettings] = await db
+    .select({ username: userSettings.username })
+    .from(userSettings)
+    .where(eq(userSettings.userId, user.id))
+
+  let nextUsername = existingSettings?.username ?? ''
+  if (input.username !== undefined) {
+    const check = validateUsername(input.username, 'user')
+    if (!check.ok) throw new Error(check.error)
+    nextUsername = check.value
+    if (nextUsername) {
+      const taken = await pool.query<{ userId: string }>(
+        `SELECT "userId" FROM "user_settings" WHERE lower("username") = lower($1) AND "userId" <> $2 LIMIT 1`,
+        [nextUsername, user.id],
+      )
+      if (taken.rows.length > 0) {
+        throw new Error(`Username "@${nextUsername}" sudah digunakan akun lain.`)
+      }
+    }
+  }
+
   if (input.name && input.name.trim()) {
     await db
       .update(users)
@@ -327,6 +352,7 @@ export async function updateUserSettings(input: Partial<UserSettingsData>) {
 
   const values = {
     userId: user.id,
+    username: nextUsername,
     phone: (input.phone ?? '').replace(/[^\d+]/g, '').slice(0, 30),
     about: (input.about ?? 'Halo! Saya menggunakan Cuit Cuit.').trim().slice(0, 180),
     lastSeenPrivacy: ['everyone', 'contacts', 'nobody'].includes(input.lastSeenPrivacy ?? '')

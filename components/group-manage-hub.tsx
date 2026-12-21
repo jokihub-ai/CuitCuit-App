@@ -33,6 +33,7 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
   const current = groups.find((g) => g.id === selectedId) ?? null
 
   const [name, setName] = useState(current?.name ?? '')
+  const [slug, setSlug] = useState(current?.slug ?? '')
   const [description, setDescription] = useState(current?.description ?? '')
   const [category, setCategory] = useState(current?.category ?? 'Umum')
   const [privacy, setPrivacy] = useState<'public' | 'private'>(current?.privacy === 'private' ? 'private' : 'public')
@@ -46,6 +47,7 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
   function selectGroup(g: GroupManageItem) {
     setSelectedId(g.id)
     setName(g.name)
+    setSlug(g.slug ?? '')
     setDescription(g.description)
     setCategory(g.category)
     setPrivacy(g.privacy === 'private' ? 'private' : 'public')
@@ -92,6 +94,7 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
       await updateGroupSettings({
         groupId: current.id,
         name,
+        slug,
         description,
         category,
         privacy,
@@ -143,7 +146,7 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
                     </div>
                     <div style={{ paddingBottom: 4 }}>
                       <strong style={{ fontSize: 16 }}>{name}</strong>
-                      <div className="hc-muted">{category} · {privacy === 'private' ? 'Grup Privat' : 'Grup Publik'} · Umur {current.ageDays} hari · {current.activeMembers} anggota aktif</div>
+                      <div className="hc-muted">{current.slug ? `@${current.slug} · ` : ''}{category} · {privacy === 'private' ? 'Grup Privat' : 'Grup Publik'} · Umur {current.ageDays} hari · {current.activeMembers} anggota aktif</div>
                     </div>
                   </div>
                 </div>
@@ -151,6 +154,18 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
                 <form className="hc-card hc-field-stack" onSubmit={(e) => void handleSave(e)}>
                   <h3>Pengaturan Grup</h3>
                   <label>Nama Grup<input value={name} onChange={(e) => setName(e.target.value)} required /></label>
+                  <label>Username / URL Grup
+                    <input
+                      placeholder="mis. komunitas-kopi"
+                      value={slug}
+                      onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
+                    />
+                    {slug && (
+                      <small className="hc-muted" style={{ fontWeight: 400 }}>
+                        Tautan grup: <a href={`/group/${slug}`} style={{ color: 'var(--primary)', fontWeight: 600 }}>/group/{slug}</a>
+                      </small>
+                    )}
+                  </label>
                   <label>Deskripsi<input value={description} onChange={(e) => setDescription(e.target.value)} /></label>
                   <label>Kategori
                     <select value={category} onChange={(e) => setCategory(e.target.value)}>

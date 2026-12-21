@@ -9,8 +9,8 @@ export default async function CommunityDetailPage({ params }: { params: Promise<
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) redirect('/sign-in')
   const [{ slug }, data, avatar] = await Promise.all([params, getCommunityData(), getUserAvatar()])
-  const page = data.pages.find((p) => p.slug === slug)
+  const page = data.pages.find((p) => p.slug.toLowerCase() === decodeURIComponent(slug).toLowerCase())
   if (!page) notFound()
   await recordPageView(page.id)
-  return <CommunityHub user={{ id: session.user.id, name: session.user.name, email: session.user.email.endsWith('@users.halochat.invalid') ? 'Nomor HP terverifikasi' : session.user.email, image: avatar || session.user.image || null }} initialData={data} focusedSlug={slug} />
+  return <CommunityHub user={{ id: session.user.id, name: session.user.name, email: session.user.email.endsWith('@users.halochat.invalid') ? 'Nomor HP terverifikasi' : session.user.email, image: avatar || session.user.image || null }} initialData={data} focusedSlug={page.slug} />
 }

@@ -36,8 +36,8 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
     try {
       await Promise.all([updateUserSettings(form), updateUserAvatar(avatar)])
       setMessage('Pengaturan dan foto profil berhasil disimpan.')
-    } catch {
-      setMessage('Gagal menyimpan pengaturan.')
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.')
     } finally {
       setSaving(false)
     }
@@ -72,6 +72,19 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
               <label>
                 Nama tampilan
                 <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              </label>
+              <label>
+                Username akun (URL profil)
+                <input
+                  placeholder="mis. budi-santoso"
+                  value={form.username}
+                  onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '') })}
+                />
+                {form.username && (
+                  <small className="hc-muted" style={{ fontWeight: 400 }}>
+                    Tautan profil: <a href={`/${form.username}`} style={{ color: 'var(--primary)', fontWeight: 600 }}>/{form.username}</a>
+                  </small>
+                )}
               </label>
               <label>
                 Email akun
