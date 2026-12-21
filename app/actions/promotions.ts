@@ -326,7 +326,7 @@ export async function moderatePromotion(input: {
           await tx.insert(wallets).values({ userId: row.ownerId, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
           await tx
             .update(wallets)
-            .set({ balance: sql`${wallets.balance} + ${row.cost}`, updatedAt: new Date() })
+            .set({ coinBalance: sql`${wallets.coinBalance} + ${row.cost}`, updatedAt: new Date() })
             .where(eq(wallets.userId, row.ownerId))
           await tx.insert(walletTransactions).values({
             id: makeId('tx'),
@@ -420,20 +420,20 @@ export async function promoteEntity(input: {
     const result = await db.transaction(async (tx) => {
       await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
       const [wallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
-      const balance = wallet?.balance ?? 0
+      const balance = wallet?.coinBalance ?? 0
       if (balance < plan.cost) {
         return {
           ok: false as const,
-          error: `Saldo tidak mencukupi (butuh Rp${plan.cost.toLocaleString('id-ID')}, saldo Anda Rp${balance.toLocaleString('id-ID')}). Silakan deposit di menu Dompet.`,
+          error: `Saldo tidak mencukupi (butuh ${plan.cost.toLocaleString('id-ID')} Koin, saldo koin Anda ${balance.toLocaleString('id-ID')} Koin). Silakan deposit di menu Dompet.`,
         }
       }
 
       if (plan.cost > 0) {
         const [updated] = await tx
           .update(wallets)
-          .set({ balance: sql`${wallets.balance} - ${plan.cost}`, updatedAt: new Date() })
+          .set({ coinBalance: sql`${wallets.coinBalance} - ${plan.cost}`, updatedAt: new Date() })
           .where(eq(wallets.userId, user.id))
-          .returning({ balance: wallets.balance })
+          .returning({ balance: wallets.coinBalance })
 
         const labelType = entityType === 'page' ? 'Halaman' : 'Grup'
         await tx.insert(walletTransactions).values({

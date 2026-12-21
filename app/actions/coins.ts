@@ -24,7 +24,7 @@ export type CoinTransaction = {
   userId: string
   userName?: string
   userEmail?: string
-  type: 'deposit_coin' | 'withdraw_coin'
+  type: 'deposit_coin' | 'withdraw_coin' | 'gift_coin_out' | 'gift_coin_in'
   packageId: string | null
   packageName: string
   coins: number
@@ -518,4 +518,108 @@ export async function deleteAdminVideoAd(id: string) {
   await ensureFeatureTables()
   await pool.query(`DELETE FROM "video_ads" WHERE "id" = $1`, [id])
   return { ok: true }
+}
+
+export async function sendCoinGiftByUserId(input: {
+  recipientId: string
+  coins: number
+  giftLabel: string
+  note?: string
+}): Promise<
+  | { ok: true; giftLabel: string; coins: number; recipientName: string; newCoinBalance: number }
+  | { ok: false; error: string }
+> {
+  try {
+    const user = await requireUser()
+    await ensureFeatureTables()
+
+    const recipientId = (input.recipientId ?? '').trim()
+    const coins = Math.floor(Number(input.coins))
+    const giftLabel = (input.giftLabel ?? 'Gift').trim().slice(0, 40) || 'Gift'
+    const note = (input.note ?? '').trim().slice(0, 120)
+
+    if (!recipientId || recipientId === user.id) {
+      return { ok: false, error: 'Penerima gift tidak valid.' }
+    }
+    if (!Number.isFinite(coins) || coins < 10) {
+      return { ok: false, error: 'Minimal kirim gift 10 koin.' }
+    }
+
+    const rRes = await pool.query(`SELECT "id", "name" FROM "user" WHERE "id" = $1 LIMIT 1`, [recipientId])
+    const recipient = rRes.rows[0]
+    if (!recipient) {
+      return { ok: false, error: 'Pengguna penerima tidak ditemukan.' }
+    }
+
+    const client = await pool.connect()
+    let newCoinBalance = 0
+    try {
+      await client.query('BEGIN')
+      await client.query(
+        `INSERT INTO "wallets" ("userId", "balance", "coinBalance", "lastLoginClaimDate")
+         VALUES ($1, 0, 0, '')
+         ON CONFLICT ("userId") DO NOTHING`,
+        [user.id],
+      )
+      await client.query(
+        `INSERT INTO "wallets" ("userId", "balance", "coinBalance", "lastLoginClaimDate")
+         VALUES ($1, 0, 0, '')
+         ON CONFLICT ("userId") DO NOTHING`,
+        [recipientId],
+      )
+
+      const sRes = await client.query(
+        `SELECT "coinBalance" FROM "wallets" WHERE "userId" = $1 FOR UPDATE`,
+        [user.id],
+      )
+      const currentCoins = Number(sRes.rows[0]?.coinBalance ?? 0)
+      if (currentCoins < coins) {
+        await client.query('ROLLBACK')
+        return {
+          ok: false,
+          error: `Saldo koin tidak mencukupi (tersedia ${currentCoins.toLocaleString('id-ID')} koin). Silakan top up koin di menu Dompet.`,
+        }
+      }
+
+      const upd = await client.query(
+        `UPDATE "wallets" SET "coinBalance" = "coinBalance" - $2, "updatedAt" = NOW()
+         WHERE "userId" = $1
+         RETURNING "coinBalance"`,
+        [user.id, coins],
+      )
+      newCoinBalance = Number(upd.rows[0]?.coinBalance ?? 0)
+
+      await client.query(
+        `UPDATE "wallets" SET "coinBalance" = "coinBalance" + $2, "updatedAt" = NOW()
+         WHERE "userId" = $1`,
+        [recipientId, coins],
+      )
+
+      const amountIdr = coins * COIN_TO_IDR_RATE
+      await client.query(
+        `INSERT INTO "coin_transactions"
+          ("id", "userId", "type", "packageId", "packageName", "coins", "amountIdr", "discountPercent", "method", "destination", "note", "status", "processedAt")
+         VALUES ($1, $2, 'gift_coin_out', NULL, $3, $4, $5, 0, 'Gift Koin', $6, $7, 'completed', NOW())`,
+        [makeId('cgout'), user.id, `Gift ${giftLabel}`, -coins, amountIdr, recipient.name, note],
+      )
+      await client.query(
+        `INSERT INTO "coin_transactions"
+          ("id", "userId", "type", "packageId", "packageName", "coins", "amountIdr", "discountPercent", "method", "destination", "note", "status", "processedAt")
+         VALUES ($1, $2, 'gift_coin_in', NULL, $3, $4, $5, 0, 'Gift Koin', $6, $7, 'completed', NOW())`,
+        [makeId('cgin'), recipientId, `Gift ${giftLabel}`, coins, amountIdr, user.name, note],
+      )
+
+      await client.query('COMMIT')
+    } catch (err) {
+      await client.query('ROLLBACK')
+      throw err
+    } finally {
+      client.release()
+    }
+
+    return { ok: true, giftLabel, coins, recipientName: recipient.name, newCoinBalance }
+  } catch (err) {
+    console.error('sendCoinGiftByUserId failed:', err)
+    return { ok: false, error: 'Gagal mengirim gift koin. Silakan coba lagi.' }
+  }
 }

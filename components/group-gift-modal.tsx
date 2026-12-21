@@ -1,8 +1,8 @@
 'use client'
 
-import { type FormEvent, useState } from 'react'
-import { Gift, Send, X } from 'lucide-react'
-import { sendGiftByUserId } from '@/app/actions/features'
+import { type FormEvent, useEffect, useState } from 'react'
+import { Coins, Gift, Send, X } from 'lucide-react'
+import { getMyCoinOverview, sendCoinGiftByUserId } from '@/app/actions/coins'
 import { formatActionError } from '@/lib/action-error'
 
 const GIFTS = [
@@ -12,11 +12,7 @@ const GIFTS = [
   { id: 'Mahkota', label: '👑 Mahkota' },
 ]
 
-const PRESETS = [1000, 5000, 10000, 25000]
-
-function rupiah(n: number) {
-  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
-}
+const PRESETS = [100, 500, 1000, 2500]
 
 export function GroupGiftModal({
   targetKind,
@@ -34,12 +30,20 @@ export function GroupGiftModal({
   onSent?: (info: { giftLabel: string; amount: number; note: string }) => void | Promise<void>
 }) {
   const [giftLabel, setGiftLabel] = useState('Kopi')
-  const [amount, setAmount] = useState('5000')
+  const [coins, setCoins] = useState('100')
+  const [coinBalance, setCoinBalance] = useState<number | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   const isOwner = ownerId === currentUserId
+
+  useEffect(() => {
+    if (isOwner) return
+    void getMyCoinOverview()
+      .then((res) => setCoinBalance(res.coinBalance))
+      .catch(() => setCoinBalance(0))
+  }, [isOwner])
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -47,35 +51,38 @@ export function GroupGiftModal({
     setBusy(true)
     setError('')
     try {
-      const res = await sendGiftByUserId({
+      const targetLabel = `${targetKind === 'grup' ? 'Grup' : 'Halaman'} ${targetName}`
+      const res = await sendCoinGiftByUserId({
         recipientId: ownerId,
-        amount: Number(amount),
+        coins: Number(coins),
         giftLabel,
-        note,
-        targetLabel: `${targetKind === 'grup' ? 'Grup' : 'Halaman'} ${targetName}`,
+        note: note.trim() ? `[${targetLabel}] ${note.trim()}` : `[${targetLabel}]`,
       })
       if (!res.ok) {
         setError(res.error)
         return
       }
+      setCoinBalance(res.newCoinBalance)
       await onSent?.({
         giftLabel: res.giftLabel,
-        amount: res.amount,
+        amount: res.coins,
         note: note.trim(),
       })
       onClose()
     } catch (err) {
-      setError(formatActionError(err, 'Gagal mengirim gift. Silakan periksa saldo Anda dan coba lagi.'))
+      setError(formatActionError(err, 'Gagal mengirim gift koin. Silakan periksa saldo koin Anda dan coba lagi.'))
     } finally {
       setBusy(false)
     }
   }
 
+  const parsedCoins = Math.max(0, Math.floor(Number(coins) || 0))
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Kirim gift ke ${targetKind} ${targetName}`}
+      aria-label={`Kirim gift koin ke ${targetKind} ${targetName}`}
       style={{
         position: 'fixed',
         inset: 0,
@@ -96,7 +103,7 @@ export function GroupGiftModal({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Gift size={18} /> Gift untuk {targetKind === 'grup' ? 'Grup' : 'Halaman'} {targetName}
+            <Gift size={18} /> Gift Koin untuk {targetKind === 'grup' ? 'Grup' : 'Halaman'} {targetName}
           </h3>
           <button type="button" className="clear-search" onClick={onClose} aria-label="Tutup">
             <X size={16} />
@@ -105,13 +112,33 @@ export function GroupGiftModal({
 
         {isOwner ? (
           <p className="hc-muted">
-            Anda adalah admin {targetKind} ini. Gift yang dikirim anggota akan langsung masuk ke saldo dompet Anda.
+            Anda adalah admin {targetKind} ini. Gift koin yang dikirim anggota akan langsung masuk ke saldo koin Anda.
           </p>
         ) : (
           <>
             <p className="hc-muted" style={{ margin: 0, fontSize: 13 }}>
-              Saldo gift akan langsung masuk ke admin {targetKind} <strong>{targetName}</strong>.
+              Koin gift akan langsung masuk ke admin {targetKind} <strong>{targetName}</strong>.
             </p>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '8px 12px',
+                borderRadius: 10,
+                background: 'rgba(217, 119, 6, 0.08)',
+                border: '1px solid rgba(217, 119, 6, 0.25)',
+                fontSize: 13,
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#92400e', fontWeight: 600 }}>
+                <Coins size={15} color="#d97706" /> Saldo Koin Saat Ini
+              </span>
+              <strong style={{ color: '#0f172a' }}>
+                {coinBalance === null ? 'Memuat…' : `${coinBalance.toLocaleString('id-ID')} Koin`}
+              </strong>
+            </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
               {GIFTS.map((g) => (
@@ -131,17 +158,17 @@ export function GroupGiftModal({
                 <button
                   key={p}
                   type="button"
-                  className={Number(amount) === p ? 'hc-btn-primary' : 'hc-btn-small'}
-                  onClick={() => setAmount(String(p))}
+                  className={Number(coins) === p ? 'hc-btn-primary' : 'hc-btn-small'}
+                  onClick={() => setCoins(String(p))}
                 >
-                  {rupiah(p)}
+                  {p.toLocaleString('id-ID')} Koin
                 </button>
               ))}
             </div>
 
             <label>
-              Nominal (min. Rp100)
-              <input type="number" min={100} value={amount} onChange={(e) => setAmount(e.target.value)} required />
+              Jumlah Koin (min. 10 Koin)
+              <input type="number" min={10} value={coins} onChange={(e) => setCoins(e.target.value)} required />
             </label>
 
             <label>
@@ -152,7 +179,7 @@ export function GroupGiftModal({
             {error && <div className="hc-alert">{error}</div>}
 
             <button type="submit" className="hc-btn-primary" disabled={busy}>
-              <Send size={15} /> {busy ? 'Mengirim…' : `Kirim ${giftLabel} (${rupiah(Number(amount) || 0)})`}
+              <Send size={15} /> {busy ? 'Mengirim…' : `Kirim ${giftLabel} (${parsedCoins.toLocaleString('id-ID')} Koin)`}
             </button>
           </>
         )}

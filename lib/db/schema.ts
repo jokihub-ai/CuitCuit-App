@@ -243,6 +243,7 @@ export const appSettings = pgTable('app_settings', {
 export const wallets = pgTable('wallets', {
   userId: text('userId').primaryKey(),
   balance: integer('balance').notNull().default(0),
+  coinBalance: integer('coinBalance').notNull().default(0),
   lastLoginClaimDate: text('lastLoginClaimDate').notNull().default(''), // YYYY-MM-DD
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
 })

@@ -393,7 +393,8 @@ export async function getWalletOverview() {
   const claimedSet = new Set(todayClaims.map((c) => `${c.targetType}:${c.targetId}`))
 
   return {
-    balance: wallet?.balance ?? 0,
+    balance: wallet?.coinBalance ?? 0,
+    coinBalance: wallet?.coinBalance ?? 0,
     loginClaimedToday: claimedSet.has('login:daily'),
     rates,
     transactions,
@@ -437,7 +438,7 @@ export async function claimDailyLoginCommission() {
     await tx
       .update(wallets)
       .set({
-        balance: sql`${wallets.balance} + ${amount}`,
+        coinBalance: sql`${wallets.coinBalance} + ${amount}`,
         lastLoginClaimDate: date,
         updatedAt: new Date(),
       })
@@ -493,7 +494,7 @@ export async function claimGroupCommission(groupId: string) {
 
     await tx
       .update(wallets)
-      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
+      .set({ coinBalance: sql`${wallets.coinBalance} + ${amount}`, updatedAt: new Date() })
       .where(eq(wallets.userId, user.id))
 
     await tx.insert(walletTransactions).values({
@@ -547,7 +548,7 @@ export async function claimPageCommission(pageId: string) {
 
     await tx
       .update(wallets)
-      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
+      .set({ coinBalance: sql`${wallets.coinBalance} + ${amount}`, updatedAt: new Date() })
       .where(eq(wallets.userId, user.id))
 
     await tx.insert(walletTransactions).values({
@@ -612,7 +613,7 @@ export async function requestWithdraw(input: {
   }
 
   await db.transaction(async (tx) => {
-    await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+    await tx.insert(wallets).values({ userId: user.id, balance: 0, coinBalance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
     const [wallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
     if (!wallet || wallet.balance < amount) {
       throw new Error('Saldo tidak mencukupi untuk penarikan.')
@@ -646,7 +647,7 @@ export async function sendTransferOrGift(input: {
   const user = await requireUser()
   const amount = Math.floor(Number(input.amount))
   if (!Number.isFinite(amount) || amount < 100) {
-    throw new Error('Minimal nominal Rp100.')
+    throw new Error('Minimal nominal 10 Koin.')
   }
   const email = input.recipientEmail.trim().toLowerCase()
   if (!email) throw new Error('Email penerima wajib diisi.')
@@ -662,18 +663,18 @@ export async function sendTransferOrGift(input: {
     await tx.insert(wallets).values({ userId: recipient.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
 
     const [senderWallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
-    if (!senderWallet || senderWallet.balance < amount) {
+    if (!senderWallet || senderWallet.coinBalance < amount) {
       throw new Error('Saldo tidak mencukupi.')
     }
 
     await tx
       .update(wallets)
-      .set({ balance: sql`${wallets.balance} - ${amount}`, updatedAt: new Date() })
+      .set({ coinBalance: sql`${wallets.coinBalance} - ${amount}`, updatedAt: new Date() })
       .where(eq(wallets.userId, user.id))
 
     await tx
       .update(wallets)
-      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
+      .set({ coinBalance: sql`${wallets.coinBalance} + ${amount}`, updatedAt: new Date() })
       .where(eq(wallets.userId, recipient.id))
 
     const suffix = input.note?.trim() ? ` — ${input.note.trim().slice(0, 120)}` : ''
@@ -902,7 +903,7 @@ export async function updateAdCost(
 export async function getCurrentWalletBalance(): Promise<number> {
   const user = await requireUser()
   const wallet = await ensureWallet(user.id)
-  return wallet?.balance ?? 0
+  return wallet?.coinBalance ?? 0
 }
 
 export async function getActiveAds(placement: 'personal' | 'group' | 'fanspage'): Promise<TextAdItem[]> {
@@ -1032,7 +1033,7 @@ export async function createTextAd(input: {
     const [wallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
 
     if (chargedCost > 0) {
-      if (!wallet || wallet.balance < chargedCost) {
+      if (!wallet || wallet.coinBalance < chargedCost) {
         const formatted = new Intl.NumberFormat('id-ID', {
           style: 'currency',
           currency: 'IDR',
@@ -1043,7 +1044,7 @@ export async function createTextAd(input: {
 
       await tx
         .update(wallets)
-        .set({ balance: sql`${wallets.balance} - ${chargedCost}`, updatedAt: new Date() })
+        .set({ coinBalance: sql`${wallets.coinBalance} - ${chargedCost}`, updatedAt: new Date() })
         .where(eq(wallets.userId, user.id))
 
       await tx.insert(walletTransactions).values({
@@ -1096,7 +1097,7 @@ export async function reviewTextAd(adId: string, decision: 'approve' | 'reject')
         await tx.insert(wallets).values({ userId: ad.ownerId, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
         await tx
           .update(wallets)
-          .set({ balance: sql`${wallets.balance} + ${ad.cost}`, updatedAt: new Date() })
+          .set({ coinBalance: sql`${wallets.coinBalance} + ${ad.cost}`, updatedAt: new Date() })
           .where(eq(wallets.userId, ad.ownerId))
 
         await tx.insert(walletTransactions).values({
@@ -1143,7 +1144,7 @@ export async function deleteTextAd(adId: string) {
       await tx.insert(wallets).values({ userId: ad.ownerId, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
       await tx
         .update(wallets)
-        .set({ balance: sql`${wallets.balance} + ${ad.cost}`, updatedAt: new Date() })
+        .set({ coinBalance: sql`${wallets.coinBalance} + ${ad.cost}`, updatedAt: new Date() })
         .where(eq(wallets.userId, ad.ownerId))
 
       await tx.insert(walletTransactions).values({
@@ -1252,18 +1253,18 @@ export async function sendGiftByUserId(input: {
       await tx.insert(wallets).values({ userId: recipient.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
 
       const [senderWallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
-      if (!senderWallet || senderWallet.balance < amount) {
-        return 'Saldo tidak mencukupi. Silakan deposit di menu Dompet terlebih dahulu.'
+      if (!senderWallet || senderWallet.coinBalance < amount) {
+        return 'Saldo koin tidak mencukupi. Silakan top up koin di menu Dompet terlebih dahulu.'
       }
 
       await tx
         .update(wallets)
-        .set({ balance: sql`${wallets.balance} - ${amount}`, updatedAt: new Date() })
+        .set({ coinBalance: sql`${wallets.coinBalance} - ${amount}`, updatedAt: new Date() })
         .where(eq(wallets.userId, user.id))
 
       await tx
         .update(wallets)
-        .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
+        .set({ coinBalance: sql`${wallets.coinBalance} + ${amount}`, updatedAt: new Date() })
         .where(eq(wallets.userId, recipient.id))
 
       const suffix = input.note?.trim() ? ` — ${input.note.trim().slice(0, 120)}` : ''

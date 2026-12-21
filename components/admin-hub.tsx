@@ -25,7 +25,7 @@ const AD_DURATION_PACKAGES = [
 ] as const
 
 function rupiah(n: number) {
-  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
+  return `${Math.round(n).toLocaleString('id-ID')} Koin`
 }
 
 export function AdminHub({
@@ -193,11 +193,11 @@ export function AdminHub({
         <form className="hc-card hc-field-stack" onSubmit={(e) => void saveRates(e)}>
           <h3>Pengaturan Komisi & Syarat</h3>
           <p className="hc-muted">Sesuaikan nominal komisi harian sekaligus syarat minimal umur dan anggota aktif harian (default 60 hari / 50 anggota aktif harian).</p>
-          <label>Komisi Login Harian (Rp)<input type="number" min={0} value={dailyLogin} onChange={(e) => setDailyLogin(e.target.value)} /></label>
-          <label>Komisi Grup per Anggota Aktif Harian (Rp, default 100)<input type="number" min={0} value={groupPerActiveMember} onChange={(e) => setGroupPerActiveMember(e.target.value)} /></label>
+          <label>Komisi Login Harian (Koin)<input type="number" min={0} value={dailyLogin} onChange={(e) => setDailyLogin(e.target.value)} /></label>
+          <label>Komisi Grup per Anggota Aktif Harian (Koin, default 100)<input type="number" min={0} value={groupPerActiveMember} onChange={(e) => setGroupPerActiveMember(e.target.value)} /></label>
           <label>Syarat Umur Grup (hari, default 60)<input type="number" min={0} value={groupMinAgeDays} onChange={(e) => setGroupMinAgeDays(e.target.value)} /></label>
           <label>Syarat Minimal Anggota Aktif Harian Grup (default 50)<input type="number" min={0} value={groupMinActiveMembers} onChange={(e) => setGroupMinActiveMembers(e.target.value)} /></label>
-          <label>Komisi Halaman per 1.000 Views (Rp)<input type="number" min={0} value={pagePer1kViews} onChange={(e) => setPagePer1kViews(e.target.value)} /></label>
+          <label>Komisi Halaman per 1.000 Views (Koin)<input type="number" min={0} value={pagePer1kViews} onChange={(e) => setPagePer1kViews(e.target.value)} /></label>
           <label>Syarat Umur Halaman / Fans Page (hari, default 60)<input type="number" min={0} value={pageMinAgeDays} onChange={(e) => setPageMinAgeDays(e.target.value)} /></label>
           <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Komisi & Syarat</button>
         </form>
@@ -219,7 +219,7 @@ export function AdminHub({
         <form className="hc-card hc-field-stack" onSubmit={(e) => void saveAdCost(e)}>
           <h3>Pengaturan Biaya Iklan</h3>
           <p className="hc-muted">Tarif harian otomatis menghitung biaya dan target tayangan untuk semua paket durasi (default Rp10.000 untuk 1.000 tayangan per 1 hari). Isi 0 jika ingin gratis.</p>
-          <label>Biaya Iklan per Hari (Rp)<input type="number" min={0} value={adCost} onChange={(e) => setAdCost(e.target.value)} required /></label>
+          <label>Biaya Iklan per Hari (Koin)<input type="number" min={0} value={adCost} onChange={(e) => setAdCost(e.target.value)} required /></label>
           <label>Target Tayangan per Hari<input type="number" min={1} value={adTargetPerDay} onChange={(e) => setAdTargetPerDay(e.target.value)} required /></label>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12, borderRadius: 12, border: '1px solid var(--border, #e2e8f0)', background: 'rgba(15, 118, 110, 0.04)' }}>

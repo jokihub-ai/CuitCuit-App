@@ -26,7 +26,7 @@ const STATUS_LABEL: Record<string, string> = {
   active: 'Aktif Tayang',
   paused: 'Dijeda',
   completed: 'Selesai',
-  rejected: 'Ditolak (Saldo Dikembalikan)',
+  rejected: 'Ditolak (Koin Dikembalikan)',
 }
 
 const DURATIONS = [
@@ -38,7 +38,7 @@ const DURATIONS = [
 ]
 
 function rupiah(n: number) {
-  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
+  return `${Math.round(n).toLocaleString('id-ID')} Koin`
 }
 
 function durationLabel(days: number) {

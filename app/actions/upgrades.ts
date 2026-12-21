@@ -131,80 +131,94 @@ export async function addBankAccount(input: {
   bankName: string
   accountNumber: string
   accountHolder: string
-}) {
-  const user = await requireUser()
-  await ensureFeatureTables()
-  const bankName = input.bankName.trim().slice(0, 60)
-  const accountNumber = input.accountNumber.replace(/[^\d]/g, '').slice(0, 30)
-
-  const existing = await db
-    .select({
-      id: bankAccounts.id,
-      accountNumber: bankAccounts.accountNumber,
-      accountHolder: bankAccounts.accountHolder,
-    })
-    .from(bankAccounts)
-    .where(eq(bankAccounts.userId, user.id))
-    .orderBy(asc(bankAccounts.createdAt))
-
-  if (existing.length >= 5) {
-    throw new Error('Maksimal 5 rekening yang dapat disimpan.')
-  }
-
-  // Lock account holder name permanently to the first saved bank account
-  const lockedHolder = existing[0]?.accountHolder?.trim()
-  const accountHolder = (lockedHolder || input.accountHolder.trim()).slice(0, 100)
-
-  if (!bankName || !accountNumber || !accountHolder) {
-    throw new Error('Nama bank/e-wallet, nomor rekening, dan nama pemilik wajib diisi.')
-  }
-
-  const [globalDup] = await db
-    .select({ id: bankAccounts.id, userId: bankAccounts.userId })
-    .from(bankAccounts)
-    .where(eq(bankAccounts.accountNumber, accountNumber))
-    .limit(1)
-
-  if (globalDup) {
-    if (globalDup.userId === user.id) {
-      throw new Error('Nomor rekening ini sudah tersimpan di akun Anda.')
-    }
-    throw new Error('Nomor rekening ini sudah digunakan pada akun lain.')
-  }
-
+}): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
+    const user = await requireUser()
+    await ensureFeatureTables()
+    const bankName = (input.bankName ?? '').trim().slice(0, 60)
+    const accountNumber = (input.accountNumber ?? '').replace(/[^\d]/g, '').slice(0, 30)
+
+    const existing = await db
+      .select({
+        id: bankAccounts.id,
+        accountNumber: bankAccounts.accountNumber,
+        accountHolder: bankAccounts.accountHolder,
+      })
+      .from(bankAccounts)
+      .where(eq(bankAccounts.userId, user.id))
+      .orderBy(asc(bankAccounts.createdAt))
+
+    if (existing.length >= 5) {
+      return { ok: false, error: 'Maksimal 5 rekening yang dapat disimpan.' }
+    }
+
+    // Lock account holder name permanently to the first saved bank account
+    const lockedHolder = existing[0]?.accountHolder?.trim()
+    const accountHolder = (lockedHolder || (input.accountHolder ?? '').trim()).slice(0, 100)
+
+    if (!bankName || !accountNumber || !accountHolder) {
+      return { ok: false, error: 'Nama bank/e-wallet, nomor rekening (angka), dan nama pemilik wajib diisi.' }
+    }
+
+    const [globalDup] = await db
+      .select({ id: bankAccounts.id, userId: bankAccounts.userId })
+      .from(bankAccounts)
+      .where(eq(bankAccounts.accountNumber, accountNumber))
+      .limit(1)
+
+    if (globalDup) {
+      if (globalDup.userId === user.id) {
+        return { ok: false, error: 'Nomor rekening ini sudah tersimpan di akun Anda.' }
+      }
+      return { ok: false, error: 'Nomor rekening ini sudah digunakan pada akun lain.' }
+    }
+
     await db.insert(bankAccounts).values({
       id: makeId('bank'),
       userId: user.id,
       bankName,
       accountNumber,
       accountHolder,
+      isActive: true,
     })
+    return { ok: true }
   } catch (err) {
     const code = (err as { code?: string; cause?: { code?: string } })?.code
       ?? (err as { cause?: { code?: string } })?.cause?.code
     if (code === '23505') {
-      throw new Error('Nomor rekening ini sudah digunakan pada akun lain.')
+      return { ok: false, error: 'Nomor rekening ini sudah digunakan pada akun lain.' }
     }
-    throw err
+    const detail = err instanceof Error ? err.message : ''
+    if (detail === 'Unauthorized') {
+      return { ok: false, error: 'Sesi masuk berakhir. Silakan muat ulang halaman dan masuk kembali.' }
+    }
+    console.error('addBankAccount failed:', err)
+    return { ok: false, error: 'Gagal menyimpan rekening ke database. Silakan coba lagi.' }
   }
-  return { ok: true }
 }
 
-export async function toggleBankAccountActive(bankAccountId: string, isActive: boolean) {
-  const user = await requireUser()
-  await ensureFeatureTables()
-  const [row] = await db
-    .select({ id: bankAccounts.id })
-    .from(bankAccounts)
-    .where(and(eq(bankAccounts.id, bankAccountId), eq(bankAccounts.userId, user.id)))
-    .limit(1)
-  if (!row) throw new Error('Rekening tidak ditemukan.')
-  await db
-    .update(bankAccounts)
-    .set({ isActive: Boolean(isActive) })
-    .where(and(eq(bankAccounts.id, bankAccountId), eq(bankAccounts.userId, user.id)))
-  return { ok: true, isActive: Boolean(isActive) }
+export async function toggleBankAccountActive(
+  bankAccountId: string,
+  isActive: boolean,
+): Promise<{ ok: true; isActive: boolean } | { ok: false; error: string }> {
+  try {
+    const user = await requireUser()
+    await ensureFeatureTables()
+    const [row] = await db
+      .select({ id: bankAccounts.id })
+      .from(bankAccounts)
+      .where(and(eq(bankAccounts.id, bankAccountId), eq(bankAccounts.userId, user.id)))
+      .limit(1)
+    if (!row) return { ok: false, error: 'Rekening tidak ditemukan.' }
+    await db
+      .update(bankAccounts)
+      .set({ isActive: Boolean(isActive) })
+      .where(and(eq(bankAccounts.id, bankAccountId), eq(bankAccounts.userId, user.id)))
+    return { ok: true, isActive: Boolean(isActive) }
+  } catch (err) {
+    console.error('toggleBankAccountActive failed:', err)
+    return { ok: false, error: 'Gagal memperbarui status rekening. Silakan coba lagi.' }
+  }
 }
 
 /* ============================================================
@@ -690,7 +704,7 @@ export async function claimQualifiedGroupCommission(groupId: string) {
 
     await tx
       .update(wallets)
-      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
+      .set({ coinBalance: sql`${wallets.coinBalance} + ${amount}`, updatedAt: new Date() })
       .where(eq(wallets.userId, user.id))
 
     await tx.insert(walletTransactions).values({
@@ -750,7 +764,7 @@ export async function claimQualifiedPageCommission(pageId: string) {
 
     await tx
       .update(wallets)
-      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
+      .set({ coinBalance: sql`${wallets.coinBalance} + ${amount}`, updatedAt: new Date() })
       .where(eq(wallets.userId, user.id))
 
     await tx.insert(walletTransactions).values({

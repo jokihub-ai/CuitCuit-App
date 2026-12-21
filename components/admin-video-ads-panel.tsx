@@ -11,7 +11,7 @@ import {
 } from '@/app/actions/coins'
 
 function rupiah(n: number) {
-  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
+  return `${Math.round(n).toLocaleString('id-ID')} Koin`
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -95,7 +95,7 @@ export function AdminVideoAdsPanel() {
             </select>
           </label>
           <label>Durasi (hari)<input type="number" min={1} value={durationDays} onChange={(e) => setDurationDays(e.target.value)} /></label>
-          <label>Biaya (Rp, 0 = Gratis)<input type="number" min={0} value={cost} onChange={(e) => setCost(e.target.value)} /></label>
+          <label>Biaya (Koin, 0 = Gratis)<input type="number" min={0} value={cost} onChange={(e) => setCost(e.target.value)} /></label>
         </div>
         <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}>
           <Plus size={14} /> Publikasikan Iklan Video

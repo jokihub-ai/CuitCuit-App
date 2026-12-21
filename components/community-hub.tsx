@@ -814,7 +814,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
           currentUserId={user.id}
           onClose={() => setShowPageGift(false)}
           onSent={({ giftLabel, amount }) => {
-            setNotice(`Gift ${giftLabel} sebesar Rp${amount.toLocaleString('id-ID')} berhasil dikirim ke halaman ${focusedPage.name} (saldo masuk ke admin halaman).`)
+            setNotice(`Gift ${giftLabel} sebesar ${amount.toLocaleString('id-ID')} Koin berhasil dikirim ke halaman ${focusedPage.name} (saldo masuk ke admin halaman).`)
           }}
         />
       )}
