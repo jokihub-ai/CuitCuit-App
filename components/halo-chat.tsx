@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import {
   ArrowLeft, Check, CheckCheck, Copy, Download, ExternalLink, FileArchive, FileCode2, FileSpreadsheet,
   FileText, Film, Gift, Image as ImageIcon, Mail, Maximize2, MessageCircle, Music,
-  Paperclip, Phone, Plus, Reply, Search, Send, Share2, Video, Volume2, VolumeX, X,
+  Paperclip, Pencil, Phone, Plus, Reply, Search, Send, Share2, Trash2, Video, Volume2, VolumeX, X,
 } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
 import { AppRail } from '@/components/app-rail'
@@ -16,6 +16,7 @@ import { GiftModal } from '@/components/gift-modal'
 import { PublicProfileModal } from '@/components/public-profile-modal'
 import { EmojiPickerButton } from '@/components/emoji-picker'
 import { VoiceRecordButton } from '@/components/voice-record-button'
+import { LinkPreviewCard, extractFirstUrl } from '@/components/link-preview-card'
 import { getMutedIds, toggleMuteThread } from '@/app/actions/features'
 import { uploadAttachment } from '@/lib/upload-client'
 import { playBubbleSendSound } from '@/lib/sound-alerts'
@@ -23,7 +24,7 @@ import {
   ATTACHMENT_ACCEPT, MAX_ATTACHMENT_SIZE, formatFileSize, getAttachmentCategory, getAttachmentLabel,
 } from '@/lib/attachment-utils'
 import {
-  getInboxData, getMessages, searchPeople, sendMessage, startConversation,
+  clearConversationMessages, deleteMessage, editMessage, getInboxData, getMessages, searchPeople, sendMessage, startConversation,
   type ChatMessage, type InboxChat,
 } from '@/app/actions/chat'
 
@@ -115,7 +116,10 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
   const [lightboxMessage, setLightboxMessage] = useState<ChatMessage | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [sharingToId, setSharingToId] = useState<string | null>(null)
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
+  const [editDraft, setEditDraft] = useState('')
   const [composerHeight, setComposerHeight] = useState<number | null>(null)
+  const [dismissedPreviewUrl, setDismissedPreviewUrl] = useState<string | null>(null)
   const dragStartYRef = useRef<number | null>(null)
   const dragStartHeightRef = useRef<number>(42)
 
@@ -228,7 +232,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
       return
     }
     if (file.size > MAX_ATTACHMENT_SIZE) {
-      setNotice('Ukuran file maksimal 15 MB.')
+      setNotice('Ukuran file maksimal 50 MB.')
       if (fileInputRef.current) fileInputRef.current.value = ''
       return
     }
@@ -280,6 +284,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
     setSending(true)
     setDraft('')
     setPendingFile(null)
+    setDismissedPreviewUrl(null)
     setReplyTo(null)
     setNotice('')
     try {
@@ -389,6 +394,45 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
     }
   }
 
+  async function handleSaveEdit() {
+    if (!editingMessageId || !editDraft.trim()) return
+    try {
+      await editMessage(editingMessageId, editDraft.trim())
+      setEditingMessageId(null)
+      setEditDraft('')
+      setActionMessageId(null)
+      await Promise.all([mutateMessages(), mutateChats()])
+      setNotice('Pesan diperbarui.')
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal mengedit pesan.')
+    }
+  }
+
+  async function handleDeleteSingleMessage(message: ChatMessage) {
+    if (!window.confirm('Hapus pesan ini?')) return
+    try {
+      await deleteMessage(message.id)
+      setActionMessageId(null)
+      setLightboxMessage(null)
+      await Promise.all([mutateMessages(), mutateChats()])
+      setNotice('Pesan dihapus.')
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal menghapus pesan.')
+    }
+  }
+
+  async function handleClearAllMessages() {
+    if (!activeChat) return
+    if (!window.confirm(`Hapus semua riwayat pesan dengan ${activeChat.peerName}?`)) return
+    try {
+      await clearConversationMessages(activeChat.id)
+      await Promise.all([mutateMessages(), mutateChats()])
+      setNotice('Semua riwayat pesan telah dihapus.')
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal menghapus riwayat pesan.')
+    }
+  }
+
   async function signOut() {
     await authClient.signOut()
     router.push('/sign-in')
@@ -487,12 +531,38 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
             <ExternalLink size={16} />
           </a>
         )}
+        {message.senderId === user.id && (
+          <button
+            type="button"
+            className="msg-icon-btn"
+            title="Edit pesan"
+            aria-label="Edit pesan"
+            onClick={() => {
+              const parsed = parseReplyPrefix(message.body)
+              setEditingMessageId(message.id)
+              setEditDraft(parsed ? parsed.text : message.body)
+            }}
+          >
+            <Pencil size={16} />
+          </button>
+        )}
+        {message.senderId === user.id && (
+          <button
+            type="button"
+            className="msg-icon-btn is-danger"
+            title="Hapus pesan"
+            aria-label="Hapus pesan"
+            onClick={() => void handleDeleteSingleMessage(message)}
+          >
+            <Trash2 size={16} />
+          </button>
+        )}
         <button
           type="button"
           className="msg-icon-btn"
           title="Tutup"
           aria-label="Tutup"
-          onClick={() => { setActionMessageId(null); if (!compact) setLightboxMessage(null) }}
+          onClick={() => { setActionMessageId(null); setEditingMessageId(null); if (!compact) setLightboxMessage(null) }}
         >
           <X size={16} />
         </button>
@@ -584,6 +654,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
             <div className="chat-header-actions">
               <button className="icon-button" aria-label={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} title={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} onClick={async () => { const res = await toggleMuteThread('conversation', activeChat.id); await mutateMuted(); setNotice(res.muted ? 'Percakapan disenyapkan.' : 'Notifikasi percakapan diaktifkan.') }}>{activeMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
               <button type="button" className="icon-button" onClick={() => setShowGiftModal(true)} aria-label="Kirim gift" title="Kirim Gift"><Gift size={18} /></button>
+              <button type="button" className="icon-button" onClick={() => void handleClearAllMessages()} aria-label="Hapus semua riwayat pesan" title="Hapus semua riwayat pesan"><Trash2 size={17} /></button>
             </div>
           </header>
           <AdBanner placement="personal" />
@@ -624,6 +695,10 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                         </div>
                       )}
                       {displayBody && <p>{displayBody}</p>}
+                      {(() => {
+                        const msgUrl = displayBody ? extractFirstUrl(displayBody) : null
+                        return msgUrl ? <LinkPreviewCard url={msgUrl} compact /> : null
+                      })()}
                       {message.attachment && attCategory === 'audio' && (
                         <audio controls preload="metadata" src={`/api/file?id=${encodeURIComponent(message.attachment.id)}`} style={{ maxWidth: 240, width: '100%', height: 36, marginTop: 4 }} />
                       )}
@@ -724,6 +799,15 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
               </button>
             </div>
           )}
+          {(() => {
+            const draftUrl = extractFirstUrl(draft)
+            if (!draftUrl || draftUrl === dismissedPreviewUrl) return null
+            return (
+              <div className="composer-link-preview-wrap">
+                <LinkPreviewCard url={draftUrl} onDismiss={() => setDismissedPreviewUrl(draftUrl)} />
+              </div>
+            )
+          })()}
           <form className="composer composer-resizable" onSubmit={(event) => void submitMessage(event)}>
             <div
               className="composer-resize-handle"
@@ -824,10 +908,29 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
         return (
           <div className="msg-action-backdrop" onClick={() => setActionMessageId(null)}>
             <div className="msg-action-popup" role="dialog" aria-modal="true" aria-label="Menu aksi pesan" onClick={(e) => e.stopPropagation()}>
-              {previewLabel && (
-                <p className="msg-action-preview">{previewLabel.length > 72 ? `${previewLabel.slice(0, 72)}…` : previewLabel}</p>
+              {editingMessageId === targetMsg.id ? (
+                <form className="msg-edit-form" onSubmit={(e) => { e.preventDefault(); void handleSaveEdit() }}>
+                  <input
+                    type="text"
+                    value={editDraft}
+                    onChange={(e) => setEditDraft(e.target.value)}
+                    maxLength={4000}
+                    autoFocus
+                    placeholder="Edit pesan…"
+                  />
+                  <div className="msg-edit-actions">
+                    <button type="button" className="hc-btn-small" onClick={() => { setEditingMessageId(null); setEditDraft('') }}>Batal</button>
+                    <button type="submit" className="hc-btn-small is-primary" disabled={!editDraft.trim()}>Simpan</button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  {previewLabel && (
+                    <p className="msg-action-preview">{previewLabel.length > 72 ? `${previewLabel.slice(0, 72)}…` : previewLabel}</p>
+                  )}
+                  {renderMessageActionIcons(targetMsg, true)}
+                </>
               )}
-              {renderMessageActionIcons(targetMsg, true)}
             </div>
           </div>
         )

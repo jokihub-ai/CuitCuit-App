@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import useSWR from 'swr'
 import {
   ArrowLeft, Check, CheckCheck, Gift, Globe2, MessageCircle, Paperclip, Plus,
-  Phone, Reply, Search, Send, Settings, Share2, UserPlus, Users, Video, Volume2, VolumeX, X,
+  Phone, Pin, Reply, Trash2, Search, Send, Settings, Share2, UserPlus, Users, Video, Volume2, VolumeX, X,
 } from 'lucide-react'
 import {
   createGroup,
@@ -30,6 +30,8 @@ import { AppRail } from '@/components/app-rail'
 import { AdBanner } from '@/components/ad-banner'
 import { getMutedIds, toggleMuteThread } from '@/app/actions/features'
 import { uploadAttachment } from '@/lib/upload-client'
+import { clearGroupMessages } from '@/app/actions/groups'
+import { getPinnedState, setPinnedItem, type PinnedState } from '@/app/actions/pins'
 import { playBubbleSendSound } from '@/lib/sound-alerts'
 import { ATTACHMENT_ACCEPT, formatFileSize, getAttachmentCategory, getAttachmentLabel } from '@/lib/attachment-utils'
 import { PublicProfileModal } from '@/components/public-profile-modal'
@@ -74,6 +76,11 @@ export function GroupsHub({ user, initialGroups }: Props) {
   const [showGiftModal, setShowGiftModal] = useState(false)
   const [groupProfileId, setGroupProfileId] = useState<string | null>(null)
   const [replyTo, setReplyTo] = useState<GroupMessage | null>(null)
+  const { data: pinnedState = { itemId: null, canPin: false }, mutate: mutatePin } = useSWR<PinnedState>(
+    activeGroupId ? ['group-pin', activeGroupId] : null,
+    ([, gid]) => getPinnedState('group', gid as string),
+    { refreshInterval: 8000 },
+  )
   const longPressTimerRef = useRef<number | null>(null)
 
   const { data: mutedGroupIds = [], mutate: mutateMutedGroups } = useSWR<string[]>('muted-groups', () => getMutedIds('group'))
@@ -272,7 +279,6 @@ export function GroupsHub({ user, initialGroups }: Props) {
       <section className="inbox-panel" aria-label="Grup percakapan">
         <header className="inbox-header">
           <div className="inbox-heading"><div><span className="section-kicker">RUANG BERSAMA</span><h1>Grup<span className="heading-period">.</span></h1></div><div style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Link className="new-chat-button" href="/groups/manage" aria-label="Pengaturan grup" title="Pengaturan grup (logo, banner, dll)"><Settings size={17} /></Link><button className="new-chat-button" aria-label="Buat grup baru" onClick={() => { setShowCreate((value) => !value); setNotice('') }}><Plus size={19} /></button></div></div>
-          <nav className="section-nav" aria-label="Ruang Cuit Cuit"><Link href="/"><MessageCircle size={14} />Obrolan</Link><Link className="section-nav-active" href="/groups" aria-current="page"><Users size={14} />Grup</Link><Link href="/community"><Globe2 size={14} />Komunitas</Link></nav>
           <label className="search-box" htmlFor="group-name-search">
             <Search size={16} aria-hidden="true" />
             <input id="group-name-search" type="search" value={groupQuery} onChange={(e) => void findGroups(e.target.value)} placeholder="Cari nama grup" autoComplete="off" />
@@ -362,6 +368,27 @@ export function GroupsHub({ user, initialGroups }: Props) {
               <span>{activeGroup.memberCount} anggota · {activeGroup.privacy === 'private' ? 'Privat' : 'Publik'} · {activeGroup.description || 'Ruang obrolan bersama'}</span>
             </button>
             <div className="chat-header-actions">
+              {pinnedState.canPin && activeGroup && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Hapus semua riwayat pesan grup"
+                  title="Hapus semua riwayat pesan grup"
+                  onClick={async () => {
+                    if (!window.confirm(`Hapus semua riwayat pesan di grup ${activeGroup.name}?`)) return
+                    try {
+                      await clearGroupMessages(activeGroup.id)
+                      await setPinnedItem('group', activeGroup.id, null)
+                      await Promise.all([mutateMessages(), mutateGroups(), mutatePin()])
+                      setNotice('Semua riwayat pesan grup telah dihapus.')
+                    } catch (err) {
+                      setNotice(err instanceof Error ? err.message : 'Gagal menghapus riwayat pesan.')
+                    }
+                  }}
+                >
+                  <Trash2 size={17} />
+                </button>
+              )}
               <button className="icon-button" aria-label="Bagikan link grup" title="Bagikan link grup" onClick={() => void handleShareGroup()}><Share2 size={18} /></button>
               {activeGroup.ownerId === user.id && (
                 <>
@@ -380,6 +407,34 @@ export function GroupsHub({ user, initialGroups }: Props) {
             </form>
           )}
           <AdBanner placement="group" />
+          {pinnedState.itemId && (() => {
+            const pinnedMsg = messages.find((m) => m.id === pinnedState.itemId)
+            if (!pinnedMsg) return null
+            return (
+              <div className="pinned-banner" role="region" aria-label="Pesan disematkan">
+                <Pin size={14} className="pinned-banner-icon" />
+                <div className="pinned-banner-copy">
+                  <strong>Pesan disematkan · {pinnedMsg.senderName}</strong>
+                  <span>{pinnedMsg.body}</span>
+                </div>
+                {pinnedState.canPin && activeGroup && (
+                  <button
+                    type="button"
+                    className="clear-search"
+                    aria-label="Lepas sematan"
+                    title="Lepas sematan"
+                    onClick={async () => {
+                      await setPinnedItem('group', activeGroup.id, null)
+                      await mutatePin()
+                      setNotice('Sematan pesan dilepas.')
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            )
+          })()}
           <div className="message-area" aria-live="polite"><div className="conversation-intro" style={activeGroup.bannerUrl ? { backgroundImage: `linear-gradient(rgba(0,0,0,0.42), rgba(0,0,0,0.62)), url(${activeGroup.bannerUrl})`, backgroundSize: 'cover', backgroundPosition: 'center', color: '#fff', borderRadius: 16, padding: 20 } : undefined}><span className="group-avatar group-avatar-large" style={{ overflow: 'hidden' }}>{activeGroup.avatarUrl ? <img src={activeGroup.avatarUrl} alt={activeGroup.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Users size={21} />}</span><strong>{activeGroup.name}</strong><span>{activeGroup.memberCount} anggota</span><p>Awal dari obrolan bersama yang menyenangkan.</p></div>
             {messages.map((message) => (
               <div
@@ -419,6 +474,26 @@ export function GroupsHub({ user, initialGroups }: Props) {
                   >
                     <Reply size={12} />
                   </button>
+                  {pinnedState.canPin && activeGroup && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const nextId = pinnedState.itemId === message.id ? null : message.id
+                        try {
+                          await setPinnedItem('group', activeGroup.id, nextId)
+                          await mutatePin()
+                          setNotice(nextId ? 'Pesan berhasil disematkan.' : 'Sematan pesan dilepas.')
+                        } catch (err) {
+                          setNotice(err instanceof Error ? err.message : 'Gagal menyematkan pesan.')
+                        }
+                      }}
+                      aria-label={pinnedState.itemId === message.id ? 'Lepas sematan' : 'Sematkan pesan'}
+                      title={pinnedState.itemId === message.id ? 'Lepas sematan' : 'Sematkan pesan (Admin/Moderator)'}
+                      style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, color: pinnedState.itemId === message.id ? '#0b8473' : 'inherit', opacity: pinnedState.itemId === message.id ? 1 : 0.65, display: 'inline-flex', alignItems: 'center' }}
+                    >
+                      <Pin size={12} />
+                    </button>
+                  )}
                 </div>
                 <div className={`message-bubble ${message.senderId === user.id ? 'bubble-mine' : 'bubble-theirs'}`} style={{ userSelect: 'none', WebkitUserSelect: 'none' }}>
                   {message.replyTo && (

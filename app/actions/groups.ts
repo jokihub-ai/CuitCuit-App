@@ -343,3 +343,37 @@ export async function getGroupByShareToken(token: string) {
     pendingInvitationId: invite?.id ?? null,
   }
 }
+
+export async function clearGroupMessages(groupId: string): Promise<void> {
+  const currentUser = await requireUser()
+  if (typeof groupId !== 'string' || groupId.length > 100) throw new Error('Invalid group')
+  const [group] = await db.select({ id: chatGroups.id, ownerId: chatGroups.ownerId }).from(chatGroups).where(eq(chatGroups.id, groupId)).limit(1)
+  if (!group) throw new Error('Grup tidak ditemukan.')
+  const [member] = await db.select({ role: chatGroupMembers.role }).from(chatGroupMembers).where(and(eq(chatGroupMembers.groupId, groupId), eq(chatGroupMembers.userId, currentUser.id))).limit(1)
+  const allowed = group.ownerId === currentUser.id || member?.role === 'owner' || member?.role === 'admin' || member?.role === 'moderator'
+  if (!allowed) throw new Error('Hanya admin atau moderator yang dapat menghapus semua riwayat pesan grup.')
+  await db.delete(groupMessages).where(eq(groupMessages.groupId, groupId))
+}
+
+export async function editGroupMessage(messageId: string, newBody: string): Promise<void> {
+  const currentUser = await requireUser()
+  const cleanBody = typeof newBody === 'string' ? newBody.trim() : ''
+  if (!cleanBody || cleanBody.length > 4000) throw new Error('Pesan tidak boleh kosong.')
+  const [existing] = await db.select({ id: groupMessages.id, senderId: groupMessages.senderId }).from(groupMessages).where(eq(groupMessages.id, messageId)).limit(1)
+  if (!existing) throw new Error('Pesan tidak ditemukan.')
+  if (existing.senderId !== currentUser.id) throw new Error('Hanya pengirim yang dapat mengedit pesan ini.')
+  await db.update(groupMessages).set({ body: cleanBody }).where(eq(groupMessages.id, messageId))
+}
+
+export async function deleteGroupMessage(messageId: string): Promise<void> {
+  const currentUser = await requireUser()
+  const [existing] = await db.select({ id: groupMessages.id, groupId: groupMessages.groupId, senderId: groupMessages.senderId }).from(groupMessages).where(eq(groupMessages.id, messageId)).limit(1)
+  if (!existing) throw new Error('Pesan tidak ditemukan.')
+  if (existing.senderId !== currentUser.id) {
+    const [group] = await db.select({ ownerId: chatGroups.ownerId }).from(chatGroups).where(eq(chatGroups.id, existing.groupId)).limit(1)
+    const [member] = await db.select({ role: chatGroupMembers.role }).from(chatGroupMembers).where(and(eq(chatGroupMembers.groupId, existing.groupId), eq(chatGroupMembers.userId, currentUser.id))).limit(1)
+    const isMod = group?.ownerId === currentUser.id || member?.role === 'owner' || member?.role === 'admin' || member?.role === 'moderator'
+    if (!isMod) throw new Error('Tidak memiliki izin menghapus pesan ini.')
+  }
+  await db.delete(groupMessages).where(eq(groupMessages.id, messageId))
+}

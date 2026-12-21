@@ -1,6 +1,6 @@
 export type AttachmentCategory = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'doc' | 'archive' | 'file'
 
-export const MAX_ATTACHMENT_SIZE = 15 * 1024 * 1024 // 15 MiB
+export const MAX_ATTACHMENT_SIZE = 50 * 1024 * 1024 // 50 MiB
 
 export const ATTACHMENT_ACCEPT = [
   'image/jpeg',

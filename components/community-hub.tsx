@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRef, useState, type FormEvent } from 'react'
 import useSWR from 'swr'
-import { ArrowLeft, Check, Gift, Globe2, Heart, ImagePlus, Lock, MessageCircle, Plus, Search, Send, Settings, Share2, SmilePlus, UserPlus, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, Gift, Globe2, Heart, ImagePlus, Lock, MessageCircle, Pin, Plus, Search, Send, Settings, Share2, SmilePlus, UserPlus, Users, X } from 'lucide-react'
 import {
   createCommunityPage,
   createPost,
@@ -25,6 +25,7 @@ import {
 import { AppRail } from '@/components/app-rail'
 import { AdBanner } from '@/components/ad-banner'
 import { uploadAttachment } from '@/lib/upload-client'
+import { getPinnedState, setPinnedItem, type PinnedState } from '@/app/actions/pins'
 import { PublicProfileModal } from '@/components/public-profile-modal'
 import { GroupGiftModal } from '@/components/group-gift-modal'
 import { EntityProfileModal } from '@/components/entity-profile-modal'
@@ -241,6 +242,11 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
   const [notice, setNotice] = useState('')
   const [profileUserId, setProfileUserId] = useState<string | null>(null)
   const [showPageGift, setShowPageGift] = useState(false)
+  const { data: pinnedState = { itemId: null, canPin: false }, mutate: mutatePin } = useSWR<PinnedState>(
+    focusedPage?.id ? ['page-pin', focusedPage.id] : null,
+    ([, pid]) => getPinnedState('page', pid as string),
+    { refreshInterval: 8000 },
+  )
   const [pageProfileId, setPageProfileId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const pageSearchSequence = useRef(0)
@@ -570,9 +576,59 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
             </div>
           )}
 
+          {focusedPage && pinnedState.itemId && (() => {
+            const pinnedPost = feed.find((item) => item.id === pinnedState.itemId)
+            if (!pinnedPost) return null
+            return (
+              <div className="pinned-banner" role="region" aria-label="Postingan disematkan">
+                <Pin size={14} className="pinned-banner-icon" />
+                <div className="pinned-banner-copy">
+                  <strong>Postingan disematkan · {pinnedPost.authorName}</strong>
+                  <span>{pinnedPost.body}</span>
+                </div>
+                {pinnedState.canPin && (
+                  <button
+                    type="button"
+                    className="clear-search"
+                    aria-label="Lepas sematan"
+                    onClick={async () => {
+                      await setPinnedItem('page', focusedPage.id, null)
+                      await mutatePin()
+                      setNotice('Sematan postingan dilepas.')
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            )
+          })()}
+
           <div className="feed-list">
             {feed.length ? feed.map((post) => (
-              <PostCard key={post.id} post={post} ownId={user.id} onOpenProfile={setProfileUserId} onRefresh={() => void mutate()} onNotify={setNotice} />
+              <div key={post.id} className="community-post-wrap">
+                {focusedPage && pinnedState.canPin && (
+                  <button
+                    type="button"
+                    className={`community-pin-btn ${pinnedState.itemId === post.id ? 'is-pinned' : ''}`}
+                    title={pinnedState.itemId === post.id ? 'Lepas sematan' : 'Sematkan postingan (Admin/Moderator)'}
+                    aria-label={pinnedState.itemId === post.id ? 'Lepas sematan' : 'Sematkan postingan'}
+                    onClick={async () => {
+                      const nextId = pinnedState.itemId === post.id ? null : post.id
+                      try {
+                        await setPinnedItem('page', focusedPage.id, nextId)
+                        await mutatePin()
+                        setNotice(nextId ? 'Postingan berhasil disematkan.' : 'Sematan postingan dilepas.')
+                      } catch (err) {
+                        setNotice(err instanceof Error ? err.message : 'Gagal menyematkan postingan.')
+                      }
+                    }}
+                  >
+                    <Pin size={13} /> {pinnedState.itemId === post.id ? 'Disematkan' : 'Pin'}
+                  </button>
+                )}
+                <PostCard post={post} ownId={user.id} onOpenProfile={setProfileUserId} onRefresh={() => void mutate()} onNotify={setNotice} />
+              </div>
             )) : (
               <div className="feed-empty">
                 <span className="empty-icon"><Globe2 size={20} /></span>

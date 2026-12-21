@@ -199,7 +199,7 @@ export async function POST(request: NextRequest) {
     const form = await request.formData()
     const file = form.get('file')
     if (!(file instanceof File) || file.size < 1 || file.size > MAX_ATTACHMENT_SIZE) {
-      return NextResponse.json({ error: 'Ukuran file maksimal 15 MiB.' }, { status: 400 })
+      return NextResponse.json({ error: 'Ukuran file maksimal 50 MB.' }, { status: 400 })
     }
     const type = await detectedType(file)
     if (!type || !acceptedTypes.has(type)) {

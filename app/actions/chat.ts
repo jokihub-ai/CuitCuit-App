@@ -258,3 +258,42 @@ export async function sendMessage(conversationId: string, body: string, attachme
   await db.update(conversations).set({ updatedAt: new Date() }).where(eq(conversations.id, conversationId))
   return { ...message, attachment: file }
 }
+
+export async function editMessage(messageId: string, newBody: string): Promise<void> {
+  const currentUser = await requireUser()
+  if (typeof messageId !== 'string' || messageId.length > 100) throw new Error('Invalid message')
+  const cleanBody = typeof newBody === 'string' ? newBody.trim() : ''
+  if (!cleanBody || cleanBody.length > 4000) throw new Error('Pesan tidak boleh kosong (maks. 4000 karakter).')
+  const [existing] = await db
+    .select({ id: messages.id, senderId: messages.senderId })
+    .from(messages)
+    .where(eq(messages.id, messageId))
+    .limit(1)
+  if (!existing) throw new Error('Pesan tidak ditemukan.')
+  if (existing.senderId !== currentUser.id) throw new Error('Hanya pengirim yang dapat mengedit pesan ini.')
+  await db.update(messages).set({ body: cleanBody }).where(eq(messages.id, messageId))
+}
+
+export async function deleteMessage(messageId: string): Promise<void> {
+  const currentUser = await requireUser()
+  if (typeof messageId !== 'string' || messageId.length > 100) throw new Error('Invalid message')
+  const [existing] = await db
+    .select({ id: messages.id, senderId: messages.senderId })
+    .from(messages)
+    .where(eq(messages.id, messageId))
+    .limit(1)
+  if (!existing) throw new Error('Pesan tidak ditemukan.')
+  if (existing.senderId !== currentUser.id) throw new Error('Hanya pengirim yang dapat menghapus pesan ini.')
+  await db.delete(messages).where(eq(messages.id, messageId))
+}
+
+export async function clearConversationMessages(conversationId: string): Promise<void> {
+  const currentUser = await requireUser()
+  if (typeof conversationId !== 'string' || conversationId.length > 100) throw new Error('Invalid conversation')
+  const [conversation] = await db.select({ id: conversations.id }).from(conversations).where(and(
+    eq(conversations.id, conversationId),
+    or(eq(conversations.participantOneId, currentUser.id), eq(conversations.participantTwoId, currentUser.id)),
+  )).limit(1)
+  if (!conversation) throw new Error('Percakapan tidak ditemukan.')
+  await db.delete(messages).where(eq(messages.conversationId, conversationId))
+}
