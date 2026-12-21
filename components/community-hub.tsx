@@ -338,6 +338,28 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
   const [pageProfileId, setPageProfileId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const pageSearchSequence = useRef(0)
+  const [composerHeight, setComposerHeight] = useState<number | null>(null)
+  const composerRef = useRef<HTMLTextAreaElement>(null)
+  const dragStartYRef = useRef<number | null>(null)
+  const dragStartHeightRef = useRef<number>(42)
+
+  function startCommunityComposerResize(clientY: number) {
+    dragStartYRef.current = clientY
+    dragStartHeightRef.current = composerRef.current?.getBoundingClientRect().height ?? 42
+    const onMove = (event: PointerEvent) => {
+      if (dragStartYRef.current === null) return
+      const delta = dragStartYRef.current - event.clientY
+      const maxH = Math.min(Math.round(window.innerHeight * 0.55), 420)
+      setComposerHeight(Math.max(36, Math.min(maxH, Math.round(dragStartHeightRef.current + delta))))
+    }
+    const onUp = () => {
+      dragStartYRef.current = null
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
 
   const { data = initialData, mutate } = useSWR<CommunityData>(
     ['halo-community', focusedSlug ?? 'all'],
@@ -743,14 +765,23 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
           ) : null
         })()}
         {!focusedPage && (
-          <form className="composer community-composer" onSubmit={(event) => void submitPost(event)}>
+          <form className="composer community-composer composer-resizable" onSubmit={(event) => void submitPost(event)}>
+            <div
+              className="composer-resize-handle"
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="Tarik untuk mengubah tinggi kolom postingan"
+              title="Tarik ke atas/bawah untuk melebarkan kolom postingan"
+              onPointerDown={(e) => { e.preventDefault(); startCommunityComposerResize(e.clientY) }}
+              onDoubleClick={() => setComposerHeight(null)}
+            />
             <div className="composer-tools">
               <label className="composer-tool" aria-label="Lampiran postingan" title="Lampirkan gambar/file">
                 <ImagePlus size={19} />
                 <input ref={fileInputRef} type="file" className="file-input-hidden" accept={ATTACHMENT_ACCEPT} onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} />
               </label>
             </div>
-            <textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={1} maxLength={2000} aria-label="Tulis postingan" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis postingan ke komunitas…'} />
+            <textarea ref={composerRef} value={draft} onChange={(event) => setDraft(event.target.value)} rows={1} maxLength={2000} style={composerHeight ? { height: composerHeight, maxHeight: '55vh' } : undefined} aria-label="Tulis postingan" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis postingan ke komunitas…'} />
             {pendingFile && (
               <button type="button" className="pending-file-remove" onClick={() => { setPendingFile(null); if (fileInputRef.current) fileInputRef.current.value = '' }} aria-label="Hapus lampiran">
                 <X size={15} />

@@ -28,10 +28,10 @@ export function MotionProvider() {
     if (reduceMotion) return
 
     // 1. Subtle top progress sweep on route change
-    setNavProgress(28)
-    const t1 = window.setTimeout(() => setNavProgress(78), 60)
-    const t2 = window.setTimeout(() => setNavProgress(100), 190)
-    const t3 = window.setTimeout(() => setNavProgress(0), 380)
+    setNavProgress(40)
+    const t1 = window.setTimeout(() => setNavProgress(85), 20)
+    const t2 = window.setTimeout(() => setNavProgress(100), 80)
+    const t3 = window.setTimeout(() => setNavProgress(0), 180)
 
     // 2. Smooth page container entrance via Web Animations API
     const containers = document.querySelectorAll<HTMLElement>(PAGE_CONTAINER_SELECTOR)
@@ -39,11 +39,11 @@ export function MotionProvider() {
       if (typeof el.animate !== 'function') return
       el.animate(
         [
-          { opacity: 0, transform: 'translateY(10px)' },
+          { opacity: 0, transform: 'translateY(4px)' },
           { opacity: 1, transform: 'translateY(0px)' },
         ],
         {
-          duration: 300,
+          duration: 130,
           easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
           fill: 'both',
         },
@@ -64,15 +64,15 @@ export function MotionProvider() {
                 if (animated.has(target) || typeof target.animate !== 'function') return
                 animated.add(target)
 
-                const delay = Math.min(batchIndex * 38, 220)
+                const delay = Math.min(batchIndex * 14, 60)
                 batchIndex += 1
                 target.animate(
                   [
-                    { opacity: 0, transform: 'translateY(12px) scale(0.99)' },
+                    { opacity: 0, transform: 'translateY(6px) scale(0.995)' },
                     { opacity: 1, transform: 'translateY(0px) scale(1)' },
                   ],
                   {
-                    duration: 320,
+                    duration: 150,
                     delay,
                     easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
                     fill: 'backwards',
@@ -89,7 +89,7 @@ export function MotionProvider() {
       document.querySelectorAll<HTMLElement>(REVEAL_SELECTOR).forEach((el) => {
         if (!animated.has(el)) observer.observe(el)
       })
-    }, 40)
+    }, 10)
 
     return () => {
       window.clearTimeout(t1)

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import useSWR from 'swr'
@@ -13,8 +13,8 @@ import { authClient } from '@/lib/auth-client'
 
 const NAV_ITEMS = [
   { href: '/', label: 'Pesan', shortLabel: 'Pesan', icon: MessageCircle, match: (p: string) => p === '/', mobilePrimary: true },
-  { href: '/groups', label: 'Grup', shortLabel: 'Grup', icon: Users, match: (p: string) => p.startsWith('/groups'), mobilePrimary: true },
   { href: '/calls', label: 'Panggilan & Kontak', shortLabel: 'Panggilan', icon: Phone, match: (p: string) => p.startsWith('/calls') || p.startsWith('/contacts'), mobilePrimary: true },
+  { href: '/groups', label: 'Grup', shortLabel: 'Grup', icon: Users, match: (p: string) => p.startsWith('/groups'), mobilePrimary: true },
   { href: '/community', label: 'Halaman & Fans Page', shortLabel: 'Halaman', icon: Globe2, match: (p: string) => p.startsWith('/community'), mobilePrimary: true },
   { href: '/wallet', label: 'Dompet & Komisi', shortLabel: 'Dompet', icon: Wallet, match: (p: string) => p.startsWith('/wallet') },
   { href: '/ads', label: 'Iklan Teks', shortLabel: 'Iklan', icon: Megaphone, match: (p: string) => p.startsWith('/ads') },
@@ -35,6 +35,16 @@ export function AppRail() {
   )
 
   const visibleItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin)
+
+  useEffect(() => {
+    visibleItems.forEach((item) => {
+      try {
+        router.prefetch(item.href)
+      } catch {
+        // Ignore prefetch errors
+      }
+    })
+  }, [router, isAdmin])
   const mobilePrimaryItems = visibleItems.filter((item) => item.mobilePrimary)
   const mobileMoreItems = visibleItems.filter((item) => !item.mobilePrimary)
   const isMoreActive = mobileMoreItems.some((item) => item.match(pathname))
@@ -61,6 +71,7 @@ export function AppRail() {
                 key={item.href}
                 className={`rail-button ${active ? 'rail-active' : ''}`}
                 href={item.href}
+                prefetch={true}
                 title={item.label}
                 aria-label={item.label}
               >
@@ -85,6 +96,7 @@ export function AppRail() {
             <Link
               key={item.href}
               href={item.href}
+              prefetch={true}
               className={`mobile-nav-item ${active ? 'is-active' : ''}`}
               aria-current={active ? 'page' : undefined}
               onClick={() => setMenuOpen(false)}
@@ -132,6 +144,7 @@ export function AppRail() {
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={true}
                     className={`mobile-menu-link ${active ? 'is-active' : ''}`}
                     onClick={() => setMenuOpen(false)}
                   >

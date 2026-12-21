@@ -52,10 +52,10 @@
       splash.classList.add('is-leaving')
       window.setTimeout(function () {
         splash.remove()
-      }, 480)
+      }, 220)
     }
 
-    window.setTimeout(dismiss, 1150)
+    window.setTimeout(dismiss, 420)
   }
 
   /* ==================== 2. LOADING SCREEN ==================== */
@@ -82,7 +82,7 @@
     overlay.classList.remove('is-open')
     window.setTimeout(function () {
       if (!overlay.classList.contains('is-open')) overlay.remove()
-    }, 280)
+    }, 130)
   }
 
   /* ==================== 3. LOADING KONFIRMASI & TOAST ==================== */
@@ -123,14 +123,14 @@
         window.setTimeout(function () {
           overlay.remove()
           resolve(result)
-        }, 220)
+        }, 110)
       }
 
       cancelBtn.addEventListener('click', function () { close(false) })
       okBtn.addEventListener('click', function () {
         okBtn.classList.add('is-busy')
         okBtn.innerHTML = '<span class="halo-btn-spinner"></span> Memproses…'
-        window.setTimeout(function () { close(true) }, 160)
+        window.setTimeout(function () { close(true) }, 80)
       })
       overlay.addEventListener('click', function (e) {
         if (e.target === overlay) close(false)
@@ -210,7 +210,7 @@
 
         window.setTimeout(function () {
           ripple.remove()
-        }, 560)
+        }, 380)
       },
       { passive: true },
     )
@@ -499,6 +499,210 @@
       const obs = new MutationObserver(function () {
         scanAndEnhance()
       })
+      obs.observe(document.body, { childList: true, subtree: true })
+    }
+  })()
+
+  /* ==================== 10. ANIMASI UNIK UNTUK SEMUA 10 TEMA CHAT ==================== */
+  ;(function () {
+    if (typeof window === 'undefined') return
+    const REDUCED =
+      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (REDUCED) return
+
+    const STORAGE_KEY = 'celoteh_chat_theme_v1'
+    const THEME_EVENT = 'celoteh-theme-updated'
+
+    const THEME_FX = {
+      emerald: { color: '15, 118, 110', shape: 'spark', dir: 'up', count: 28, speed: 0.42, alpha: 0.32 },
+      ocean: { color: '2, 132, 199', shape: 'bubble', dir: 'up', count: 24, speed: 0.52, alpha: 0.28 },
+      sunset: { color: '234, 88, 12', shape: 'dot', dir: 'up', count: 28, speed: 0.48, alpha: 0.30 },
+      lavender: { color: '124, 58, 237', shape: 'cross', dir: 'up', count: 26, speed: 0.34, alpha: 0.34 },
+      sakura: { color: '236, 72, 153', shape: 'petal', dir: 'down', count: 26, speed: 0.55, alpha: 0.34 },
+      midnight: { color: '226, 232, 240', shape: 'cross', dir: 'still', count: 40, speed: 0.08, alpha: 0.58 },
+      forest: { color: '21, 128, 61', shape: 'petal', dir: 'down', count: 24, speed: 0.45, alpha: 0.30 },
+      mocha: { color: '120, 53, 15', shape: 'bubble', dir: 'up', count: 22, speed: 0.35, alpha: 0.24 },
+      amber: { color: '217, 119, 6', shape: 'bokeh', dir: 'up', count: 22, speed: 0.28, alpha: 0.26 },
+      minimal: { color: '100, 116, 139', shape: 'dot', dir: 'up', count: 16, speed: 0.22, alpha: 0.16 },
+    }
+
+    function readPresetId() {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY)
+        if (!raw) return 'emerald'
+        const parsed = JSON.parse(raw)
+        if (parsed && typeof parsed.presetId === 'string' && THEME_FX[parsed.presetId]) {
+          return parsed.presetId
+        }
+      } catch {
+        // Ignore parse error
+      }
+      return 'emerald'
+    }
+
+    function mountThemeCanvas(panel) {
+      if (!panel || panel.dataset.haloThemeCanvas === '1') return
+      panel.dataset.haloThemeCanvas = '1'
+
+      const canvas = document.createElement('canvas')
+      canvas.className = 'halo-theme-canvas'
+      canvas.setAttribute('aria-hidden', 'true')
+      panel.insertBefore(canvas, panel.firstChild)
+
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+
+      let currentPreset = readPresetId()
+      let fx = THEME_FX[currentPreset] || THEME_FX.emerald
+      let width = 1
+      let height = 1
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      let particles = []
+
+      function makeParticle(randomPos) {
+        const r =
+          fx.shape === 'bokeh'
+            ? Math.random() * 8 + 4
+            : fx.shape === 'bubble'
+              ? Math.random() * 5.5 + 2.5
+              : fx.shape === 'petal'
+                ? Math.random() * 4.5 + 3
+                : Math.random() * 2.5 + 1.1
+
+        const vy =
+          fx.dir === 'down'
+            ? Math.random() * fx.speed + fx.speed * 0.45
+            : fx.dir === 'still'
+              ? (Math.random() - 0.5) * fx.speed
+              : -(Math.random() * fx.speed + fx.speed * 0.4)
+
+        return {
+          x: Math.random() * width,
+          y: randomPos
+            ? Math.random() * height
+            : fx.dir === 'down'
+              ? -12
+              : height + 12,
+          r: r,
+          vx: (Math.random() - 0.5) * 0.3,
+          vy: vy,
+          phase: Math.random() * Math.PI * 2,
+          sway: Math.random() * 0.025 + 0.01,
+          rot: Math.random() * Math.PI * 2,
+          rotSpeed: (Math.random() - 0.5) * 0.03,
+          alphaFactor: Math.random() * 0.55 + 0.45,
+        }
+      }
+
+      function rebuildParticles() {
+        fx = THEME_FX[currentPreset] || THEME_FX.emerald
+        particles = []
+        for (let i = 0; i < fx.count; i++) particles.push(makeParticle(true))
+      }
+
+      function resize() {
+        const rect = panel.getBoundingClientRect()
+        width = Math.max(1, rect.width)
+        height = Math.max(1, rect.height)
+        canvas.width = Math.floor(width * dpr)
+        canvas.height = Math.floor(height * dpr)
+        canvas.style.width = width + 'px'
+        canvas.style.height = height + 'px'
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      }
+
+      resize()
+      rebuildParticles()
+
+      const onThemeUpdate = function (e) {
+        const nextId = e && e.detail && e.detail.presetId ? e.detail.presetId : readPresetId()
+        if (THEME_FX[nextId] && nextId !== currentPreset) {
+          currentPreset = nextId
+          rebuildParticles()
+        }
+      }
+      window.addEventListener(THEME_EVENT, onThemeUpdate)
+      window.addEventListener('resize', resize, { passive: true })
+
+      function draw() {
+        if (!canvas.isConnected) {
+          window.removeEventListener(THEME_EVENT, onThemeUpdate)
+          return
+        }
+        ctx.clearRect(0, 0, width, height)
+
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i]
+          p.phase += p.sway
+          p.rot += p.rotSpeed
+          p.x += p.vx + (fx.shape === 'petal' ? Math.sin(p.phase) * 0.45 : Math.sin(p.phase) * 0.14)
+          p.y += p.vy
+
+          if (
+            (fx.dir === 'up' && p.y < -18) ||
+            (fx.dir === 'down' && p.y > height + 18) ||
+            p.x < -20 ||
+            p.x > width + 20
+          ) {
+            particles[i] = makeParticle(false)
+            continue
+          }
+
+          const twinkle = 0.6 + 0.4 * Math.sin(p.phase)
+          const alpha = fx.alpha * p.alphaFactor * twinkle
+
+          if (fx.shape === 'bubble') {
+            ctx.beginPath()
+            ctx.strokeStyle = 'rgba(' + fx.color + ', ' + alpha.toFixed(3) + ')'
+            ctx.lineWidth = 1.2
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
+            ctx.stroke()
+            ctx.beginPath()
+            ctx.fillStyle = 'rgba(255,255,255,' + (alpha * 0.55).toFixed(3) + ')'
+            ctx.arc(p.x - p.r * 0.32, p.y - p.r * 0.32, Math.max(0.8, p.r * 0.22), 0, Math.PI * 2)
+            ctx.fill()
+          } else if (fx.shape === 'petal') {
+            ctx.save()
+            ctx.translate(p.x, p.y)
+            ctx.rotate(p.rot)
+            ctx.fillStyle = 'rgba(' + fx.color + ', ' + alpha.toFixed(3) + ')'
+            ctx.beginPath()
+            ctx.ellipse(0, 0, p.r, p.r * 0.56, 0, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.restore()
+          } else if (fx.shape === 'cross') {
+            const s = p.r * 2.2
+            ctx.fillStyle = 'rgba(' + fx.color + ', ' + alpha.toFixed(3) + ')'
+            ctx.fillRect(p.x - s / 2, p.y - 0.65, s, 1.3)
+            ctx.fillRect(p.x - 0.65, p.y - s / 2, 1.3, s)
+          } else if (fx.shape === 'bokeh') {
+            ctx.beginPath()
+            ctx.fillStyle = 'rgba(' + fx.color + ', ' + (alpha * 0.55).toFixed(3) + ')'
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
+            ctx.fill()
+          } else {
+            ctx.beginPath()
+            ctx.fillStyle = 'rgba(' + fx.color + ', ' + alpha.toFixed(3) + ')'
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        }
+
+        window.requestAnimationFrame(draw)
+      }
+
+      window.requestAnimationFrame(draw)
+    }
+
+    function scanThemes() {
+      document.querySelectorAll('.chat-panel').forEach(function (panel) {
+        mountThemeCanvas(panel)
+      })
+    }
+
+    scanThemes()
+    if (typeof MutationObserver !== 'undefined') {
+      const obs = new MutationObserver(scanThemes)
       obs.observe(document.body, { childList: true, subtree: true })
     }
   })()
