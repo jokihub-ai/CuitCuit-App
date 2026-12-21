@@ -3613,12 +3613,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   background: rgba(23, 49, 46, 0.16);
 }
 
-/* === Horizontal Resize Grip Centered at Top of Composer (Chat, Grup, FP) === */
+/* === Horizontal Resize Grip at Top-Right of Composer (Chat, Grup, FP) === */
 .composer-resize-handle {
   top: 3px;
-  left: 50%;
-  right: auto;
-  transform: translateX(-50%);
+  right: 10px;
+  left: auto;
+  transform: none;
   width: 24px;
   height: 14px;
   display: flex;
@@ -4263,5 +4263,71 @@ button, a, [role="button"] {
   .message-bubble,
   .composer {
     transition: none;
+  }
+}
+
+/* ============================================================================
+   Mobile Pull-to-Refresh Indicator
+   ============================================================================ */
+.hc-ptr-overlay {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: 50%;
+  z-index: 9999;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition: opacity 0.14s ease;
+}
+
+.hc-ptr-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hc-ptr-pill.is-ready {
+  color: #0b8473;
+  border-color: rgba(11, 132, 115, 0.28);
+}
+
+.hc-ptr-arrow {
+  transition: transform 0.18s ease;
+  flex-shrink: 0;
+}
+
+.hc-ptr-spinner {
+  animation: hc-ptr-spin 0.75s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes hc-ptr-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .hc-ptr-pill {
+    background: rgba(15, 23, 42, 0.94);
+    color: #f1f5f9;
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+  .hc-ptr-pill.is-ready {
+    color: #34d399;
+    border-color: rgba(52, 211, 153, 0.35);
   }
 }
