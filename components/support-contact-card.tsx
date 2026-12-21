@@ -4,7 +4,7 @@ import useSWR from 'swr'
 import { Clock, LifeBuoy, Mail, MessageCircle, Phone } from 'lucide-react'
 import { getSupportContact, type SupportContactInfo } from '@/app/actions/support'
 
-function normalizeWhatsApp(phone: string): string {
+function normalizePhoneForWa(phone: string): string {
   const digits = phone.replace(/[^0-9]/g, '')
   if (!digits) return ''
   if (digits.startsWith('0')) return `62${digits.slice(1)}`
@@ -22,7 +22,7 @@ export function SupportContactCard({ initial }: { initial?: SupportContactInfo }
   const phone = data?.phone ?? ''
   const hours = data?.hours ?? ''
   const note = data?.note ?? ''
-  const waNumber = normalizeWhatsApp(phone)
+  const waNumber = normalizePhoneForWa(phone)
   const hasContact = Boolean(email || phone || hours || note)
 
   return (
@@ -53,7 +53,7 @@ export function SupportContactCard({ initial }: { initial?: SupportContactInfo }
                 rel="noreferrer"
                 style={{ textDecoration: 'none' }}
               >
-                <MessageCircle size={15} /> WhatsApp ({phone})
+                <MessageCircle size={15} /> Hubungi ({phone})
               </a>
             )}
             {phone && (

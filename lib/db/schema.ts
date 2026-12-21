@@ -215,7 +215,7 @@ export const mutedThreads = pgTable('muted_threads', {
   index('muted_threads_user_idx').on(table.userId),
 ])
 
-// 5. Pengaturan ala WhatsApp
+// 5. Pengaturan Aplikasi
 export const userSettings = pgTable('user_settings', {
   userId: text('userId').primaryKey(),
   phone: text('phone').notNull().default(''),

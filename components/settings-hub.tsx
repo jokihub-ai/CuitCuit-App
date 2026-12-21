@@ -50,7 +50,7 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
         <header className="hc-page-header">
           <div>
             <h1>Pengaturan</h1>
-            <p>Atur profil, privasi, notifikasi, dan tampilan obrolan seperti WhatsApp.</p>
+            <p>Atur profil, privasi, notifikasi, dan tampilan obrolan.</p>
           </div>
         </header>
 

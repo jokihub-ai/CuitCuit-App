@@ -519,7 +519,7 @@ export async function recordPageView(pageId: string) {
 
 /* ============================================================
    SYARAT KOMISI GRUP (60 HARI / 50 ANGGOTA AKTIF, Rp 100/ANGGOTA)
-   & KOMISI HALAMAN (60 HARI, BERBASIS VIEW ALA YOUTUBE)
+   & KOMISI HALAMAN (60 HARI, BERBASIS VIEW)
    ============================================================ */
 
 export async function getExtendedAdminRates() {

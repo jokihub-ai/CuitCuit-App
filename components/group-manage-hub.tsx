@@ -114,7 +114,7 @@ export function GroupManageHub({ initialGroups }: { initialGroups: GroupManageIt
         <header className="hc-page-header">
           <div>
             <h1><Settings size={20} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Kelola Grup</h1>
-            <p>Atur foto profil, banner, kategori, privasi, serta moderasi anggota (mute/keluarkan) ala Facebook.</p>
+            <p>Atur foto profil, banner, kategori, privasi, serta moderasi anggota (mute/keluarkan).</p>
           </div>
           <Link className="hc-btn-small" href="/groups"><ArrowLeft size={14} /> Kembali ke Grup</Link>
         </header>

@@ -180,6 +180,62 @@ CREATE TABLE IF NOT EXISTS "pinned_items" (
   "createdAt" timestamp DEFAULT now() NOT NULL,
   CONSTRAINT "pinned_items_pk" PRIMARY KEY("targetType", "targetId")
 );
+
+ALTER TABLE "wallets" ADD COLUMN IF NOT EXISTS "coinBalance" integer DEFAULT 0 NOT NULL;
+
+CREATE TABLE IF NOT EXISTS "coin_packages" (
+  "id" text PRIMARY KEY NOT NULL,
+  "name" text NOT NULL,
+  "coins" integer NOT NULL,
+  "priceIdr" integer NOT NULL,
+  "discountPercent" integer DEFAULT 0 NOT NULL,
+  "isActive" boolean DEFAULT true NOT NULL,
+  "sortOrder" integer DEFAULT 0 NOT NULL,
+  "createdAt" timestamp DEFAULT now() NOT NULL,
+  "updatedAt" timestamp DEFAULT now() NOT NULL
+);
+
+INSERT INTO "coin_packages" ("id", "name", "coins", "priceIdr", "discountPercent", "isActive", "sortOrder") VALUES
+  ('coin_pkg_mini', 'Paket Mini', 500, 5000, 0, true, 1),
+  ('coin_pkg_populer', 'Paket Populer', 1000, 10000, 5, true, 2),
+  ('coin_pkg_hemat', 'Paket Hemat', 5000, 50000, 10, true, 3),
+  ('coin_pkg_sultan', 'Paket Sultan', 10000, 100000, 15, true, 4)
+ON CONFLICT ("id") DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS "coin_transactions" (
+  "id" text PRIMARY KEY NOT NULL,
+  "userId" text NOT NULL,
+  "type" text NOT NULL,
+  "packageId" text,
+  "packageName" text DEFAULT '' NOT NULL,
+  "coins" integer NOT NULL,
+  "amountIdr" integer NOT NULL,
+  "discountPercent" integer DEFAULT 0 NOT NULL,
+  "method" text DEFAULT '' NOT NULL,
+  "destination" text DEFAULT '' NOT NULL,
+  "note" text DEFAULT '' NOT NULL,
+  "status" text DEFAULT 'pending' NOT NULL,
+  "createdAt" timestamp DEFAULT now() NOT NULL,
+  "processedAt" timestamp
+);
+CREATE INDEX IF NOT EXISTS "coin_tx_user_idx" ON "coin_transactions" ("userId", "createdAt");
+CREATE INDEX IF NOT EXISTS "coin_tx_status_idx" ON "coin_transactions" ("status", "createdAt");
+
+CREATE TABLE IF NOT EXISTS "video_ads" (
+  "id" text PRIMARY KEY NOT NULL,
+  "ownerId" text NOT NULL,
+  "title" text NOT NULL,
+  "description" text DEFAULT '' NOT NULL,
+  "videoUrl" text NOT NULL,
+  "targetUrl" text DEFAULT '' NOT NULL,
+  "placement" text DEFAULT 'all' NOT NULL,
+  "durationDays" integer DEFAULT 1 NOT NULL,
+  "cost" integer DEFAULT 0 NOT NULL,
+  "status" text DEFAULT 'pending' NOT NULL,
+  "impressions" integer DEFAULT 0 NOT NULL,
+  "createdAt" timestamp DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "video_ads_status_idx" ON "video_ads" ("status", "createdAt");
 `
 
 export function ensureFeatureTables(): Promise<void> {

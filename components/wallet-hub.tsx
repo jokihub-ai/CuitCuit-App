@@ -1,8 +1,8 @@
 'use client'
 
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDownLeft, ArrowUpRight, Gift, Lock, Plus, QrCode, Send, Settings, Sparkles, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Coins, Gift, Lock, Plus, QrCode, Send, Settings, Sparkles, Wallet } from 'lucide-react'
 import { BankPicker } from '@/components/bank-picker'
 import { MyGiftQrCard } from '@/components/my-gift-qr-card'
 import { formatActionError } from '@/lib/action-error'
@@ -10,10 +10,16 @@ import { AppRail } from '@/components/app-rail'
 import {
   claimDailyLoginCommission,
   getWalletOverview,
-  requestDeposit,
   requestWithdraw,
   sendTransferOrGift,
 } from '@/app/actions/features'
+import {
+  getMyCoinOverview,
+  requestCoinDeposit,
+  requestCoinWithdraw,
+  type CoinPackage,
+  type CoinTransaction,
+} from '@/app/actions/coins'
 import {
   addBankAccount,
   claimQualifiedGroupCommission,
@@ -26,6 +32,8 @@ import {
 
 type WalletData = Awaited<ReturnType<typeof getWalletOverview>>
 type EligibilityData = Awaited<ReturnType<typeof getCommissionEligibility>>
+
+const COIN_TO_IDR_RATE = 10
 
 function rupiah(n: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
@@ -51,9 +59,13 @@ export function WalletHub({
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const [depAmount, setDepAmount] = useState('')
+  const [coinBalance, setCoinBalance] = useState(0)
+  const [coinPackages, setCoinPackages] = useState<CoinPackage[]>([])
+  const [coinTransactions, setCoinTransactions] = useState<CoinTransaction[]>([])
+  const [selectedPackageId, setSelectedPackageId] = useState('')
   const [depMethod, setDepMethod] = useState('Transfer Bank / QRIS')
   const [depNote, setDepNote] = useState('')
+  const [wdCoins, setWdCoins] = useState('')
 
   const [wdAmount, setWdAmount] = useState('')
   const [selectedBankId, setSelectedBankId] = useState(initialBanks[0]?.id ?? '')
@@ -69,16 +81,32 @@ export function WalletHub({
   const [tfNote, setTfNote] = useState('')
 
   async function refresh() {
-    const [w, e, b] = await Promise.all([
+    const [w, e, b, c] = await Promise.all([
       getWalletOverview(),
       getCommissionEligibility(),
       getBankAccounts(),
+      getMyCoinOverview(),
     ])
     setData(w)
     setElig(e)
     setBanks(b)
+    setCoinBalance(c.coinBalance)
+    setCoinPackages(c.packages)
+    setCoinTransactions(c.transactions)
+    if (!selectedPackageId && c.packages[0]) setSelectedPackageId(c.packages[0].id)
     if (!selectedBankId && b[0]) setSelectedBankId(b[0].id)
   }
+
+  useEffect(() => {
+    void getMyCoinOverview()
+      .then((c) => {
+        setCoinBalance(c.coinBalance)
+        setCoinPackages(c.packages)
+        setCoinTransactions(c.transactions)
+        if (c.packages[0]) setSelectedPackageId(c.packages[0].id)
+      })
+      .catch(() => undefined)
+  }, [])
 
   async function run(action: () => Promise<string>) {
     setBusy(true)
@@ -96,11 +124,33 @@ export function WalletHub({
 
   function handleDeposit(e: FormEvent) {
     e.preventDefault()
+    const pkg = coinPackages.find((p) => p.id === selectedPackageId) ?? coinPackages[0]
+    if (!pkg) {
+      setMsg('Belum ada paket koin yang aktif. Silakan hubungi admin.')
+      return
+    }
     void run(async () => {
-      await requestDeposit({ amount: Number(depAmount), method: depMethod, note: depNote })
-      setDepAmount('')
+      await requestCoinDeposit({ packageId: pkg.id, method: depMethod, note: depNote })
       setDepNote('')
-      return 'Permintaan deposit dikirim dan menunggu persetujuan admin.'
+      return `Permintaan deposit ${pkg.name} (${pkg.coins.toLocaleString('id-ID')} Koin · ${rupiah(pkg.finalPriceIdr)}) dikirim. Setelah disetujui admin, saldo koin langsung masuk.`
+    })
+  }
+
+  function handleCoinWithdraw(e: FormEvent) {
+    e.preventDefault()
+    const bank = activeBanks.find((b) => b.id === selectedBankId) ?? activeBanks[0]
+    if (!bank) {
+      setMsg('Tidak ada rekening aktif. Aktifkan atau tambahkan rekening di tab Rekening.')
+      return
+    }
+    void run(async () => {
+      const res = await requestCoinWithdraw({
+        coins: Number(wdCoins),
+        method: bank.bankName,
+        destination: `${bank.accountNumber} a.n. ${bank.accountHolder}`,
+      })
+      setWdCoins('')
+      return `Permintaan penarikan ${res.coins.toLocaleString('id-ID')} Koin (${rupiah(res.payoutIdr)}) dikirim. Admin akan memproses transfer secara manual.`
     })
   }
 
@@ -165,6 +215,10 @@ export function WalletHub({
             <p>Klaim komisi, kelola hingga 5 rekening terkunci, deposit/penarikan, serta transfer/gift.</p>
           </div>
           <div className="hc-wallet-header-actions">
+            <div className="hc-balance-pill" title="Saldo Koin (1 koin = Rp10 saat penarikan)">
+              <Coins size={18} />
+              <span>{coinBalance.toLocaleString('id-ID')} Koin</span>
+            </div>
             <div className="hc-balance-pill">
               <Wallet size={18} />
               <span>{rupiah(data.balance)}</span>
@@ -364,15 +418,97 @@ export function WalletHub({
 
         {tab === 'deposit' && (
           <form className="hc-card hc-field-stack" onSubmit={handleDeposit}>
-            <h3>Ajukan Deposit</h3>
-            <label>Nominal (min. Rp1.000)<input type="number" min={1000} value={depAmount} onChange={(e) => setDepAmount(e.target.value)} required /></label>
+            <h3><Coins size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Top Up Koin (Deposit)</h3>
+            <p className="hc-muted" style={{ margin: 0 }}>
+              Pilih paket koin di bawah. Setelah pembayaran disetujui admin, deposit langsung dikonversi menjadi saldo <strong>Koin</strong>.
+            </p>
+            {coinPackages.length === 0 ? (
+              <p className="hc-muted">Belum ada pilihan paket koin aktif dari admin.</p>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
+                {coinPackages.map((pkg) => {
+                  const selected = pkg.id === (selectedPackageId || coinPackages[0]?.id)
+                  return (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      onClick={() => setSelectedPackageId(pkg.id)}
+                      style={{
+                        textAlign: 'left',
+                        padding: '12px 14px',
+                        borderRadius: 14,
+                        cursor: 'pointer',
+                        border: selected ? '2px solid #0f766e' : '1px solid var(--border, #cbd5e1)',
+                        background: selected ? 'rgba(15, 118, 110, 0.08)' : '#ffffff',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                        position: 'relative',
+                      }}
+                    >
+                      {pkg.discountPercent > 0 && (
+                        <span style={{ alignSelf: 'flex-start', fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 999, background: '#dcfce7', color: '#166534' }}>
+                          HEMAT {pkg.discountPercent}%
+                        </span>
+                      )}
+                      <strong style={{ fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0f172a' }}>
+                        <Coins size={15} color="#d97706" /> {pkg.coins.toLocaleString('id-ID')}
+                      </strong>
+                      <span style={{ fontSize: 11, color: '#64748b' }}>{pkg.name}</span>
+                      <div style={{ marginTop: 4, fontSize: 13 }}>
+                        {pkg.discountPercent > 0 && (
+                          <div style={{ textDecoration: 'line-through', color: '#94a3b8', fontSize: 11 }}>
+                            {rupiah(pkg.priceIdr)}
+                          </div>
+                        )}
+                        <strong style={{ color: '#0f766e' }}>{rupiah(pkg.finalPriceIdr)}</strong>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
             <label>Metode pembayaran<input value={depMethod} onChange={(e) => setDepMethod(e.target.value)} required /></label>
             <label>Catatan / Nomor referensi<input placeholder="Opsional" value={depNote} onChange={(e) => setDepNote(e.target.value)} /></label>
-            <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}>Kirim Permintaan Deposit</button>
+            <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy || coinPackages.length === 0}>
+              Kirim Permintaan Top Up Koin
+            </button>
           </form>
         )}
 
         {tab === 'withdraw' && (
+          <div className="hc-stack">
+          <form className="hc-card hc-field-stack" onSubmit={handleCoinWithdraw}>
+            <h3><Coins size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Tarik Koin ke Rupiah (Manual)</h3>
+            <p className="hc-muted" style={{ margin: 0 }}>
+              Saldo koin Anda: <strong>{coinBalance.toLocaleString('id-ID')} Koin</strong> · Kurs konversi tetap: <strong>1 koin = Rp{COIN_TO_IDR_RATE}</strong>.
+            </p>
+            {banks.length === 0 ? (
+              <p className="hc-muted">Tambahkan rekening di tab <strong>Rekening</strong> terlebih dahulu.</p>
+            ) : activeBanks.length === 0 ? (
+              <p className="hc-muted">Aktifkan salah satu rekening di tab <strong>Rekening</strong> untuk menarik koin.</p>
+            ) : (
+              <>
+                <label>Rekening Tujuan (Terkunci & Aktif)
+                  <select value={activeBanks.some((b) => b.id === selectedBankId) ? selectedBankId : activeBanks[0].id} onChange={(e) => setSelectedBankId(e.target.value)}>
+                    {activeBanks.map((b) => (
+                      <option key={b.id} value={b.id}>{b.bankName} — {b.accountNumber} (a.n. {b.accountHolder})</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Jumlah Koin yang Ditarik (min. 100 Koin)
+                  <input type="number" min={100} max={Math.max(100, coinBalance)} value={wdCoins} onChange={(e) => setWdCoins(e.target.value)} required />
+                </label>
+                <div style={{ fontSize: 13, padding: '8px 12px', borderRadius: 10, background: 'rgba(15, 118, 110, 0.06)', border: '1px solid var(--border, #e2e8f0)' }}>
+                  Estimasi Rupiah diterima: <strong>{rupiah(Math.max(0, Math.floor(Number(wdCoins) || 0)) * COIN_TO_IDR_RATE)}</strong> (transfer manual oleh admin)
+                </div>
+                <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy || coinBalance < 100}>
+                  Ajukan Penarikan Koin
+                </button>
+              </>
+            )}
+          </form>
           <form className="hc-card hc-field-stack" onSubmit={handleWithdraw}>
             <h3>Ajukan Penarikan</h3>
             {banks.length === 0 ? (
@@ -393,6 +529,7 @@ export function WalletHub({
               </>
             )}
           </form>
+          </div>
         )}
 
         {tab === 'transfer' && (
@@ -423,6 +560,27 @@ export function WalletHub({
 
         {tab === 'qr' && userId && (
           <MyGiftQrCard userId={userId} userName={userName} />
+        )}
+
+        {coinTransactions.length > 0 && (
+          <div className="hc-card">
+            <h3>Riwayat Transaksi Koin</h3>
+            <ul className="hc-list">
+              {coinTransactions.map((t) => (
+                <li key={t.id} className="hc-list-row">
+                  <div>
+                    <strong>{t.type === 'deposit_coin' ? `Top Up ${t.packageName || 'Koin'}` : 'Penarikan Koin'}</strong>
+                    <div className="hc-muted">
+                      {rupiah(t.amountIdr)} · {t.method} · Status: {t.status === 'completed' ? 'Selesai' : t.status === 'rejected' ? 'Ditolak' : 'Menunggu Admin'}
+                    </div>
+                  </div>
+                  <span className={t.coins >= 0 ? 'hc-amt-pos' : 'hc-amt-neg'}>
+                    {t.coins >= 0 ? '+' : ''}{t.coins.toLocaleString('id-ID')} Koin
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         <div className="hc-card">

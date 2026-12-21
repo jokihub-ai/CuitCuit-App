@@ -1024,7 +1024,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 }
 
 
-/* ---------- WhatsApp-Style Call UI & Mobile Fullscreen ---------- */
+/* ---------- Call UI & Mobile Fullscreen ---------- */
 @keyframes wa-ring-pulse {
   0% { box-shadow: 0 0 0 0 rgba(37, 211, 102, 0.45); }
   70% { box-shadow: 0 0 0 22px rgba(37, 211, 102, 0); }
@@ -3113,7 +3113,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   }
 }
 
-/* === Rich Notification Toast (WhatsApp-style Balas / Tandai sudah dibaca / Senyapkan) === */
+/* === Rich Notification Toast (Balas / Tandai sudah dibaca / Senyapkan) === */
 .hc-msg-toast-rich {
   display: flex;
   flex-direction: column;
@@ -3484,7 +3484,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   background: #bdd4cc;
 }
 
-/* === WhatsApp-Style Link Preview Card === */
+/* === Link Preview Card === */
 .composer-link-preview-wrap {
   margin: 0 clamp(18px, 4vw, 64px) 6px;
   flex-shrink: 0;

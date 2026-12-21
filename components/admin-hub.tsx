@@ -2,9 +2,11 @@
 
 import { type FormEvent, useState } from 'react'
 import Link from 'next/link'
-import { Inbox, ShieldCheck } from 'lucide-react'
+import { Coins, Film, Inbox, Megaphone, Settings, ShieldCheck } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import { AdminPromoPanel } from '@/components/admin-promo-panel'
+import { AdminCoinPanel } from '@/components/admin-coin-panel'
+import { AdminVideoAdsPanel } from '@/components/admin-video-ads-panel'
 import {
   getAdminOverview,
   updateAdCost,
@@ -65,6 +67,7 @@ export function AdminHub({
   const [supportNote, setSupportNote] = useState(initialSupport.note)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [adminTab, setAdminTab] = useState<'general' | 'deposit' | 'text-ads' | 'video-ads' | 'promo'>('general')
 
   const parsedDailyCost = Math.max(0, Math.floor(Number(adCost) || 0))
   const parsedDailyTarget = Math.max(1, Math.floor(Number(adTargetPerDay) || 1))
@@ -161,8 +164,32 @@ export function AdminHub({
           </Link>
         </header>
 
+        <div className="hc-tabs" role="tablist" aria-label="Menu Admin">
+          <button type="button" className={adminTab === 'general' ? 'is-active' : ''} onClick={() => setAdminTab('general')}>
+            <Settings size={14} /> Umum
+          </button>
+          <button type="button" className={adminTab === 'deposit' ? 'is-active' : ''} onClick={() => setAdminTab('deposit')}>
+            <Coins size={14} /> Deposit & Koin
+          </button>
+          <button type="button" className={adminTab === 'text-ads' ? 'is-active' : ''} onClick={() => setAdminTab('text-ads')}>
+            <Megaphone size={14} /> Iklan Teks
+          </button>
+          <button type="button" className={adminTab === 'video-ads' ? 'is-active' : ''} onClick={() => setAdminTab('video-ads')}>
+            <Film size={14} /> Iklan Video
+          </button>
+          <button type="button" className={adminTab === 'promo' ? 'is-active' : ''} onClick={() => setAdminTab('promo')}>
+            <Inbox size={14} /> Promosi Grup/HP
+          </button>
+        </div>
+
         {msg && <div className="hc-alert">{msg}</div>}
 
+        {adminTab === 'deposit' && <AdminCoinPanel />}
+
+        {adminTab === 'video-ads' && <AdminVideoAdsPanel />}
+
+        {adminTab === 'general' && (
+        <div className="hc-stack">
         <form className="hc-card hc-field-stack" onSubmit={(e) => void saveRates(e)}>
           <h3>Pengaturan Komisi & Syarat</h3>
           <p className="hc-muted">Sesuaikan nominal komisi harian sekaligus syarat minimal umur dan anggota aktif harian (default 60 hari / 50 anggota aktif harian).</p>
@@ -179,12 +206,16 @@ export function AdminHub({
           <h3>Pengaturan Kontak Support</h3>
           <p className="hc-muted">Informasi ini akan ditampilkan kepada pengguna di halaman Kontak Support dan Pengaturan.</p>
           <label>Email Support<input type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} placeholder="support@domainanda.com" /></label>
-          <label>Nomor WhatsApp / Telepon<input type="text" value={supportPhone} onChange={(e) => setSupportPhone(e.target.value)} placeholder="0812xxxxxxxx" /></label>
+          <label>Nomor Telepon / Pesan<input type="text" value={supportPhone} onChange={(e) => setSupportPhone(e.target.value)} placeholder="0812xxxxxxxx" /></label>
           <label>Jam Layanan<input type="text" value={supportHours} onChange={(e) => setSupportHours(e.target.value)} placeholder="Senin–Jumat, 09.00–17.00 WIB" /></label>
           <label>Catatan Bantuan<textarea rows={2} value={supportNote} onChange={(e) => setSupportNote(e.target.value)} placeholder="Pesan singkat untuk pengguna yang membutuhkan bantuan." /></label>
           <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Kontak Support</button>
         </form>
 
+        </div>
+        )}
+
+        {adminTab === 'text-ads' && (
         <form className="hc-card hc-field-stack" onSubmit={(e) => void saveAdCost(e)}>
           <h3>Pengaturan Biaya Iklan</h3>
           <p className="hc-muted">Tarif harian otomatis menghitung biaya dan target tayangan untuk semua paket durasi (default Rp10.000 untuk 1.000 tayangan per 1 hari). Isi 0 jika ingin gratis.</p>
@@ -297,7 +328,9 @@ export function AdminHub({
           <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Pengaturan Iklan</button>
         </form>
 
-        <AdminPromoPanel />
+        )}
+
+        {adminTab === 'promo' && <AdminPromoPanel />}
 
       </section>
     </main>

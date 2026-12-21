@@ -6,7 +6,7 @@
 - **Panggilan suara & video** langsung di header chat (dengan log panggilan)
 - **Mode silent** untuk chat pribadi dan grup
 - **Halaman / Fans Page** (`/community` & `/community/[slug]`)
-- **Pengaturan ala WhatsApp** (`/settings`: profil, privasi, notifikasi, mode senyap global, ukuran teks, Enter untuk kirim)
+- **Pengaturan Aplikasi** (`/settings`: profil, privasi, notifikasi, mode senyap global, ukuran teks, Enter untuk kirim)
 - **Komisi login harian** yang dapat diatur admin (`/admin` & klaim di `/wallet`)
 - **Komisi grup & fans page aktif** (klaim di `/wallet`)
 - **Deposit & Penarikan** dengan persetujuan admin (`/wallet` & `/admin`)

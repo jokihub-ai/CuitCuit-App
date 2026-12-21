@@ -277,7 +277,7 @@ export async function toggleMuteThread(
 }
 
 /* ============================================================
-   5. PENGATURAN ALA WHATSAPP
+   5. PENGATURAN APLIKASI
    ============================================================ */
 
 export type UserSettingsData = {
