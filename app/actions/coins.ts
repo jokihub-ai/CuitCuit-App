@@ -743,7 +743,8 @@ export async function sendCoinGiftByUserId(input: {
         [recipientId, coins],
       )
 
-      const amountIdr = coins * COIN_TO_IDR_RATE
+      const coinRate = await getCoinToIdrRate()
+      const amountIdr = coins * coinRate
       await client.query(
         `INSERT INTO "coin_transactions"
           ("id", "userId", "type", "packageId", "packageName", "coins", "amountIdr", "discountPercent", "method", "destination", "note", "status", "processedAt")
