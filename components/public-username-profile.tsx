@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Check, Copy, Gift, LogIn, MessageCircle } from 'lucide-react'
+import { Check, Copy, Gift, LogIn, MessageCircle, Phone, Video } from 'lucide-react'
+import { useActiveCall } from '@/components/active-call-provider'
 import { AppRail } from '@/components/app-rail'
 import { GiftModal } from '@/components/gift-modal'
 import { startConversation } from '@/app/actions/chat'
@@ -30,9 +31,9 @@ const ACTION_BTN_STYLE: React.CSSProperties = {
   gap: 5,
   padding: '10px 6px',
   borderRadius: 14,
-  border: 'none',
-  background: '#ffffff',
-  color: '#17312e',
+  border: '1px solid var(--border)',
+  background: 'var(--card)',
+  color: 'var(--foreground)',
   fontSize: 12,
   fontWeight: 600,
   cursor: 'pointer',
@@ -42,6 +43,7 @@ const ACTION_BTN_STYLE: React.CSSProperties = {
 
 export function PublicUsernameProfile({ profile }: { profile: ProfileData }) {
   const router = useRouter()
+  const { startSingleCall } = useActiveCall()
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [copied, setCopied] = useState(false)
@@ -83,7 +85,7 @@ export function PublicUsernameProfile({ profile }: { profile: ProfileData }) {
               width: '100%',
               maxWidth: 420,
               borderRadius: 24,
-              background: '#f2f2f7',
+              background: 'var(--background)',
               padding: '28px 18px 22px',
               boxShadow: '0 10px 30px rgba(0,0,0,0.08)',
               display: 'flex',
@@ -98,7 +100,7 @@ export function PublicUsernameProfile({ profile }: { profile: ProfileData }) {
                   height: 88,
                   borderRadius: '50%',
                   overflow: 'hidden',
-                  background: 'linear-gradient(135deg, #108b78, #2ec4b6)',
+                  background: 'linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 72%, #34d399))',
                   display: 'grid',
                   placeItems: 'center',
                   fontSize: 30,
@@ -113,62 +115,86 @@ export function PublicUsernameProfile({ profile }: { profile: ProfileData }) {
                   profile.name.slice(0, 2).toUpperCase()
                 )}
               </div>
-              <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: '#111827' }}>{profile.name}</h1>
-              <div style={{ fontSize: 13, color: '#6b7280' }}>@{profile.username}</div>
+              <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--foreground)' }}>{profile.name}</h1>
+              <div style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>@{profile.username}</div>
             </div>
 
             <div style={{ display: 'flex', gap: 8 }}>
               {profile.isSelf ? (
-                <Link href="/settings" style={ACTION_BTN_STYLE}>Edit Profil</Link>
+                <>
+                  <Link href="/settings" style={ACTION_BTN_STYLE}>Edit Profil</Link>
+                  <button type="button" style={ACTION_BTN_STYLE} onClick={() => void handleCopyLink()} aria-label="Salin link profil">
+                    {copied ? <Check size={19} color="var(--primary)" /> : <Copy size={19} strokeWidth={1.9} />}
+                    <span>{copied ? 'Tersalin' : 'Salin'}</span>
+                  </button>
+                </>
               ) : profile.isSignedIn ? (
                 <>
                   <button type="button" style={ACTION_BTN_STYLE} disabled={busy} onClick={() => void handleChat()}>
                     <MessageCircle size={19} strokeWidth={1.9} />
                     <span>{busy ? 'Membuka…' : 'Obrolan'}</span>
                   </button>
+                  <button
+                    type="button"
+                    style={ACTION_BTN_STYLE}
+                    onClick={() => startSingleCall({ peerId: profile.id, peerName: profile.name, callType: 'voice' })}
+                  >
+                    <Phone size={19} strokeWidth={1.9} />
+                    <span>Suara</span>
+                  </button>
+                  <button
+                    type="button"
+                    style={ACTION_BTN_STYLE}
+                    onClick={() => startSingleCall({ peerId: profile.id, peerName: profile.name, callType: 'video' })}
+                  >
+                    <Video size={19} strokeWidth={1.9} />
+                    <span>Video</span>
+                  </button>
                   <button type="button" style={ACTION_BTN_STYLE} onClick={() => setShowGift(true)}>
-                    <Gift size={19} strokeWidth={1.9} color="#108b78" />
+                    <Gift size={19} strokeWidth={1.9} color="var(--primary)" />
                     <span>Gift</span>
                   </button>
                 </>
               ) : (
-                <Link href="/sign-in" style={ACTION_BTN_STYLE}>
-                  <LogIn size={19} strokeWidth={1.9} />
-                  <span>Masuk</span>
-                </Link>
+                <>
+                  <Link href="/sign-in" style={ACTION_BTN_STYLE}>
+                    <LogIn size={19} strokeWidth={1.9} />
+                    <span>Masuk</span>
+                  </Link>
+                  <button type="button" style={ACTION_BTN_STYLE} onClick={() => void handleCopyLink()} aria-label="Salin link profil">
+                    {copied ? <Check size={19} color="var(--primary)" /> : <Copy size={19} strokeWidth={1.9} />}
+                    <span>{copied ? 'Tersalin' : 'Salin'}</span>
+                  </button>
+                </>
               )}
-              <button type="button" style={ACTION_BTN_STYLE} onClick={() => void handleCopyLink()} aria-label="Salin link profil">
-                {copied ? <Check size={19} color="#108b78" /> : <Copy size={19} strokeWidth={1.9} />}
-                <span>{copied ? 'Tersalin' : 'Salin'}</span>
-              </button>
             </div>
 
             <div
               style={{
-                background: '#ffffff',
+                background: 'var(--card)',
                 borderRadius: 16,
                 overflow: 'hidden',
                 boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
               }}
             >
-              <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9' }}>
-                <div style={{ fontSize: 15, fontWeight: 500, color: '#111827' }}>{profile.phone || '-'}</div>
-                <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Ponsel</div>
+              <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
+                <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--foreground)' }}>{profile.phone || '-'}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>Ponsel</div>
               </div>
 
-              <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 15, fontWeight: 500, color: '#111827', wordBreak: 'break-all' }}>@{profile.username}</div>
-                  <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Username</div>
+                  <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--foreground)', wordBreak: 'break-all' }}>@{profile.username}</div>
+                  <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>Username</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleCopyLink()}
                   aria-label="Salin link profil"
                   style={{
-                    border: 'none',
+                    border: '1px solid var(--border)',
                     background: 'transparent',
-                    color: copied ? '#108b78' : '#64748b',
+                    color: copied ? 'var(--primary)' : 'var(--muted-foreground)',
                     cursor: 'pointer',
                     padding: 6,
                     borderRadius: 8,
@@ -182,10 +208,10 @@ export function PublicUsernameProfile({ profile }: { profile: ProfileData }) {
               </div>
 
               <div style={{ padding: '12px 16px' }}>
-                <div style={{ fontSize: 14, color: '#111827', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.45 }}>
+                <div style={{ fontSize: 14, color: 'var(--foreground)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.45 }}>
                   {profile.about || 'Halo! Saya menggunakan CuitCuit.'}
                 </div>
-                <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Bio</div>
+                <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>Bio</div>
               </div>
             </div>
 

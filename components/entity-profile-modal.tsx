@@ -20,9 +20,9 @@ const ACTION_BTN_STYLE: React.CSSProperties = {
   gap: 5,
   padding: '10px 6px',
   borderRadius: 14,
-  border: 'none',
-  background: '#ffffff',
-  color: '#17312e',
+  border: '1px solid var(--border)',
+  background: 'var(--card)',
+  color: 'var(--foreground)',
   fontSize: 12,
   fontWeight: 600,
   cursor: 'pointer',
@@ -111,7 +111,7 @@ export function EntityProfileModal({
             maxHeight: '90dvh',
             overflowY: 'auto',
             borderRadius: 24,
-            background: '#f2f2f7',
+            background: 'var(--background)',
             overflow: 'hidden',
             position: 'relative',
             boxShadow: '0 20px 50px rgba(0,0,0,0.2)',
@@ -129,12 +129,12 @@ export function EntityProfileModal({
               width: 32,
               height: 32,
               borderRadius: '50%',
-              border: 'none',
-              background: 'rgba(255,255,255,0.92)',
+              border: '1px solid var(--border)',
+              background: 'var(--card)',
               display: 'grid',
               placeItems: 'center',
               cursor: 'pointer',
-              color: '#475569',
+              color: 'var(--muted-foreground)',
               boxShadow: '0 1px 4px rgba(0,0,0,0.1)',
               zIndex: 2,
             }}
@@ -177,9 +177,9 @@ export function EntityProfileModal({
                     width: 88,
                     height: 88,
                     borderRadius: '50%',
-                    border: profile.bannerUrl ? '3px solid #f2f2f7' : 'none',
+                    border: profile.bannerUrl ? '3px solid var(--background)' : 'none',
                     overflow: 'hidden',
-                    background: 'linear-gradient(135deg, #108b78, #2ec4b6)',
+                    background: 'linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 72%, #34d399))',
                     display: 'grid',
                     placeItems: 'center',
                     color: '#ffffff',
@@ -195,8 +195,8 @@ export function EntityProfileModal({
                   )}
                 </div>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: 21, fontWeight: 700, color: '#111827' }}>{profile.name}</h2>
-                  <div style={{ fontSize: 13, color: '#6b7280', marginTop: 2 }}>
+                  <h2 style={{ margin: 0, fontSize: 21, fontWeight: 700, color: 'var(--foreground)' }}>{profile.name}</h2>
+                  <div style={{ fontSize: 13, color: 'var(--muted-foreground)', marginTop: 2 }}>
                     {profile.memberOrFollowerCount} {kind === 'group' ? 'anggota' : 'pengikut'} ·{' '}
                     {profile.privacy === 'private' ? (
                       <><Lock size={11} style={{ display: 'inline', verticalAlign: '-1px' }} /> Privat</>
@@ -217,13 +217,13 @@ export function EntityProfileModal({
                 )}
                 {!isOwner && (
                   <button type="button" style={ACTION_BTN_STYLE} onClick={() => setShowGift(true)}>
-                    <Gift size={19} strokeWidth={1.9} color="#108b78" />
+                    <Gift size={19} strokeWidth={1.9} color="var(--primary)" />
                     <span>Gift</span>
                   </button>
                 )}
                 {shareUrl && (
                   <button type="button" style={ACTION_BTN_STYLE} onClick={() => void handleCopy()} aria-label="Salin tautan">
-                    {copied ? <Check size={19} color="#108b78" /> : <Copy size={19} strokeWidth={1.9} />}
+                    {copied ? <Check size={19} color="var(--primary)" /> : <Copy size={19} strokeWidth={1.9} />}
                     <span>{copied ? 'Tersalin' : 'Salin'}</span>
                   </button>
                 )}
@@ -243,18 +243,18 @@ export function EntityProfileModal({
               <div style={{ padding: '0 16px' }}>
                 <div
                   style={{
-                    background: '#ffffff',
+                    background: 'var(--card)',
                     borderRadius: 16,
                     overflow: 'hidden',
                     boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
                   }}
                 >
-                  <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                  <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 15, fontWeight: 500, color: '#111827', wordBreak: 'break-all' }}>
+                      <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--foreground)', wordBreak: 'break-all' }}>
                         {profile.slug ? `@${profile.slug}` : '-'}
                       </div>
-                      <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Username</div>
+                      <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>Username</div>
                     </div>
                     {shareUrl && (
                       <button
@@ -262,9 +262,9 @@ export function EntityProfileModal({
                         onClick={() => void handleCopy()}
                         aria-label="Salin tautan"
                         style={{
-                          border: 'none',
+                          border: '1px solid var(--border)',
                           background: 'transparent',
-                          color: copied ? '#108b78' : '#64748b',
+                          color: copied ? 'var(--primary)' : 'var(--muted-foreground)',
                           cursor: 'pointer',
                           padding: 6,
                           borderRadius: 8,
@@ -279,17 +279,17 @@ export function EntityProfileModal({
                   </div>
 
                   {profile.category && (
-                    <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9' }}>
-                      <div style={{ fontSize: 15, fontWeight: 500, color: '#111827' }}>{profile.category}</div>
-                      <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Kategori</div>
+                    <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
+                      <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--foreground)' }}>{profile.category}</div>
+                      <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>Kategori</div>
                     </div>
                   )}
 
                   <div style={{ padding: '12px 16px' }}>
-                    <div style={{ fontSize: 14, color: '#111827', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.45 }}>
+                    <div style={{ fontSize: 14, color: 'var(--foreground)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.45 }}>
                       {(profile.description || (kind === 'group' ? 'Grup obrolan bersama di CuitCuit.' : 'Halaman komunitas di CuitCuit.')).replace(/halochat/gi, 'CuitCuit')}
                     </div>
-                    <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Bio / Deskripsi</div>
+                    <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>Bio / Deskripsi</div>
                   </div>
                 </div>
               </div>

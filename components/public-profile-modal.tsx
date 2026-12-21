@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Check, Copy, Gift, Globe2, MessageCircle, X } from 'lucide-react'
+import { Check, Copy, Gift, Globe2, MessageCircle, Phone, Video, X } from 'lucide-react'
+import { useActiveCall } from '@/components/active-call-provider'
 import { getPublicProfile, type PublicProfileData } from '@/app/actions/features'
 import { startConversation } from '@/app/actions/chat'
 import { GiftModal } from '@/components/gift-modal'
@@ -22,9 +23,9 @@ const ACTION_BTN_STYLE: React.CSSProperties = {
   gap: 5,
   padding: '10px 6px',
   borderRadius: 14,
-  border: 'none',
-  background: '#ffffff',
-  color: '#17312e',
+  border: '1px solid var(--border)',
+  background: 'var(--card)',
+  color: 'var(--foreground)',
   fontSize: 12,
   fontWeight: 600,
   cursor: 'pointer',
@@ -42,6 +43,7 @@ export function PublicProfileModal({
   onClose: () => void
 }) {
   const router = useRouter()
+  const { startSingleCall } = useActiveCall()
   const [profile, setProfile] = useState<PublicProfileData | null>(null)
   const [loading, setLoading] = useState(true)
   const [showGift, setShowGift] = useState(false)
@@ -116,7 +118,7 @@ export function PublicProfileModal({
             maxHeight: '90dvh',
             overflowY: 'auto',
             borderRadius: 24,
-            background: '#f2f2f7',
+            background: 'var(--background)',
             padding: '22px 16px 20px',
             position: 'relative',
             boxShadow: '0 20px 50px rgba(0,0,0,0.2)',
@@ -137,12 +139,12 @@ export function PublicProfileModal({
               width: 32,
               height: 32,
               borderRadius: '50%',
-              border: 'none',
-              background: '#ffffff',
+              border: '1px solid var(--border)',
+              background: 'var(--card)',
               display: 'grid',
               placeItems: 'center',
               cursor: 'pointer',
-              color: '#475569',
+              color: 'var(--muted-foreground)',
               boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
             }}
           >
@@ -163,7 +165,7 @@ export function PublicProfileModal({
                     height: 88,
                     borderRadius: '50%',
                     overflow: 'hidden',
-                    background: 'linear-gradient(135deg, #108b78, #2ec4b6)',
+                    background: 'linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 72%, #34d399))',
                     display: 'grid',
                     placeItems: 'center',
                     fontSize: 30,
@@ -179,8 +181,8 @@ export function PublicProfileModal({
                   )}
                 </div>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: 21, fontWeight: 700, color: '#111827' }}>{profile.name}</h2>
-                  <div style={{ fontSize: 13, color: '#6b7280', marginTop: 2 }}>
+                  <h2 style={{ margin: 0, fontSize: 21, fontWeight: 700, color: 'var(--foreground)' }}>{profile.name}</h2>
+                  <div style={{ fontSize: 13, color: 'var(--muted-foreground)', marginTop: 2 }}>
                     Bergabung {new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date(profile.joinedAt))}
                   </div>
                 </div>
@@ -189,21 +191,43 @@ export function PublicProfileModal({
               {/* Quick Action Pill Buttons */}
               <div style={{ display: 'flex', gap: 8 }}>
                 {!isSelf && (
-                  <button type="button" style={ACTION_BTN_STYLE} onClick={() => void handleStartChat()}>
-                    <MessageCircle size={19} strokeWidth={1.9} />
-                    <span>Obrolan</span>
-                  </button>
+                  <>
+                    <button type="button" style={ACTION_BTN_STYLE} onClick={() => void handleStartChat()}>
+                      <MessageCircle size={19} strokeWidth={1.9} />
+                      <span>Obrolan</span>
+                    </button>
+                    <button
+                      type="button"
+                      style={ACTION_BTN_STYLE}
+                      onClick={() => {
+                        startSingleCall({ peerId: profile.id, peerName: profile.name, callType: 'voice' })
+                        onClose()
+                      }}
+                    >
+                      <Phone size={19} strokeWidth={1.9} />
+                      <span>Suara</span>
+                    </button>
+                    <button
+                      type="button"
+                      style={ACTION_BTN_STYLE}
+                      onClick={() => {
+                        startSingleCall({ peerId: profile.id, peerName: profile.name, callType: 'video' })
+                        onClose()
+                      }}
+                    >
+                      <Video size={19} strokeWidth={1.9} />
+                      <span>Video</span>
+                    </button>
+                    <button type="button" style={ACTION_BTN_STYLE} onClick={() => setShowGift(true)}>
+                      <Gift size={19} strokeWidth={1.9} color="var(--primary)" />
+                      <span>Gift</span>
+                    </button>
+                  </>
                 )}
-                {!isSelf && (
-                  <button type="button" style={ACTION_BTN_STYLE} onClick={() => setShowGift(true)}>
-                    <Gift size={19} strokeWidth={1.9} color="#108b78" />
-                    <span>Gift</span>
-                  </button>
-                )}
-                {profile.username && (
+                {isSelf && profile.username && (
                   <button type="button" style={ACTION_BTN_STYLE} onClick={() => void handleCopyLink()} aria-label="Salin link profil">
-                    {copied ? <Check size={19} color="#108b78" /> : <Copy size={19} strokeWidth={1.9} />}
-                    <span>{copied ? 'Tersalin' : 'Salin'}</span>
+                    {copied ? <Check size={19} color="var(--primary)" /> : <Copy size={19} strokeWidth={1.9} />}
+                    <span>{copied ? 'Tersalin' : 'Salin Link'}</span>
                   </button>
                 )}
               </div>
@@ -211,23 +235,23 @@ export function PublicProfileModal({
               {/* Grouped Info Card (No Email) */}
               <div
                 style={{
-                  background: '#ffffff',
+                  background: 'var(--card)',
                   borderRadius: 16,
                   overflow: 'hidden',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
                 }}
               >
-                <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9' }}>
-                  <div style={{ fontSize: 15, fontWeight: 500, color: '#111827' }}>{profile.phone || '-'}</div>
-                  <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Ponsel</div>
+                <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--foreground)' }}>{profile.phone || '-'}</div>
+                  <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>Ponsel</div>
                 </div>
 
-                <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 15, fontWeight: 500, color: '#111827', wordBreak: 'break-all' }}>
+                    <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--foreground)', wordBreak: 'break-all' }}>
                       {profile.username ? `@${profile.username}` : '-'}
                     </div>
-                    <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Username</div>
+                    <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>Username</div>
                   </div>
                   {profile.username && (
                     <button
@@ -235,9 +259,9 @@ export function PublicProfileModal({
                       onClick={() => void handleCopyLink()}
                       aria-label="Salin link profil"
                       style={{
-                        border: 'none',
+                        border: '1px solid var(--border)',
                         background: 'transparent',
-                        color: copied ? '#108b78' : '#64748b',
+                        color: copied ? 'var(--primary)' : 'var(--muted-foreground)',
                         cursor: 'pointer',
                         padding: 6,
                         borderRadius: 8,
@@ -252,22 +276,22 @@ export function PublicProfileModal({
                 </div>
 
                 <div style={{ padding: '12px 16px' }}>
-                  <div style={{ fontSize: 14, color: '#111827', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.45 }}>
+                  <div style={{ fontSize: 14, color: 'var(--foreground)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.45 }}>
                     {profile.about}
                   </div>
-                  <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>Bio</div>
+                  <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>Bio</div>
                 </div>
               </div>
 
               {profile.pages.length > 0 && (
-                <div style={{ background: '#ffffff', borderRadius: 16, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ fontSize: 12, color: '#8e8e93' }}>Halaman Komunitas ({profile.pages.length})</div>
+                <div style={{ background: 'var(--card)', borderRadius: 16, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>Halaman Komunitas ({profile.pages.length})</div>
                   {profile.pages.map((pg) => (
                     <Link
                       key={pg.id}
                       href={`/community/${pg.slug}`}
                       onClick={onClose}
-                      style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#108b78', fontSize: 14, fontWeight: 600, textDecoration: 'none' }}
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--primary)', fontSize: 14, fontWeight: 600, textDecoration: 'none' }}
                     >
                       <Globe2 size={14} /> {pg.name}
                     </Link>
