@@ -8,11 +8,15 @@ export const ATTACHMENT_ACCEPT = [
   'image/webp',
   'image/gif',
   'image/bmp',
+  'image/heic',
+  'image/heif',
   'video/mp4',
   'video/webm',
   'video/quicktime',
   'video/x-matroska',
   'video/ogg',
+  'video/3gpp',
+  'video/x-msvideo',
   'audio/webm',
   'audio/ogg',
   'audio/mp4',
@@ -52,6 +56,8 @@ export const ATTACHMENT_ACCEPT = [
   '.7z',
   '.mov',
   '.mkv',
+  '.3gp',
+  '.avi',
 ].join(',')
 
 export function formatFileSize(bytes: number): string {
@@ -70,7 +76,7 @@ export function getAttachmentCategory(contentType: string, filename = ''): Attac
   const type = contentType.toLowerCase()
   const ext = getFileExtension(filename)
   if (type.startsWith('image/')) return 'image'
-  if (type.startsWith('video/') || ['mp4', 'mov', 'mkv', 'webm'].includes(ext) && !type.startsWith('audio/')) {
+  if (type.startsWith('video/') || ['mp4', 'mov', 'mkv', 'webm', '3gp', 'avi'].includes(ext) && !type.startsWith('audio/')) {
     return type.startsWith('audio/') ? 'audio' : 'video'
   }
   if (type.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac'].includes(ext)) return 'audio'

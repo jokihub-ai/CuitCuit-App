@@ -3,13 +3,21 @@
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
-import { attachments, conversations, messages, users, userSettings } from '@/lib/db/schema'
-import { and, desc, eq, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
+import { attachments, conversations, messages, sessions, users, userSettings } from '@/lib/db/schema'
+import { and, desc, eq, gt, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
 import { headers } from 'next/headers'
+
+const ONLINE_WINDOW_MS = 5 * 60 * 1000 // 5 minutes
 
 async function requireUser() {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session?.user) throw new Error('Unauthorized')
+  // Mark current session as recently active (non-blocking)
+  void db
+    .update(sessions)
+    .set({ updatedAt: new Date() })
+    .where(and(eq(sessions.userId, session.user.id), gt(sessions.expiresAt, new Date())))
+    .catch(() => undefined)
   return session.user
 }
 
@@ -18,8 +26,9 @@ export type InboxChat = {
   peerId: string
   peerName: string
   peerImage: string | null
+  peerOnline: boolean
   updatedAt: Date
-  lastMessage: { body: string; senderId: string; createdAt: Date } | null
+  lastMessage: { body: string; senderId: string; createdAt: Date; readAt: Date | null } | null
 }
 
 export type ChatMessage = {
@@ -44,14 +53,25 @@ export async function getInboxData(): Promise<InboxChat[]> {
   if (rows.length === 0) return []
 
   const peerIds = rows.map((row) => row.participantOneId === currentUser.id ? row.participantTwoId : row.participantOneId)
-  const [peers, recentMessages] = await Promise.all([
+  const now = new Date()
+  const [peers, recentMessages, activeSessions] = await Promise.all([
     db.select().from(users).where(inArray(users.id, peerIds)),
     db.select().from(messages)
       .where(inArray(messages.conversationId, rows.map((row) => row.id)))
       .orderBy(desc(messages.createdAt))
       .limit(1000),
+    db.select({ userId: sessions.userId, updatedAt: sessions.updatedAt })
+      .from(sessions)
+      .where(and(inArray(sessions.userId, peerIds), gt(sessions.expiresAt, now))),
   ])
   const peerById = new Map(peers.map((peer) => [peer.id, peer]))
+  const onlineCutoff = now.getTime() - ONLINE_WINDOW_MS
+  const onlinePeerIds = new Set<string>()
+  for (const s of activeSessions) {
+    if (s.updatedAt && new Date(s.updatedAt).getTime() >= onlineCutoff) {
+      onlinePeerIds.add(s.userId)
+    }
+  }
   const lastByConversation = new Map<string, (typeof recentMessages)[number]>()
   for (const message of recentMessages) {
     if (!lastByConversation.has(message.conversationId)) lastByConversation.set(message.conversationId, message)
@@ -67,8 +87,11 @@ export async function getInboxData(): Promise<InboxChat[]> {
       peerId,
       peerName: peer.name,
       peerImage: peer.image,
+      peerOnline: onlinePeerIds.has(peerId),
       updatedAt: row.updatedAt,
-      lastMessage: last ? { body: last.body, senderId: last.senderId, createdAt: last.createdAt } : null,
+      lastMessage: last
+        ? { body: last.body, senderId: last.senderId, createdAt: last.createdAt, readAt: last.readAt ?? null }
+        : null,
     }]
   })
 }

@@ -15,12 +15,16 @@ const acceptedTypes = new Set([
   'image/webp',
   'image/gif',
   'image/bmp',
+  'image/heic',
+  'image/heif',
   // Video
   'video/mp4',
   'video/webm',
   'video/quicktime',
   'video/x-matroska',
   'video/ogg',
+  'video/3gpp',
+  'video/x-msvideo',
   // Audio
   'audio/webm',
   'audio/ogg',
@@ -69,6 +73,8 @@ const extensionToMime: Record<string, string> = {
   mp4: 'video/mp4',
   mov: 'video/quicktime',
   mkv: 'video/x-matroska',
+  '3gp': 'video/3gpp',
+  avi: 'video/x-msvideo',
   webm: 'video/webm',
   mp3: 'audio/mpeg',
   m4a: 'audio/mp4',
@@ -83,6 +89,8 @@ const extensionToMime: Record<string, string> = {
   webp: 'image/webp',
   gif: 'image/gif',
   bmp: 'image/bmp',
+  heic: 'image/heic',
+  heif: 'image/heif',
 }
 
 function safeFilename(value: string) {
@@ -127,8 +135,11 @@ async function detectedType(file: File): Promise<string | null> {
     return baseFileType === 'video/ogg' ? 'video/ogg' : 'audio/ogg'
   }
 
-  // ISO BMFF (mp4 / m4a / mov)
+  // ISO BMFF (mp4 / m4a / mov / heic / heif)
   if (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
+    const brand = String.fromCharCode(bytes[8] || 0, bytes[9] || 0, bytes[10] || 0, bytes[11] || 0).toLowerCase()
+    if (['heic', 'heix', 'hevc', 'hevx'].includes(brand) || ext === 'heic' || baseFileType === 'image/heic') return 'image/heic'
+    if (['mif1', 'msf1', 'heif'].includes(brand) || ext === 'heif' || baseFileType === 'image/heif') return 'image/heif'
     if (ext === 'mov' || baseFileType === 'video/quicktime') return 'video/quicktime'
     if (ext === 'm4a' || baseFileType.startsWith('audio/')) return 'audio/mp4'
     return 'video/mp4'
@@ -145,6 +156,7 @@ async function detectedType(file: File): Promise<string | null> {
   // ZIP / Office OpenXML (.docx, .xlsx, .pptx)
   if (bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 0x03 || bytes[2] === 0x05 || bytes[2] === 0x07)) {
     if (['docx', 'xlsx', 'pptx'].includes(ext) && extMime) return extMime
+    if (baseFileType === 'application/x-zip-compressed') return 'application/zip'
     if (acceptedTypes.has(baseFileType) && (baseFileType.includes('officedocument') || baseFileType === 'application/zip')) return baseFileType
     return 'application/zip'
   }
@@ -231,6 +243,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ id, filename: cleanedName, contentType: type, byteSize: file.size })
   } catch (error) {
     console.error('Cuit Cuit attachment upload failed', error)
+    const message = error instanceof Error ? error.message : ''
+    if (!process.env.BLOB_READ_WRITE_TOKEN || /blob.*token|BLOB_READ_WRITE_TOKEN/i.test(message)) {
+      return NextResponse.json({ error: 'Penyimpanan file belum dikonfigurasi (BLOB_READ_WRITE_TOKEN tidak ditemukan).' }, { status: 500 })
+    }
     return NextResponse.json({ error: 'Unggahan gagal. Coba lagi.' }, { status: 500 })
   }
 }

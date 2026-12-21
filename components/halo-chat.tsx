@@ -94,6 +94,44 @@ function Avatar({ name, image, online = false, small = false }: { name: string; 
   )
 }
 
+function MessageTick({
+  readAt,
+  peerOnline,
+  size = 15,
+  className = '',
+}: {
+  readAt?: Date | string | null
+  peerOnline?: boolean
+  size?: number
+  className?: string
+}) {
+  if (readAt) {
+    return (
+      <CheckCheck
+        size={size}
+        className={`msg-tick is-read ${className}`.trim()}
+        aria-label="Dibaca"
+      />
+    )
+  }
+  if (peerOnline) {
+    return (
+      <CheckCheck
+        size={size}
+        className={`msg-tick is-delivered ${className}`.trim()}
+        aria-label="Terkirim (aktif, belum dibuka)"
+      />
+    )
+  }
+  return (
+    <Check
+      size={size}
+      className={`msg-tick is-offline ${className}`.trim()}
+      aria-label="Terkirim (tidak aktif)"
+    />
+  )
+}
+
 export function HaloChat({ user, initialConversations }: HaloChatProps) {
   const router = useRouter()
   const [activeId, setActiveId] = useState('')
@@ -218,12 +256,11 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
   function pickFileType(accept: string) {
     setFileAccept(accept)
     setShowAttachMenu(false)
-    setTimeout(() => {
-      if (fileInputRef.current) {
-        fileInputRef.current.accept = accept
-        fileInputRef.current.click()
-      }
-    }, 0)
+    if (fileInputRef.current) {
+      fileInputRef.current.accept = accept
+      fileInputRef.current.value = ''
+      fileInputRef.current.click()
+    }
   }
 
   function handleFileChosen(file: File | null) {
@@ -665,8 +702,8 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
             </div>
           ) : chats.length ? chats.map((chat) => (
             <button key={chat.id} className={`conversation-row ${activeId === chat.id ? 'conversation-selected' : ''}`} onClick={() => { setActiveId(chat.id); setNotice(''); setReplyTo(null); setActionMessageId(null) }}>
-              <Avatar name={chat.peerName} image={chat.peerImage} online={activeId === chat.id} />
-              <span className="conversation-copy"><span className="conversation-top"><strong>{chat.peerName}{mutedIds.includes(chat.id) && <VolumeX size={12} style={{ marginLeft: 5, verticalAlign: '-1px', opacity: .65 }} />}</strong><time>{chat.lastMessage ? formatTime(chat.lastMessage.createdAt) : ''}</time></span><span className="conversation-bottom"><span>{chat.lastMessage?.body ?? 'Mulai percakapan baru'}</span>{chat.lastMessage?.senderId === user.id && <CheckCheck size={15} className="message-status" aria-label="Pesan terkirim" />}</span></span>
+              <Avatar name={chat.peerName} image={chat.peerImage} online={chat.peerOnline} />
+              <span className="conversation-copy"><span className="conversation-top"><strong>{chat.peerName}{mutedIds.includes(chat.id) && <VolumeX size={12} style={{ marginLeft: 5, verticalAlign: '-1px', opacity: .65 }} />}</strong><time>{chat.lastMessage ? formatTime(chat.lastMessage.createdAt) : ''}</time></span><span className="conversation-bottom"><span>{chat.lastMessage?.body ?? 'Mulai percakapan baru'}</span>{chat.lastMessage?.senderId === user.id && <MessageTick readAt={chat.lastMessage.readAt} peerOnline={chat.peerOnline} size={15} className="message-status" />}</span></span>
             </button>
           )) : (
             <div className="inbox-empty"><span className="empty-icon"><MessageCircle size={21} /></span><strong>Masih sepi di sini</strong><p>Cari email atau nomor HP teman di atas untuk memulai percakapan pertamamu.</p></div>
@@ -679,8 +716,8 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
         {activeChat ? <>
           <header className="chat-header">
             <button className="mobile-back" aria-label="Kembali ke daftar pesan" onClick={() => setActiveId('')}><ArrowLeft size={19} /></button>
-            <Avatar name={activeChat.peerName} image={activeChat.peerImage} online />
-            <button type="button" className="chat-contact" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', padding: 0 }} title="Lihat profil publik"><h2>{activeChat.peerName}</h2><span><i className="status-dot" /> tersedia untuk ngobrol</span></button>
+            <Avatar name={activeChat.peerName} image={activeChat.peerImage} online={activeChat.peerOnline} />
+            <button type="button" className="chat-contact" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', padding: 0 }} title="Lihat profil publik"><h2>{activeChat.peerName}</h2><span><i className={`status-dot ${activeChat.peerOnline ? '' : 'is-offline'}`} /> {activeChat.peerOnline ? 'sedang aktif' : 'tidak aktif'}</span></button>
             <div className="chat-header-actions">
               <button className="icon-button" aria-label={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} title={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} onClick={async () => { const res = await toggleMuteThread('conversation', activeChat.id); await mutateMuted(); setNotice(res.muted ? 'Percakapan disenyapkan.' : 'Notifikasi percakapan diaktifkan.') }}>{activeMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
               <button type="button" className="icon-button" onClick={() => setShowGiftModal(true)} aria-label="Kirim gift" title="Kirim Gift"><Gift size={18} /></button>
@@ -797,7 +834,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                           <Download size={15} className="file-card-dl" aria-hidden="true" />
                         </button>
                       )}
-                      <span className="message-meta"><time>{formatTime(message.createdAt)}</time>{mine && <CheckCheck size={14} aria-label={message.readAt ? 'Dibaca' : 'Terkirim'} />}</span>
+                      <span className="message-meta"><time>{formatTime(message.createdAt)}</time>{mine && <MessageTick readAt={message.readAt} peerOnline={activeChat.peerOnline} size={14} />}</span>
                     </div>
                   </div>
                 </div>
@@ -886,7 +923,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                 </button>
                 {showAttachMenu && (
                   <div className="attach-popover" role="menu" aria-label="Pilih jenis lampiran">
-                    <button type="button" role="menuitem" onClick={() => pickFileType('image/jpeg,image/png,image/webp,image/gif,image/bmp')}>
+                    <button type="button" role="menuitem" onClick={() => pickFileType('image/jpeg,image/png,image/webp,image/gif,image/bmp,image/heic,image/heif,.heic,.heif')}>
                       <span className="attach-opt-icon is-image"><ImageIcon size={16} /></span>
                       <span>Gambar</span>
                     </button>

@@ -4331,3 +4331,37 @@ button, a, [role="button"] {
     border-color: rgba(52, 211, 153, 0.35);
   }
 }
+
+/* ============================================================================
+   Message Read / Delivery / Offline Ticks
+   ============================================================================ */
+.status-dot.is-offline {
+  background: #94a3b8;
+}
+
+.msg-tick {
+  flex: 0 0 auto;
+  transition: color 0.18s ease, filter 0.18s ease;
+}
+
+.message-status.msg-tick.is-offline,
+.message-mine .message-meta svg.msg-tick.is-offline,
+.msg-tick.is-offline {
+  color: #475569;
+  filter: none;
+}
+
+.message-status.msg-tick.is-delivered,
+.message-mine .message-meta svg.msg-tick.is-delivered,
+.msg-tick.is-delivered {
+  color: #334155;
+  filter: none;
+}
+
+.message-status.msg-tick.is-read,
+.message-mine .message-meta svg.msg-tick.is-read,
+.msg-tick.is-read {
+  color: #0284c7;
+  filter: drop-shadow(0 0 4px rgba(14, 165, 233, 0.72));
+  stroke-width: 2.35;
+}

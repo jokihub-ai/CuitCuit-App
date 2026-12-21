@@ -239,11 +239,11 @@ export function GroupsHub({ user, initialGroups }: Props) {
       await mutateMessages()
       await mutateGroups()
       setNotice('')
-    } catch {
+    } catch (err) {
       setDraft(text)
       setPendingFile(file)
       setReplyTo(replyTarget)
-      setNotice('Pesan grup belum terkirim. Periksa lampiran dan coba lagi.')
+      setNotice(err instanceof Error ? err.message : 'Pesan grup belum terkirim. Periksa lampiran dan coba lagi.')
     } finally {
       setBusy(false)
     }
@@ -598,7 +598,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
                     if (cat === 'image') return <button type="button" className="message-attachment-btn" onClick={(e) => { e.stopPropagation(); setActionMsgId(message.id) }}><img src={fileUrl} alt={message.attachment.filename} /></button>
                     return <button type="button" className="file-attachment-card file-attachment-btn" onClick={(e) => { e.stopPropagation(); setActionMsgId(message.id) }}><span className="file-card-info"><strong>{message.attachment.filename}</strong><small>{getAttachmentLabel(message.attachment.contentType, message.attachment.filename)} · {formatFileSize(message.attachment.byteSize)}</small></span><Download size={15} className="file-card-dl" /></button>
                   })()}
-                  <span className="message-meta"><time>{timeLabel(message.createdAt)}</time>{message.senderId === user.id && <CheckCheck size={14} aria-label={message.readAt ? 'Dibaca' : 'Terkirim'} />}</span>
+                  <span className="message-meta"><time>{timeLabel(message.createdAt)}</time>{message.senderId === user.id && <CheckCheck size={14} className={`msg-tick ${message.readAt ? 'is-read' : 'is-delivered'}`} aria-label={message.readAt ? 'Dibaca' : 'Terkirim'} />}</span>
                 </div>
               </div>
             ))}<div ref={bottomRef} /></div>
