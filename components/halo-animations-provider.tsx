@@ -34,6 +34,11 @@ export function HaloAnimationsProvider() {
     // Trigger reflow safely
     void main.getBoundingClientRect()
     main.classList.add('halo-page-enter')
+    const handleEnd = () => main.classList.remove('halo-page-enter')
+    main.addEventListener('animationend', handleEnd, { once: true })
+    return () => {
+      main.removeEventListener('animationend', handleEnd)
+    }
   }, [pathname])
 
   return <Script src="/js/halo-animations.js" strategy="afterInteractive" />

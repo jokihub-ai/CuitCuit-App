@@ -9,6 +9,7 @@ import { IncomingCallListener } from '@/components/incoming-call-listener'
 import { MessageAlertListener } from '@/components/message-alert-listener'
 import { MotionProvider } from '@/components/motion-provider'
 import { HaloAnimationsProvider } from '@/components/halo-animations-provider'
+import { BackToDashboardGuard } from '@/components/back-to-dashboard-guard'
 import { PullToRefresh } from '@/components/pull-to-refresh'
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <MessageAlertListener />
         <MotionProvider />
         <HaloAnimationsProvider />
+        <BackToDashboardGuard />
         <PullToRefresh />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>

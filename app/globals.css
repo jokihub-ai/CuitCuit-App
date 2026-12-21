@@ -500,14 +500,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
     display: none !important;
   }
 
-  /* Fixed Mobile Bottom Navigation Bar (stays pinned on scroll across all pages) */
+  /* Fixed Mobile Bottom Navigation Bar */
   .mobile-bottom-nav {
-    position: fixed !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    z-index: 60 !important;
-    display: grid !important;
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 45;
+    display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     align-items: center;
     height: calc(62px + env(safe-area-inset-bottom, 0px));
@@ -517,14 +517,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     box-shadow: 0 -4px 20px rgba(23, 49, 46, 0.06);
-    transform: translate3d(0, 0, 0);
-    -webkit-transform: translate3d(0, 0, 0);
-    will-change: transform;
   }
 
-  /* Keep bottom nav visible on all mobile screens including active chats, groups, and pages */
+  /* Hide bottom nav while inside an active chat so composer sits cleanly at bottom */
   .has-active-chat .mobile-bottom-nav {
-    display: grid;
+    display: none;
   }
 
   .mobile-nav-item {
@@ -3040,12 +3037,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   }
 }
 
-@media (max-width: 720px) {
-  .chat-app.has-active-chat .chat-panel {
-    padding-bottom: calc(62px + env(safe-area-inset-bottom, 0px));
-  }
-}
-
 /* === Fans Page / Community Chat-Style Layout === */
 .community-feed-area {
   gap: 14px;
@@ -3951,7 +3942,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 
 /* 6. Page / Message / Modal Smooth Entries */
 .halo-page-enter {
-  animation: halo-fade-in 0.14s var(--halo-ease) both;
+  animation: halo-fade-in 0.14s var(--halo-ease);
 }
 
 .halo-anim-pop-in {
@@ -3990,8 +3981,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 }
 
 @keyframes halo-fade-in {
-  from { opacity: 0.65; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0.65; }
+  to { opacity: 1; }
 }
 
 @keyframes halo-pop-in {

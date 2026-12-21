@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import useSWR from 'swr'
@@ -29,8 +28,6 @@ export function AppRail() {
   const pathname = usePathname()
   const router = useRouter()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => { setMounted(true) }, [])
   const { data: isAdmin = false } = useSWR(
     'is-current-user-admin',
     () => isCurrentUserAdmin(),
@@ -91,83 +88,78 @@ export function AppRail() {
         </div>
       </aside>
 
-      {mounted && createPortal(
-        <>
-          <nav className="mobile-bottom-nav" aria-label="Navigasi mobile">
-            {mobilePrimaryItems.map((item) => {
-              const active = item.match(pathname)
-              const Icon = item.icon
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  prefetch={true}
-                  className={`mobile-nav-item ${active ? 'is-active' : ''}`}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => setMenuOpen(false)}
-                >
-                  <Icon size={20} strokeWidth={active ? 2.3 : 1.9} />
-                  <span>{item.shortLabel}</span>
-                </Link>
-              )
-            })}
-            <button
-              type="button"
-              className={`mobile-nav-item ${menuOpen || isMoreActive ? 'is-active' : ''}`}
-              aria-expanded={menuOpen}
-              aria-label="Menu lainnya"
-              onClick={() => setMenuOpen((open) => !open)}
+      <nav className="mobile-bottom-nav" aria-label="Navigasi mobile">
+        {mobilePrimaryItems.map((item) => {
+          const active = item.match(pathname)
+          const Icon = item.icon
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              prefetch={true}
+              className={`mobile-nav-item ${active ? 'is-active' : ''}`}
+              aria-current={active ? 'page' : undefined}
+              onClick={() => setMenuOpen(false)}
             >
-              {menuOpen ? <X size={20} /> : <Menu size={20} />}
-              <span>Menu</span>
-            </button>
-          </nav>
+              <Icon size={20} strokeWidth={active ? 2.3 : 1.9} />
+              <span>{item.shortLabel}</span>
+            </Link>
+          )
+        })}
+        <button
+          type="button"
+          className={`mobile-nav-item ${menuOpen || isMoreActive ? 'is-active' : ''}`}
+          aria-expanded={menuOpen}
+          aria-label="Menu lainnya"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          {menuOpen ? <X size={20} /> : <Menu size={20} />}
+          <span>Menu</span>
+        </button>
+      </nav>
 
-          {menuOpen && (
-            <div className="mobile-menu-backdrop" onClick={() => setMenuOpen(false)}>
-              <div
-                className="mobile-menu-sheet"
-                role="dialog"
-                aria-modal="true"
-                aria-label="Menu aplikasi"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <div className="mobile-menu-header">
-                  <div className="mobile-menu-brand">
-                    <img src="/celoteh-logo.png" alt="Cuit Cuit" />
-                    <span>Cuit Cuit</span>
-                  </div>
-                  <button type="button" className="mobile-menu-close" onClick={() => setMenuOpen(false)} aria-label="Tutup menu">
-                    <X size={18} />
-                  </button>
-                </div>
-                <div className="mobile-menu-list">
-                  {mobileMoreItems.map((item) => {
-                    const active = item.match(pathname)
-                    const Icon = item.icon
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        prefetch={true}
-                        className={`mobile-menu-link ${active ? 'is-active' : ''}`}
-                        onClick={() => setMenuOpen(false)}
-                      >
-                        <Icon size={18} />
-                        <span>{item.label}</span>
-                      </Link>
-                    )
-                  })}
-                  <button type="button" className="mobile-menu-link mobile-menu-logout" onClick={() => void handleSignOut()}>
-                    <LogOut size={18} />
-                    <span>Keluar</span>
-                  </button>
-                </div>
+      {menuOpen && (
+        <div className="mobile-menu-backdrop" onClick={() => setMenuOpen(false)}>
+          <div
+            className="mobile-menu-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu aplikasi"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mobile-menu-header">
+              <div className="mobile-menu-brand">
+                <img src="/celoteh-logo.png" alt="Cuit Cuit" />
+                <span>Cuit Cuit</span>
               </div>
+              <button type="button" className="mobile-menu-close" onClick={() => setMenuOpen(false)} aria-label="Tutup menu">
+                <X size={18} />
+              </button>
             </div>
-          )}
-        </>,
-        document.body,
+            <div className="mobile-menu-list">
+              {mobileMoreItems.map((item) => {
+                const active = item.match(pathname)
+                const Icon = item.icon
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    prefetch={true}
+                    className={`mobile-menu-link ${active ? 'is-active' : ''}`}
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    <Icon size={18} />
+                    <span>{item.label}</span>
+                  </Link>
+                )
+              })}
+              <button type="button" className="mobile-menu-link mobile-menu-logout" onClick={() => void handleSignOut()}>
+                <LogOut size={18} />
+                <span>Keluar</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   )
