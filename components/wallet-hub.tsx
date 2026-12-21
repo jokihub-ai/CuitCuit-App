@@ -20,6 +20,7 @@ import {
   convertBalance,
   getMyCoinOverview,
   type CoinTransaction,
+  type ConversionBonusTier,
 } from '@/app/actions/coins'
 import {
   addBankAccount,
@@ -76,7 +77,9 @@ export function WalletHub({
   const [busy, setBusy] = useState(false)
 
   const [coinBalance, setCoinBalance] = useState(0)
+  const [buyRate, setBuyRate] = useState(COIN_TO_IDR_RATE)
   const [coinRate, setCoinRate] = useState(COIN_TO_IDR_RATE)
+  const [bonusTiers, setBonusTiers] = useState<ConversionBonusTier[]>([])
   const [coinTransactions, setCoinTransactions] = useState<CoinTransaction[]>([])
   const [depAmount, setDepAmount] = useState('50000')
   const [depMethod, setDepMethod] = useState('Transfer Bank / QRIS')
@@ -116,7 +119,9 @@ export function WalletHub({
     setElig(e)
     setBanks(b)
     setCoinBalance(c.coinBalance)
+    if (c.idrToCoinRate > 0) setBuyRate(c.idrToCoinRate)
     if (c.coinToIdrRate > 0) setCoinRate(c.coinToIdrRate)
+    setBonusTiers(c.bonusTiers ?? [])
     setCoinTransactions(c.transactions)
     if (!selectedBankId && b[0]) setSelectedBankId(b[0].id)
   }
@@ -125,7 +130,9 @@ export function WalletHub({
     void getMyCoinOverview()
       .then((c) => {
         setCoinBalance(c.coinBalance)
-        if (c.coinToIdrRate > 0) setCoinRate(c.coinToIdrRate)
+        if (c.idrToCoinRate > 0) setBuyRate(c.idrToCoinRate)
+    if (c.coinToIdrRate > 0) setCoinRate(c.coinToIdrRate)
+    setBonusTiers(c.bonusTiers ?? [])
         setCoinTransactions(c.transactions)
       })
       .catch(() => undefined)
@@ -179,7 +186,8 @@ export function WalletHub({
       if (convDir === 'coin_to_idr') {
         return `Berhasil mengonversi ${Math.abs(res.coinsDelta).toLocaleString('id-ID')} Koin menjadi ${rupiah(res.idrDelta)}.`
       }
-      return `Berhasil mengonversi ${rupiah(Math.abs(res.idrDelta))} menjadi ${res.coinsDelta.toLocaleString('id-ID')} Koin (untuk Gift).`
+      const bonusInfo = res.bonusCoins > 0 ? ` (termasuk bonus ${res.bonusPercent}% = +${res.bonusCoins.toLocaleString('id-ID')} Koin)` : ''
+      return `Berhasil mengonversi ${rupiah(Math.abs(res.idrDelta))} menjadi ${res.coinsDelta.toLocaleString('id-ID')} Koin${bonusInfo}.`
     })
   }
 
@@ -571,7 +579,7 @@ export function WalletHub({
           <form className="hc-card hc-field-stack" onSubmit={handleConvert}>
             <h3><ArrowLeftRight size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Konversi Koin ↔ Rupiah (Instan)</h3>
             <p className="hc-muted" style={{ margin: 0 }}>
-              Saldo Rupiah: <strong>{rupiah(data.balance)}</strong> · Saldo Koin (Gift): <strong>{koin(coinBalance)}</strong> · Kurs tetap: <strong>1 Koin = Rp{coinRate.toLocaleString('id-ID')}</strong>.
+              Saldo Rupiah: <strong>{rupiah(data.balance)}</strong> · Saldo Koin (Gift): <strong>{koin(coinBalance)}</strong> · Kurs: <strong>Rp→Koin Rp{buyRate.toLocaleString('id-ID')}</strong> · <strong>Koin→Rp Rp{coinRate.toLocaleString('id-ID')}</strong>.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               <button
@@ -603,18 +611,52 @@ export function WalletHub({
                 </button>
               </>
             ) : (
-              <>
-                <label>
-                  Nominal Rupiah yang Dikonversi (min. Rp{coinRate.toLocaleString('id-ID')})
-                  <input type="number" min={coinRate} step={coinRate} max={Math.max(coinRate, data.balance)} value={convAmount} onChange={(e) => setConvAmount(e.target.value)} placeholder="Contoh: 1000" required />
-                </label>
-                <div style={{ fontSize: 13, padding: '8px 12px', borderRadius: 10, background: 'rgba(15, 118, 110, 0.06)', border: '1px solid var(--border, #e2e8f0)' }}>
-                  Hasil konversi: <strong>{koin(Math.floor(Math.max(0, Math.floor(Number(convAmount) || 0)) / coinRate))}</strong> langsung masuk ke Saldo Koin (Gift).
-                </div>
-                <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy || data.balance < coinRate}>
-                  Konversi ke Koin
-                </button>
-              </>
+              (() => {
+                const rawIdr = Math.max(0, Math.floor(Number(convAmount) || 0))
+                const baseCoins = Math.floor(rawIdr / Math.max(1, buyRate))
+                const idrUsed = baseCoins * Math.max(1, buyRate)
+                let matchedBonusPct = 0
+                for (const t of bonusTiers) {
+                  if (idrUsed >= t.minIdr && t.bonusPercent > matchedBonusPct) matchedBonusPct = t.bonusPercent
+                }
+                const bonusCoins = Math.floor((baseCoins * matchedBonusPct) / 100)
+                const totalCoins = baseCoins + bonusCoins
+                return (
+                  <>
+                    {bonusTiers.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {bonusTiers.map((t, i) => {
+                          const active = matchedBonusPct === t.bonusPercent && idrUsed >= t.minIdr
+                          return (
+                            <button
+                              key={i}
+                              type="button"
+                              className={active ? 'hc-btn-small hc-promo-cta' : 'hc-btn-small'}
+                              onClick={() => setConvAmount(String(t.minIdr))}
+                            >
+                              {rupiah(t.minIdr)} (+{t.bonusPercent}%)
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                    <label>
+                      Nominal Rupiah yang Dikonversi (min. Rp{buyRate.toLocaleString('id-ID')})
+                      <input type="number" min={buyRate} step={buyRate} max={Math.max(buyRate, data.balance)} value={convAmount} onChange={(e) => setConvAmount(e.target.value)} placeholder="Contoh: 25000" required />
+                    </label>
+                    <div style={{ fontSize: 13, padding: '8px 12px', borderRadius: 10, background: 'rgba(15, 118, 110, 0.06)', border: '1px solid var(--border, #e2e8f0)' }}>
+                      Hasil konversi: <strong>{koin(totalCoins)}</strong>
+                      {bonusCoins > 0 ? (
+                        <> (<span>{koin(baseCoins)}</span> + <strong style={{ color: '#166534' }}>bonus {matchedBonusPct}% = +{koin(bonusCoins)}</strong>)</>
+                      ) : null}{' '}
+                      langsung masuk ke Saldo Koin (Gift).
+                    </div>
+                    <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy || data.balance < buyRate}>
+                      Konversi ke Koin
+                    </button>
+                  </>
+                )
+              })()
             )}
           </form>
           <form className="hc-card hc-field-stack" onSubmit={handleWithdraw}>

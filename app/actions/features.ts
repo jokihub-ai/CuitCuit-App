@@ -979,6 +979,45 @@ export async function getCurrentWalletBalance(): Promise<number> {
   return wallet?.balance ?? 0
 }
 
+
+async function completeTextAdWithRefund(adId: string): Promise<{ refunded: number }> {
+  let refunded = 0
+  await db.transaction(async (tx) => {
+    const [closed] = await tx
+      .update(textAds)
+      .set({ status: 'completed' })
+      .where(and(eq(textAds.id, adId), or(eq(textAds.status, 'active'), eq(textAds.status, 'paused'))))
+      .returning()
+
+    if (!closed) return
+
+    const hitTarget = closed.targetImpressions > 0 && closed.impressions >= closed.targetImpressions
+    if (!hitTarget && closed.cost > 0 && closed.targetImpressions > 0) {
+      const remaining = Math.max(0, closed.targetImpressions - closed.impressions)
+      const amount = Math.max(0, Math.round((closed.cost * remaining) / closed.targetImpressions))
+      if (amount > 0) {
+        refunded = amount
+        await tx.insert(wallets).values({ userId: closed.ownerId, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+        await tx
+          .update(wallets)
+          .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
+          .where(eq(wallets.userId, closed.ownerId))
+
+        await tx.insert(walletTransactions).values({
+          id: makeId('adref'),
+          userId: closed.ownerId,
+          type: 'ad_refund',
+          amount,
+          status: 'completed',
+          referenceId: closed.id,
+          note: `Refund sisa saldo iklan "${closed.title}" (durasi habis, tayangan ${closed.impressions.toLocaleString('id-ID')}/${closed.targetImpressions.toLocaleString('id-ID')})`,
+        })
+      }
+    }
+  })
+  return { refunded }
+}
+
 export async function getActiveAds(placement: 'personal' | 'group' | 'fanspage'): Promise<TextAdItem[]> {
   try {
     await ensureFeatureTables()
@@ -1000,7 +1039,7 @@ export async function getActiveAds(placement: 'personal' | 'group' | 'fanspage')
       const expired = row.expiresAt !== null && new Date(row.expiresAt).getTime() <= now.getTime()
       const hitTarget = row.targetImpressions > 0 && row.impressions >= row.targetImpressions
       if (expired || hitTarget) {
-        await db.update(textAds).set({ status: 'completed' }).where(eq(textAds.id, row.id))
+        await completeTextAdWithRefund(row.id)
         continue
       }
       valid.push(row)
@@ -1035,11 +1074,11 @@ export async function getMyAds(): Promise<TextAdItem[]> {
 
   const updated: TextAdItem[] = []
   for (const row of rows) {
-    if (row.status === 'active') {
+    if (row.status === 'active' || row.status === 'paused') {
       const expired = row.expiresAt !== null && new Date(row.expiresAt).getTime() <= now.getTime()
       const hitTarget = row.targetImpressions > 0 && row.impressions >= row.targetImpressions
       if (expired || hitTarget) {
-        await db.update(textAds).set({ status: 'completed' }).where(eq(textAds.id, row.id))
+        await completeTextAdWithRefund(row.id)
         updated.push({ ...row, status: 'completed' })
         continue
       }

@@ -237,7 +237,7 @@ export function AdsHub({
         <header className="hc-page-header">
           <div>
             <h1>Pasang Iklan Teks</h1>
-            <p>Pilih durasi tayang (1 hari hingga 1 bulan). Biaya dipotong dari saldo Rupiah dan iklan tayang setelah dikonfirmasi admin.</p>
+            <p>Pilih durasi tayang (1 hari hingga 1 bulan). Biaya dipotong dari saldo Rupiah dan iklan tayang setelah dikonfirmasi admin. Jika durasi habis sebelum target tayangan tercapai, sisa saldo otomatis dikembalikan.</p>
           </div>
           <div className="hc-balance-pill">
             <Wallet size={18} />

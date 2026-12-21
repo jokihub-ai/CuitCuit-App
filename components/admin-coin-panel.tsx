@@ -1,105 +1,80 @@
 'use client'
 
-import { type FormEvent, useEffect, useState } from 'react'
-import { Check, Coins, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Check, Coins, Plus, Trash2, X } from 'lucide-react'
 import {
-  deleteCoinPackage,
   getAdminCoinData,
   reviewCoinTransaction,
-  saveCoinPackage,
-  toggleCoinPackageActive,
-  updateCoinToIdrRate,
-  type CoinPackage,
+  updateConversionConfig,
   type CoinTransaction,
+  type ConversionBonusTier,
 } from '@/app/actions/coins'
 
 function rupiah(n: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
 
+function txTitle(t: CoinTransaction) {
+  if (t.type === 'deposit_coin') return `Deposit Koin · +${Math.abs(t.coins).toLocaleString('id-ID')} Koin (${rupiah(t.amountIdr)})`
+  if (t.type === 'convert_to_idr') return `Konversi Koin → Rupiah · ${Math.abs(t.coins).toLocaleString('id-ID')} Koin → ${rupiah(t.amountIdr)}`
+  if (t.type === 'convert_to_coin') {
+    const bonusText = t.discountPercent > 0 ? ` (Bonus ${t.discountPercent}%)` : ''
+    return `Konversi Rupiah → Koin · ${rupiah(t.amountIdr)} → +${Math.abs(t.coins).toLocaleString('id-ID')} Koin${bonusText}`
+  }
+  if (t.type === 'gift_coin_out') return `Kirim Gift · ${Math.abs(t.coins).toLocaleString('id-ID')} Koin`
+  if (t.type === 'gift_coin_in') return `Terima Gift · +${Math.abs(t.coins).toLocaleString('id-ID')} Koin`
+  return `Penarikan Koin · ${Math.abs(t.coins).toLocaleString('id-ID')} Koin → Transfer ${rupiah(t.amountIdr)}`
+}
+
+function getStatusBadge(status: string) {
+  const s = status.toLowerCase()
+  if (s === 'completed') return { label: 'Selesai', bg: '#dcfce7', color: '#166534', border: '#86efac' }
+  if (s === 'rejected' || s === 'cancelled') return { label: 'Batal / Ditolak', bg: '#fee2e2', color: '#991b1b', border: '#fca5a5' }
+  return { label: 'Pending', bg: '#fef3c7', color: '#92400e', border: '#fcd34d' }
+}
+
 export function AdminCoinPanel() {
-  const [packages, setPackages] = useState<CoinPackage[]>([])
   const [pendingTx, setPendingTx] = useState<CoinTransaction[]>([])
   const [recentTx, setRecentTx] = useState<CoinTransaction[]>([])
-  const [rate, setRate] = useState(10)
-  const [rateInput, setRateInput] = useState('10')
-  const [loading, setLoading] = useState(true)
+  const [buyRate, setBuyRate] = useState(10)
+  const [sellRate, setSellRate] = useState(10)
+  const [buyRateInput, setBuyRateInput] = useState('10')
+  const [sellRateInput, setSellRateInput] = useState('10')
+  const [tiers, setTiers] = useState<ConversionBonusTier[]>([
+    { minIdr: 25000, bonusPercent: 5 },
+    { minIdr: 50000, bonusPercent: 10 },
+    { minIdr: 100000, bonusPercent: 15 },
+  ])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
 
-  const [editId, setEditId] = useState<string | null>(null)
-  const [name, setName] = useState('')
-  const [coins, setCoins] = useState('1000')
-  const [priceIdr, setPriceIdr] = useState('10000')
-  const [discountPercent, setDiscountPercent] = useState('0')
-  const [sortOrder, setSortOrder] = useState('1')
-  const [isActive, setIsActive] = useState(true)
-
   async function refresh() {
     const res = await getAdminCoinData()
-    setPackages(res.packages)
     setPendingTx(res.pendingTransactions)
     setRecentTx(res.recentTransactions)
-    setRate(res.coinToIdrRate)
-    setRateInput(String(res.coinToIdrRate))
+    setBuyRate(res.idrToCoinRate)
+    setSellRate(res.coinToIdrRate)
+    setBuyRateInput(String(res.idrToCoinRate))
+    setSellRateInput(String(res.coinToIdrRate))
+    setTiers(res.bonusTiers)
   }
 
   useEffect(() => {
-    void refresh()
-      .catch((e) => setMsg(e instanceof Error ? e.message : 'Gagal memuat data koin.'))
-      .finally(() => setLoading(false))
+    void refresh().catch((e) => setMsg(e instanceof Error ? e.message : 'Gagal memuat data koin.'))
   }, [])
 
-  function startEdit(pkg: CoinPackage) {
-    setEditId(pkg.id)
-    setName(pkg.name)
-    setCoins(String(pkg.coins))
-    setPriceIdr(String(Math.round((pkg.priceIdr / Math.max(1, pkg.coins)) * 1000)))
-    setDiscountPercent(String(pkg.discountPercent))
-    setSortOrder(String(pkg.sortOrder))
-    setIsActive(pkg.isActive)
-    setMsg('')
+  function updateTier(index: number, patch: Partial<ConversionBonusTier>) {
+    setTiers((prev) => prev.map((t, i) => (i === index ? { ...t, ...patch } : t)))
   }
 
-  function resetForm() {
-    setEditId(null)
-    setName('')
-    setCoins('1000')
-    setPriceIdr('10000')
-    setDiscountPercent('0')
-    setSortOrder(String(packages.length + 1))
-    setIsActive(true)
+  function addTier() {
+    const lastMin = tiers.length > 0 ? Math.max(...tiers.map((t) => t.minIdr)) : 0
+    setTiers((prev) => [...prev, { minIdr: lastMin + 25000, bonusPercent: 5 }])
   }
 
-  async function handleSave(e: FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setMsg('')
-    try {
-      await saveCoinPackage({
-        id: editId ?? undefined,
-        name,
-        coins: Number(coins),
-        priceIdr: previewGross,
-        discountPercent: Number(discountPercent),
-        isActive,
-        sortOrder: Number(sortOrder),
-      })
-      await refresh()
-      setMsg(editId ? 'Paket koin berhasil diperbarui.' : 'Paket koin baru berhasil ditambahkan.')
-      resetForm()
-    } catch (err) {
-      setMsg(err instanceof Error ? err.message : 'Gagal menyimpan paket koin.')
-    } finally {
-      setBusy(false)
-    }
+  function removeTier(index: number) {
+    setTiers((prev) => prev.filter((_, i) => i !== index))
   }
-
-  const previewCoins = Math.max(1, Math.floor(Number(coins) || 1))
-  const previewRatePer1000 = Math.max(0, Math.floor(Number(priceIdr) || 0))
-  const previewGross = Math.max(0, Math.round((previewCoins / 1000) * previewRatePer1000))
-  const previewDisc = Math.min(95, Math.max(0, Math.floor(Number(discountPercent) || 0)))
-  const previewFinal = Math.max(0, Math.round((previewGross * (100 - previewDisc)) / 100))
 
   return (
     <div className="hc-stack">
@@ -112,185 +87,141 @@ export function AdminCoinPanel() {
           setBusy(true)
           setMsg('')
           try {
-            const res = await updateCoinToIdrRate(Number(rateInput))
-            setRate(res.coinToIdrRate)
-            setRateInput(String(res.coinToIdrRate))
-            setMsg(`Kurs konversi berhasil diperbarui: 1 Koin = ${rupiah(res.coinToIdrRate)}.`)
+            const res = await updateConversionConfig({
+              idrToCoinRate: Number(buyRateInput),
+              coinToIdrRate: Number(sellRateInput),
+              bonusTiers: tiers,
+            })
+            setBuyRate(res.idrToCoinRate)
+            setSellRate(res.coinToIdrRate)
+            setBuyRateInput(String(res.idrToCoinRate))
+            setSellRateInput(String(res.coinToIdrRate))
+            setTiers(res.bonusTiers)
+            setMsg(
+              `Kurs & bonus berhasil disimpan: Rupiah→Koin ${rupiah(res.idrToCoinRate)} / Koin · Koin→Rupiah ${rupiah(res.coinToIdrRate)} / Koin · ${res.bonusTiers.length} tier bonus.`,
+            )
           } catch (err) {
-            setMsg(err instanceof Error ? err.message : 'Gagal menyimpan kurs konversi.')
+            setMsg(err instanceof Error ? err.message : 'Gagal menyimpan kurs & bonus konversi.')
           } finally {
             setBusy(false)
           }
         }}
       >
-        <h3><Coins size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Kurs Konversi Koin ↔ Rupiah</h3>
+        <h3><Coins size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Kurs Konversi &amp; Bonus Koin</h3>
         <p className="hc-muted" style={{ margin: 0 }}>
           <strong>Deposit</strong>, <strong>Iklan Teks</strong>, <strong>Iklan Grup</strong>, dan <strong>Iklan FP</strong> menggunakan saldo <strong>Rupiah</strong>.
-          Saldo <strong>Koin</strong> digunakan khusus untuk <strong>Gift</strong> dan dapat dikonversi dua arah (Rupiah ↔ Koin) sesuai kurs di bawah.
+          Saldo <strong>Koin</strong> digunakan khusus untuk <strong>Gift</strong>. Atur kurs konversi dua arah dan bonus nominal tertentu di bawah.
         </p>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
-          <label style={{ minWidth: 220, flex: '0 1 260px' }}>
-            Nilai Rupiah per 1 Koin (Rp)
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+          <label>
+            Kurs Rupiah → Koin (Rp per 1 Koin)
             <input
               type="number"
               min={1}
               max={1000000}
-              value={rateInput}
-              onChange={(e) => setRateInput(e.target.value)}
+              value={buyRateInput}
+              onChange={(e) => setBuyRateInput(e.target.value)}
               required
             />
           </label>
-          <button type="submit" className="hc-btn-primary" disabled={busy}>
-            <Check size={14} /> Simpan Kurs
-          </button>
-        </div>
-        <div style={{ fontSize: 13, padding: '8px 12px', borderRadius: 10, background: 'rgba(15, 118, 110, 0.06)', border: '1px solid var(--border, #e2e8f0)' }}>
-          Kurs aktif: <strong>1 Koin = {rupiah(rate)}</strong> · <strong>1.000 Koin = {rupiah(rate * 1000)}</strong>
-        </div>
-      </form>
-
-      <form className="hc-card hc-field-stack" onSubmit={(e) => void handleSave(e)}>
-        <h3>{editId ? 'Edit Paket Deposit Koin' : 'Tambah Pilihan Paket Deposit Koin'}</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
           <label>
-            Nama Paket
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Contoh: Paket Populer" required />
-          </label>
-          <label>
-            Jumlah Koin
-            <input type="number" min={1} value={coins} onChange={(e) => setCoins(e.target.value)} required />
-          </label>
-          <label>
-            Harga per 1.000 Koin (Rp)
-            <input type="number" min={100} value={priceIdr} onChange={(e) => setPriceIdr(e.target.value)} required />
-          </label>
-          <label>
-            Diskon (%)
-            <input type="number" min={0} max={95} value={discountPercent} onChange={(e) => setDiscountPercent(e.target.value)} />
-          </label>
-          <label>
-            Urutan Tampil
-            <input type="number" min={0} value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
+            Kurs Koin → Rupiah (Rp per 1 Koin)
+            <input
+              type="number"
+              min={1}
+              max={1000000}
+              value={sellRateInput}
+              onChange={(e) => setSellRateInput(e.target.value)}
+              required
+            />
           </label>
         </div>
-
-        <label style={{ flexDirection: 'row', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-          <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} style={{ width: 'auto' }} />
-          <span>Aktifkan paket ini (tampilkan di menu Deposit pengguna)</span>
-        </label>
 
         <div style={{ fontSize: 13, padding: '8px 12px', borderRadius: 10, background: 'rgba(15, 118, 110, 0.06)', border: '1px solid var(--border, #e2e8f0)' }}>
-          Pratinjau: <strong>{(Number(coins) || 0).toLocaleString('id-ID')} Koin</strong> · Harga{' '}
-          {previewDisc > 0 && <span style={{ textDecoration: 'line-through', color: '#64748b', marginRight: 6 }}>{rupiah(previewGross)}</span>}
-          <strong>{rupiah(previewFinal)}</strong>
-          {previewDisc > 0 && <span style={{ color: '#0f766e', marginLeft: 6 }}>(Diskon {previewDisc}%)</span>}
+          Aktif: <strong>Rupiah → Koin: {rupiah(buyRate)}/Koin</strong> · <strong>Koin → Rupiah: {rupiah(sellRate)}/Koin</strong>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="submit" className="hc-btn-primary" disabled={busy}>
-            {editId ? <><Check size={14} /> Simpan Perubahan</> : <><Plus size={14} /> Tambah Paket</>}
-          </button>
-          {editId && (
-            <button type="button" className="hc-btn-small" onClick={resetForm}>
-              Batal Edit
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <strong style={{ fontSize: 14 }}>Bonus Konversi Rupiah → Koin</strong>
+            <button type="button" className="hc-btn-small" onClick={addTier}>
+              <Plus size={13} /> Tambah Tier Bonus
             </button>
-          )}
-        </div>
-      </form>
-
-      <div className="hc-card">
-        <h3>Daftar Paket Deposit Koin ({packages.length})</h3>
-        {loading ? (
-          <p className="hc-muted">Memuat paket koin…</p>
-        ) : packages.length === 0 ? (
-          <p className="hc-muted">Belum ada paket koin. Tambahkan melalui form di atas.</p>
-        ) : (
-          <ul className="hc-list">
-            {packages.map((pkg) => (
-              <li key={pkg.id} className="hc-list-row" style={{ opacity: pkg.isActive ? 1 : 0.6 }}>
-                <div>
-                  <strong>
-                    {pkg.name} · {pkg.coins.toLocaleString('id-ID')} Koin
-                    {pkg.discountPercent > 0 && (
-                      <span className="hc-pill" style={{ marginLeft: 8, background: '#dcfce7', color: '#166534' }}>
-                        -{pkg.discountPercent}%
-                      </span>
-                    )}
-                  </strong>
-                  <div className="hc-muted">
-                    {pkg.discountPercent > 0 && (
-                      <span style={{ textDecoration: 'line-through', marginRight: 6 }}>{rupiah(pkg.priceIdr)}</span>
-                    )}
-                    <strong>{rupiah(pkg.finalPriceIdr)}</strong> · Urutan #{pkg.sortOrder} · {pkg.isActive ? 'Aktif' : 'Nonaktif'}
-                  </div>
-                </div>
-                <div className="hc-row-actions">
-                  <button type="button" className="hc-btn-small" onClick={() => startEdit(pkg)} aria-label="Edit paket">
-                    <Pencil size={13} /> Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="hc-btn-small"
-                    disabled={busy}
-                    onClick={async () => {
-                      setBusy(true)
-                      try {
-                        await toggleCoinPackageActive(pkg.id, !pkg.isActive)
-                        await refresh()
-                      } finally {
-                        setBusy(false)
-                      }
-                    }}
-                  >
-                    {pkg.isActive ? 'Nonaktifkan' : 'Aktifkan'}
-                  </button>
+          </div>
+          {tiers.length === 0 ? (
+            <p className="hc-muted" style={{ margin: 0, fontSize: 12 }}>
+              Belum ada tier bonus. Klik <strong>Tambah Tier Bonus</strong> untuk memberi bonus persentase pada nominal konversi tertentu.
+            </p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {tiers.map((tier, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 140px auto',
+                    gap: 8,
+                    alignItems: 'end',
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    border: '1px solid var(--border)',
+                    background: 'var(--background)',
+                  }}
+                >
+                  <label style={{ margin: 0 }}>
+                    Minimal Konversi (Rp)
+                    <input
+                      type="number"
+                      min={100}
+                      value={tier.minIdr}
+                      onChange={(e) => updateTier(idx, { minIdr: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+                      required
+                    />
+                  </label>
+                  <label style={{ margin: 0 }}>
+                    Bonus (%)
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.5"
+                      value={tier.bonusPercent}
+                      onChange={(e) => updateTier(idx, { bonusPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })}
+                      required
+                    />
+                  </label>
                   <button
                     type="button"
                     className="hc-icon-danger"
-                    disabled={busy}
-                    aria-label="Hapus paket"
-                    onClick={async () => {
-                      setBusy(true)
-                      try {
-                        await deleteCoinPackage(pkg.id)
-                        await refresh()
-                        setMsg(`Paket "${pkg.name}" dihapus.`)
-                      } finally {
-                        setBusy(false)
-                      }
-                    }}
+                    onClick={() => removeTier(idx)}
+                    aria-label="Hapus tier bonus"
+                    style={{ marginBottom: 4 }}
                   >
                     <Trash2 size={14} />
                   </button>
                 </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+              ))}
+            </div>
+          )}
+        </div>
 
-      <div className="hc-card">
-        <h3>Antrean Deposit & Penarikan Koin ({pendingTx.length})</h3>
-        {pendingTx.length === 0 ? (
-          <p className="hc-muted">Tidak ada permintaan deposit/penarikan koin yang menunggu.</p>
-        ) : (
+        <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}>
+          <Check size={14} /> Simpan Kurs &amp; Bonus
+        </button>
+      </form>
+
+      {pendingTx.length > 0 && (
+        <div className="hc-card">
+          <h3>Antrean Transaksi Koin Lama ({pendingTx.length})</h3>
           <ul className="hc-list">
             {pendingTx.map((t) => (
               <li key={t.id} className="hc-list-row">
                 <div>
-                  <strong>
-                    {t.type === 'deposit_coin'
-                      ? `Deposit Koin · +${Math.abs(t.coins).toLocaleString('id-ID')} Koin (${rupiah(t.amountIdr)})`
-                      : t.type === 'convert_to_idr'
-                        ? `Konversi Koin → Rupiah · ${Math.abs(t.coins).toLocaleString('id-ID')} Koin → ${rupiah(t.amountIdr)}`
-                        : t.type === 'convert_to_coin'
-                          ? `Konversi Rupiah → Koin · ${rupiah(t.amountIdr)} → +${Math.abs(t.coins).toLocaleString('id-ID')} Koin`
-                          : `Penarikan Koin · ${Math.abs(t.coins).toLocaleString('id-ID')} Koin → Transfer ${rupiah(t.amountIdr)}`}
-                  </strong>
+                  <strong>{txTitle(t)}</strong>
                   <div className="hc-muted">
                     {t.userName} ({t.userEmail}) · {t.method} {t.destination ? `→ ${t.destination}` : ''}
                   </div>
-                  {t.packageName && <div className="hc-muted">Paket: {t.packageName}{t.discountPercent > 0 ? ` (Diskon ${t.discountPercent}%)` : ''}</div>}
                   {t.note && <div className="hc-muted">Catatan: {t.note}</div>}
                 </div>
                 <div className="hc-row-actions">
@@ -347,26 +278,43 @@ export function AdminCoinPanel() {
               </li>
             ))}
           </ul>
-        )}
-      </div>
+        </div>
+      )}
 
       {recentTx.length > 0 && (
         <div className="hc-card">
-          <h3>Riwayat Deposit & Penarikan Koin ({recentTx.length})</h3>
+          <h3>Riwayat Konversi &amp; Transaksi Koin ({recentTx.length})</h3>
           <ul className="hc-list">
-            {recentTx.slice(0, 20).map((t) => (
-              <li key={t.id} className="hc-list-row">
-                <div>
-                  <strong>
-                    {t.type === 'deposit_coin' ? 'Deposit' : 'Penarikan'} · {Math.abs(t.coins).toLocaleString('id-ID')} Koin ({rupiah(t.amountIdr)})
-                  </strong>
-                  <div className="hc-muted">{t.userName} · {t.method} · Status: {t.status === 'completed' ? 'Selesai' : 'Ditolak'}</div>
-                </div>
-                <span className={t.type === 'deposit_coin' ? 'hc-amt-pos' : 'hc-amt-neg'}>
-                  {t.type === 'deposit_coin' ? '+' : '-'}{Math.abs(t.coins).toLocaleString('id-ID')} Koin
-                </span>
-              </li>
-            ))}
+            {recentTx.slice(0, 20).map((t) => {
+              const sm = getStatusBadge(t.status)
+              const isPos = t.coins >= 0
+              return (
+                <li key={t.id} className="hc-list-row">
+                  <div>
+                    <strong>{txTitle(t)}</strong>
+                    <div className="hc-muted" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                      <span>{t.userName} · {t.method}</span>
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          background: sm.bg,
+                          color: sm.color,
+                          border: `1px solid ${sm.border}`,
+                        }}
+                      >
+                        {sm.label}
+                      </span>
+                    </div>
+                  </div>
+                  <span className={isPos ? 'hc-amt-pos' : 'hc-amt-neg'}>
+                    {isPos ? '+' : ''}{t.coins.toLocaleString('id-ID')} Koin
+                  </span>
+                </li>
+              )
+            })}
           </ul>
         </div>
       )}

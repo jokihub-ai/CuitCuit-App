@@ -6,35 +6,126 @@ import { auth } from '@/lib/auth'
 import { pool } from '@/lib/db'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
 
-const DEFAULT_COIN_TO_IDR_RATE = 10 // Default 1 koin = Rp 10
+const DEFAULT_COIN_TO_IDR_RATE = 10 // Default jual 1 koin = Rp 10
+const DEFAULT_IDR_TO_COIN_RATE = 10 // Default beli 1 koin = Rp 10
+
+export type ConversionBonusTier = {
+  minIdr: number
+  bonusPercent: number
+}
+
+const DEFAULT_BONUS_TIERS: ConversionBonusTier[] = [
+  { minIdr: 25000, bonusPercent: 5 },
+  { minIdr: 50000, bonusPercent: 10 },
+  { minIdr: 100000, bonusPercent: 15 },
+]
+
+function sanitizeBonusTiers(raw: unknown): ConversionBonusTier[] {
+  if (!Array.isArray(raw)) return []
+  const cleaned: ConversionBonusTier[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const rec = item as { minIdr?: unknown; bonusPercent?: unknown }
+    const minIdr = Math.floor(Number(rec.minIdr))
+    const bonusPercent = Math.min(100, Math.max(0, Math.round(Number(rec.bonusPercent) * 10) / 10))
+    if (Number.isFinite(minIdr) && minIdr >= 100 && Number.isFinite(bonusPercent) && bonusPercent > 0) {
+      cleaned.push({ minIdr, bonusPercent })
+    }
+  }
+  return cleaned.sort((a, b) => a.minIdr - b.minIdr).slice(0, 12)
+}
+
+function calcBonusPercent(idrAmount: number, tiers: ConversionBonusTier[]): number {
+  let matched = 0
+  for (const t of tiers) {
+    if (idrAmount >= t.minIdr && t.bonusPercent > matched) {
+      matched = t.bonusPercent
+    }
+  }
+  return matched
+}
+
+export async function getConversionConfig(): Promise<{
+  idrToCoinRate: number
+  coinToIdrRate: number
+  bonusTiers: ConversionBonusTier[]
+}> {
+  try {
+    const res = await pool.query<{ key: string; value: string }>(
+      `SELECT "key", "value" FROM "app_settings" WHERE "key" = ANY($1::text[])`,
+      [['coin_to_idr_rate', 'idr_to_coin_rate', 'idr_to_coin_bonus_tiers']],
+    )
+    const map = new Map(res.rows.map((r) => [r.key, r.value]))
+    const rawSell = Number.parseInt(map.get('coin_to_idr_rate') ?? '', 10)
+    const coinToIdrRate = Number.isFinite(rawSell) && rawSell >= 1 ? rawSell : DEFAULT_COIN_TO_IDR_RATE
+    const rawBuy = Number.parseInt(map.get('idr_to_coin_rate') ?? '', 10)
+    const idrToCoinRate = Number.isFinite(rawBuy) && rawBuy >= 1 ? rawBuy : coinToIdrRate
+
+    let bonusTiers = DEFAULT_BONUS_TIERS
+    if (map.has('idr_to_coin_bonus_tiers')) {
+      try {
+        bonusTiers = sanitizeBonusTiers(JSON.parse(map.get('idr_to_coin_bonus_tiers') || '[]'))
+      } catch {
+        bonusTiers = []
+      }
+    }
+    return { idrToCoinRate, coinToIdrRate, bonusTiers }
+  } catch {
+    return {
+      idrToCoinRate: DEFAULT_IDR_TO_COIN_RATE,
+      coinToIdrRate: DEFAULT_COIN_TO_IDR_RATE,
+      bonusTiers: DEFAULT_BONUS_TIERS,
+    }
+  }
+}
 
 async function getCoinToIdrRate(): Promise<number> {
-  try {
-    const res = await pool.query<{ value: string }>(
-      `SELECT "value" FROM "app_settings" WHERE "key" = 'coin_to_idr_rate' LIMIT 1`,
-    )
-    const parsed = Number.parseInt(res.rows[0]?.value ?? '', 10)
-    if (Number.isFinite(parsed) && parsed >= 1) return parsed
-  } catch {
-    // Fallback to default rate
-  }
-  return DEFAULT_COIN_TO_IDR_RATE
+  const cfg = await getConversionConfig()
+  return cfg.coinToIdrRate
 }
 
 export async function updateCoinToIdrRate(rate: number) {
+  const cfg = await getConversionConfig()
+  return updateConversionConfig({
+    idrToCoinRate: cfg.idrToCoinRate,
+    idrToCoinRate: convCfg.idrToCoinRate,
+    coinToIdrRate: convCfg.coinToIdrRate,
+    bonusTiers: convCfg.bonusTiers,
+    bonusTiers: cfg.bonusTiers,
+  })
+}
+
+export async function updateConversionConfig(input: {
+  idrToCoinRate: number
+  coinToIdrRate: number
+  bonusTiers: ConversionBonusTier[]
+}) {
   await requireAdmin()
   await ensureFeatureTables()
-  const cleanRate = Math.floor(Number(rate))
-  if (!Number.isFinite(cleanRate) || cleanRate < 1 || cleanRate > 1_000_000) {
-    throw new Error('Kurs konversi harus antara Rp1 hingga Rp1.000.000 per 1 Koin.')
+  const cleanBuy = Math.floor(Number(input.idrToCoinRate))
+  const cleanSell = Math.floor(Number(input.coinToIdrRate))
+  if (!Number.isFinite(cleanBuy) || cleanBuy < 1 || cleanBuy > 1_000_000) {
+    throw new Error('Kurs Rupiah → Koin harus antara Rp1 hingga Rp1.000.000 per 1 Koin.')
   }
-  await pool.query(
-    `INSERT INTO "app_settings" ("key", "value", "updatedAt")
-     VALUES ('coin_to_idr_rate', $1, NOW())
-     ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = NOW()`,
-    [String(cleanRate)],
-  )
-  return { ok: true, coinToIdrRate: cleanRate }
+  if (!Number.isFinite(cleanSell) || cleanSell < 1 || cleanSell > 1_000_000) {
+    throw new Error('Kurs Koin → Rupiah harus antara Rp1 hingga Rp1.000.000 per 1 Koin.')
+  }
+  const cleanTiers = sanitizeBonusTiers(input.bonusTiers)
+
+  const entries: Array<[string, string]> = [
+    ['idr_to_coin_rate', String(cleanBuy)],
+    ['coin_to_idr_rate', String(cleanSell)],
+    ['idr_to_coin_bonus_tiers', JSON.stringify(cleanTiers)],
+  ]
+  for (const [k, v] of entries) {
+    await pool.query(
+      `INSERT INTO "app_settings" ("key", "value", "updatedAt")
+       VALUES ($1, $2, NOW())
+       ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = NOW()`,
+      [k, v],
+    )
+  }
+  return { ok: true, idrToCoinRate: cleanBuy, coinToIdrRate: cleanSell, bonusTiers: cleanTiers }
 }
 
 export type CoinPackage = {
@@ -149,7 +240,9 @@ export async function getActiveCoinPackages(): Promise<CoinPackage[]> {
 
 export async function getMyCoinOverview(): Promise<{
   coinBalance: number
+  idrToCoinRate: number
   coinToIdrRate: number
+  bonusTiers: ConversionBonusTier[]
   packages: CoinPackage[]
   transactions: CoinTransaction[]
 }> {
@@ -162,7 +255,7 @@ export async function getMyCoinOverview(): Promise<{
     [user.id],
   )
 
-  const [walletRes, pkgRes, txRes, rate] = await Promise.all([
+  const [walletRes, pkgRes, txRes, convCfg] = await Promise.all([
     pool.query(`SELECT "coinBalance" FROM "wallets" WHERE "userId" = $1`, [user.id]),
     pool.query(
       `SELECT "id", "name", "coins", "priceIdr", "discountPercent", "isActive", "sortOrder"
@@ -179,7 +272,7 @@ export async function getMyCoinOverview(): Promise<{
        LIMIT 50`,
       [user.id],
     ),
-    getCoinToIdrRate(),
+    getConversionConfig(),
   ])
 
   return {
@@ -254,12 +347,16 @@ export async function convertBalance(input: {
   }
 
   await ensureFeatureTables()
-  const coinRate = await getCoinToIdrRate()
+  const convCfg = await getConversionConfig()
+  const coinRate = convCfg.coinToIdrRate
+  const buyRate = convCfg.idrToCoinRate
   const client = await pool.connect()
   let newCoinBalance = 0
   let newBalance = 0
   let coinsDelta = 0
   let idrDelta = 0
+  let bonusCoins = 0
+  let bonusPercent = 0
 
   try {
     await client.query('BEGIN')
@@ -312,15 +409,18 @@ export async function convertBalance(input: {
         [makeId('tx'), user.id, idrOut, `Konversi ${coinsToConvert.toLocaleString('id-ID')} Koin ke Rupiah`],
       )
     } else {
-      const coinsOut = Math.floor(rawAmount / coinRate)
-      if (coinsOut < 1) {
-        throw new Error(`Minimal konversi Rp${coinRate.toLocaleString('id-ID')} (1 Koin).`)
+      const baseCoins = Math.floor(rawAmount / buyRate)
+      if (baseCoins < 1) {
+        throw new Error(`Minimal konversi Rp${buyRate.toLocaleString('id-ID')} (1 Koin).`)
       }
-      const idrUsed = coinsOut * coinRate
+      const idrUsed = baseCoins * buyRate
       if (currentIdr < idrUsed) {
         throw new Error(`Saldo Rupiah tidak mencukupi (tersedia Rp${currentIdr.toLocaleString('id-ID')}).`)
       }
-      coinsDelta = coinsOut
+      bonusPercent = calcBonusPercent(idrUsed, convCfg.bonusTiers)
+      bonusCoins = Math.floor((baseCoins * bonusPercent) / 100)
+      const totalCoins = baseCoins + bonusCoins
+      coinsDelta = totalCoins
       idrDelta = -idrUsed
       const upd = await client.query(
         `UPDATE "wallets"
@@ -329,22 +429,23 @@ export async function convertBalance(input: {
              "updatedAt" = NOW()
          WHERE "userId" = $1
          RETURNING "balance", "coinBalance"`,
-        [user.id, idrUsed, coinsOut],
+        [user.id, idrUsed, totalCoins],
       )
       newBalance = Number(upd.rows[0]?.balance ?? 0)
       newCoinBalance = Number(upd.rows[0]?.coinBalance ?? 0)
+      const bonusNote = bonusCoins > 0 ? ` (termasuk bonus ${bonusPercent}% = +${bonusCoins.toLocaleString('id-ID')} Koin)` : ''
 
       await client.query(
         `INSERT INTO "coin_transactions"
           ("id", "userId", "type", "packageId", "packageName", "coins", "amountIdr", "discountPercent", "method", "destination", "note", "status", "processedAt")
-         VALUES ($1, $2, 'convert_to_coin', NULL, 'Konversi Rupiah → Koin', $3, $4, 0, 'Konversi Instan', 'Saldo Koin (Gift)', $5, 'completed', NOW())`,
-        [makeId('conv'), user.id, coinsOut, idrUsed, `1 Koin = Rp${coinRate}`],
+         VALUES ($1, $2, 'convert_to_coin', NULL, 'Konversi Rupiah → Koin', $3, $4, $5, 'Konversi Instan', 'Saldo Koin (Gift)', $6, 'completed', NOW())`,
+        [makeId('conv'), user.id, totalCoins, idrUsed, bonusPercent, `1 Koin = Rp${buyRate}${bonusNote}`],
       )
       await client.query(
         `INSERT INTO "wallet_transactions"
           ("id", "userId", "type", "amount", "status", "method", "note")
          VALUES ($1, $2, 'convert_out', $3, 'completed', 'Konversi Koin', $4)`,
-        [makeId('tx'), user.id, -idrUsed, `Konversi Rupiah ke ${coinsOut.toLocaleString('id-ID')} Koin`],
+        [makeId('tx'), user.id, -idrUsed, `Konversi Rupiah ke ${totalCoins.toLocaleString('id-ID')} Koin${bonusNote}`],
       )
     }
 
@@ -356,7 +457,7 @@ export async function convertBalance(input: {
     client.release()
   }
 
-  return { ok: true, balance: newBalance, coinBalance: newCoinBalance, coinsDelta, idrDelta, rate: coinRate }
+  return { ok: true, balance: newBalance, coinBalance: newCoinBalance, coinsDelta, idrDelta, bonusCoins, bonusPercent, rate: input.direction === 'idr_to_coin' ? buyRate : coinRate }
 }
 
 export async function requestCoinWithdraw(input: {
@@ -431,14 +532,19 @@ export async function requestCoinWithdraw(input: {
    ============================================================ */
 
 export async function getAdminCoinData(): Promise<{
+  idrToCoinRate: number
   coinToIdrRate: number
+  bonusTiers: ConversionBonusTier[]
   packages: CoinPackage[]
   pendingTransactions: CoinTransaction[]
   recentTransactions: CoinTransaction[]
 }> {
   await requireAdmin()
   await ensureFeatureTables()
-  const coinToIdrRate = await getCoinToIdrRate()
+  const convCfg = await getConversionConfig()
+  const idrToCoinRate = convCfg.idrToCoinRate
+  const coinToIdrRate = convCfg.coinToIdrRate
+  const bonusTiers = convCfg.bonusTiers
 
   const [pkgRes, txRes] = await Promise.all([
     pool.query(
@@ -468,7 +574,9 @@ export async function getAdminCoinData(): Promise<{
   }))
 
   return {
+    idrToCoinRate,
     coinToIdrRate,
+    bonusTiers,
     packages: pkgRes.rows.map(mapPackage),
     pendingTransactions: allTx.filter((t) => t.status === 'pending'),
     recentTransactions: allTx.filter((t) => t.status !== 'pending'),
