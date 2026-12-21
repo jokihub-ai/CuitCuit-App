@@ -1,7 +1,7 @@
 'use server'
 
 import { auth } from '@/lib/auth'
-import { db } from '@/lib/db'
+import { db, pool } from '@/lib/db'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
 import { attachments, conversations, messages, sessions, users, userSettings } from '@/lib/db/schema'
 import { and, desc, eq, gt, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
@@ -54,16 +54,26 @@ export async function getInboxData(): Promise<InboxChat[]> {
 
   const peerIds = rows.map((row) => row.participantOneId === currentUser.id ? row.participantTwoId : row.participantOneId)
   const now = new Date()
-  const [peers, recentMessages, activeSessions] = await Promise.all([
+  await ensureFeatureTables()
+  const convIds = rows.map((row) => row.id)
+  const [peers, recentMessages, activeSessions, clearsRes] = await Promise.all([
     db.select().from(users).where(inArray(users.id, peerIds)),
     db.select().from(messages)
-      .where(inArray(messages.conversationId, rows.map((row) => row.id)))
+      .where(inArray(messages.conversationId, convIds))
       .orderBy(desc(messages.createdAt))
       .limit(1000),
     db.select({ userId: sessions.userId, updatedAt: sessions.updatedAt })
       .from(sessions)
       .where(and(inArray(sessions.userId, peerIds), gt(sessions.expiresAt, now))),
+    pool.query<{ conversationId: string; clearedAt: Date }>(
+      `SELECT "conversationId", "clearedAt" FROM "conversation_clears" WHERE "userId" = $1`,
+      [currentUser.id],
+    ),
   ])
+  const clearedAtByConv = new Map<string, number>()
+  for (const cl of clearsRes.rows) {
+    clearedAtByConv.set(cl.conversationId, new Date(cl.clearedAt).getTime())
+  }
   const peerById = new Map(peers.map((peer) => [peer.id, peer]))
   const onlineCutoff = now.getTime() - ONLINE_WINDOW_MS
   const onlinePeerIds = new Set<string>()
@@ -74,6 +84,8 @@ export async function getInboxData(): Promise<InboxChat[]> {
   }
   const lastByConversation = new Map<string, (typeof recentMessages)[number]>()
   for (const message of recentMessages) {
+    const clearedMs = clearedAtByConv.get(message.conversationId)
+    if (clearedMs && new Date(message.createdAt).getTime() <= clearedMs) continue
     if (!lastByConversation.has(message.conversationId)) lastByConversation.set(message.conversationId, message)
   }
 
@@ -108,6 +120,13 @@ export async function getMessages(conversationId: string): Promise<ChatMessage[]
     .limit(1)
   if (!conversation) throw new Error('Conversation not found')
 
+  await ensureFeatureTables()
+  const clearRow = await pool.query<{ clearedAt: Date }>(
+    `SELECT "clearedAt" FROM "conversation_clears" WHERE "userId" = $1 AND "conversationId" = $2 LIMIT 1`,
+    [currentUser.id, conversationId],
+  )
+  const clearedAt = clearRow.rows[0]?.clearedAt ? new Date(clearRow.rows[0].clearedAt) : null
+
   await db.update(messages).set({ readAt: new Date() }).where(and(
     eq(messages.conversationId, conversationId),
     ne(messages.senderId, currentUser.id),
@@ -127,7 +146,11 @@ export async function getMessages(conversationId: string): Promise<ChatMessage[]
   })
     .from(messages)
     .leftJoin(attachments, eq(messages.attachmentId, attachments.id))
-    .where(eq(messages.conversationId, conversationId))
+    .where(
+      clearedAt
+        ? and(eq(messages.conversationId, conversationId), gt(messages.createdAt, clearedAt))
+        : eq(messages.conversationId, conversationId),
+    )
     .orderBy(desc(messages.createdAt))
     .limit(100)
   return rows.reverse().map((row) => ({
@@ -318,5 +341,12 @@ export async function clearConversationMessages(conversationId: string): Promise
     or(eq(conversations.participantOneId, currentUser.id), eq(conversations.participantTwoId, currentUser.id)),
   )).limit(1)
   if (!conversation) throw new Error('Percakapan tidak ditemukan.')
-  await db.delete(messages).where(eq(messages.conversationId, conversationId))
+  await ensureFeatureTables()
+  await pool.query(
+    `INSERT INTO "conversation_clears" ("userId", "conversationId", "clearedAt")
+     VALUES ($1, $2, NOW())
+     ON CONFLICT ("userId", "conversationId")
+     DO UPDATE SET "clearedAt" = NOW()`,
+    [currentUser.id, conversationId],
+  )
 }

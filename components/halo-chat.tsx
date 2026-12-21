@@ -490,7 +490,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
 
   async function handleClearAllMessages() {
     if (!activeChat) return
-    if (!window.confirm(`Hapus semua riwayat pesan dengan ${activeChat.peerName}?`)) return
+    if (!window.confirm(`Hapus riwayat pesan (hanya untuk saya) dengan ${activeChat.peerName}?`)) return
     try {
       await clearConversationMessages(activeChat.id)
       await Promise.all([mutateMessages(), mutateChats()])
@@ -721,7 +721,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
             <div className="chat-header-actions">
               <button className="icon-button" aria-label={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} title={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} onClick={async () => { const res = await toggleMuteThread('conversation', activeChat.id); await mutateMuted(); setNotice(res.muted ? 'Percakapan disenyapkan.' : 'Notifikasi percakapan diaktifkan.') }}>{activeMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
               <button type="button" className="icon-button" onClick={() => setShowGiftModal(true)} aria-label="Kirim gift" title="Kirim Gift"><Gift size={18} /></button>
-              <button type="button" className="icon-button" onClick={() => void handleClearAllMessages()} aria-label="Hapus semua riwayat pesan" title="Hapus semua riwayat pesan"><Trash2 size={17} /></button>
+              <button type="button" className="icon-button" onClick={() => void handleClearAllMessages()} aria-label="Hapus riwayat pesan (hanya untuk saya)" title="Hapus riwayat pesan (hanya untuk saya)"><Trash2 size={17} /></button>
             </div>
           </header>
           <AdBanner placement="personal" />

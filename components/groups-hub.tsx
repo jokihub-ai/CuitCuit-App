@@ -440,8 +440,8 @@ export function GroupsHub({ user, initialGroups }: Props) {
                 <button
                   type="button"
                   className="icon-button"
-                  aria-label="Hapus semua riwayat pesan grup"
-                  title="Hapus semua riwayat pesan grup"
+                  aria-label="Hapus riwayat pesan grup (hanya untuk saya)"
+                  title="Hapus riwayat pesan grup (hanya untuk saya)"
                   onClick={async () => {
                     if (!window.confirm(`Hapus semua riwayat pesan di grup ${activeGroup.name}?`)) return
                     try {

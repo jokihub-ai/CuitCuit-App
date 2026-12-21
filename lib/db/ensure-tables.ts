@@ -236,6 +236,20 @@ CREATE TABLE IF NOT EXISTS "video_ads" (
   "createdAt" timestamp DEFAULT now() NOT NULL
 );
 CREATE INDEX IF NOT EXISTS "video_ads_status_idx" ON "video_ads" ("status", "createdAt");
+
+CREATE TABLE IF NOT EXISTS "conversation_clears" (
+  "userId" text NOT NULL,
+  "conversationId" text NOT NULL,
+  "clearedAt" timestamp DEFAULT now() NOT NULL,
+  CONSTRAINT "conversation_clears_pk" PRIMARY KEY("userId", "conversationId")
+);
+
+CREATE TABLE IF NOT EXISTS "group_clears" (
+  "userId" text NOT NULL,
+  "groupId" text NOT NULL,
+  "clearedAt" timestamp DEFAULT now() NOT NULL,
+  CONSTRAINT "group_clears_pk" PRIMARY KEY("userId", "groupId")
+);
 `
 
 export function ensureFeatureTables(): Promise<void> {

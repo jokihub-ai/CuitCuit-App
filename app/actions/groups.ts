@@ -1,11 +1,11 @@
 'use server'
 
 import { auth } from '@/lib/auth'
-import { db } from '@/lib/db'
+import { db, pool } from '@/lib/db'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
 import { getActivePromotedEntityIds } from '@/app/actions/promotions'
 import { attachments, chatGroupMembers, chatGroups, entityInvitations, groupMessages, users } from '@/lib/db/schema'
-import { and, desc, eq, ilike, inArray, ne } from 'drizzle-orm'
+import { and, desc, eq, gt, ilike, inArray, ne } from 'drizzle-orm'
 import { headers } from 'next/headers'
 
 async function requireUser() {
@@ -120,6 +120,13 @@ export async function getGroupMessages(groupId: string): Promise<GroupMessage[]>
     eq(chatGroupMembers.groupId, groupId), eq(chatGroupMembers.userId, user.id),
   )).limit(1)
   if (!membership) throw new Error('Group not found')
+  await ensureFeatureTables()
+  const clearRow = await pool.query<{ clearedAt: Date }>(
+    `SELECT "clearedAt" FROM "group_clears" WHERE "userId" = $1 AND "groupId" = $2 LIMIT 1`,
+    [user.id, groupId],
+  )
+  const clearedAt = clearRow.rows[0]?.clearedAt ? new Date(clearRow.rows[0].clearedAt) : null
+
   await db.update(groupMessages).set({ readAt: new Date() }).where(and(
     eq(groupMessages.groupId, groupId), ne(groupMessages.senderId, user.id),
   ))
@@ -141,7 +148,11 @@ export async function getGroupMessages(groupId: string): Promise<GroupMessage[]>
     .from(groupMessages)
     .innerJoin(users, eq(groupMessages.senderId, users.id))
     .leftJoin(attachments, eq(groupMessages.attachmentId, attachments.id))
-    .where(eq(groupMessages.groupId, groupId))
+    .where(
+      clearedAt
+        ? and(eq(groupMessages.groupId, groupId), gt(groupMessages.createdAt, clearedAt))
+        : eq(groupMessages.groupId, groupId),
+    )
     .orderBy(desc(groupMessages.createdAt))
     .limit(100)
   const ordered = rows.reverse()
@@ -350,9 +361,15 @@ export async function clearGroupMessages(groupId: string): Promise<void> {
   const [group] = await db.select({ id: chatGroups.id, ownerId: chatGroups.ownerId }).from(chatGroups).where(eq(chatGroups.id, groupId)).limit(1)
   if (!group) throw new Error('Grup tidak ditemukan.')
   const [member] = await db.select({ role: chatGroupMembers.role }).from(chatGroupMembers).where(and(eq(chatGroupMembers.groupId, groupId), eq(chatGroupMembers.userId, currentUser.id))).limit(1)
-  const allowed = group.ownerId === currentUser.id || member?.role === 'owner' || member?.role === 'admin' || member?.role === 'moderator'
-  if (!allowed) throw new Error('Hanya admin atau moderator yang dapat menghapus semua riwayat pesan grup.')
-  await db.delete(groupMessages).where(eq(groupMessages.groupId, groupId))
+  if (!member && group.ownerId !== currentUser.id) throw new Error('Anda bukan anggota grup ini.')
+  await ensureFeatureTables()
+  await pool.query(
+    `INSERT INTO "group_clears" ("userId", "groupId", "clearedAt")
+     VALUES ($1, $2, NOW())
+     ON CONFLICT ("userId", "groupId")
+     DO UPDATE SET "clearedAt" = NOW()`,
+    [currentUser.id, groupId],
+  )
 }
 
 export async function editGroupMessage(messageId: string, newBody: string): Promise<void> {
