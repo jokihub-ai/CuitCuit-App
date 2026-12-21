@@ -19,15 +19,15 @@ const DURATIONS = [
   { days: 30, label: '30 Hari (1 Bulan)' },
 ]
 
-function rupiah(n: number) {
-  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
+function koin(n: number) {
+  return `${Math.round(n).toLocaleString('id-ID')} Koin`
 }
 
 const STATUS_LABELS: Record<AdminPromotionItem['status'], string> = {
   pending: 'Menunggu Persetujuan',
   active: 'Aktif Tayang',
   paused: 'Dijeda',
-  rejected: 'Ditolak (Saldo Kembali)',
+  rejected: 'Ditolak (Koin Kembali)',
 }
 
 export function AdminPromoPanel() {
@@ -103,7 +103,7 @@ export function AdminPromoPanel() {
       } else {
         setMsg(
           action === 'reject'
-            ? 'Iklan ditolak dan saldo dikembalikan ke pemilik.'
+            ? 'Iklan ditolak dan koin dikembalikan ke pemilik.'
             : action === 'approve'
               ? 'Iklan disetujui dan langsung tayang.'
               : action === 'pause'
@@ -146,7 +146,7 @@ export function AdminPromoPanel() {
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
           <label>
-            Tarif per Hari (Rp)
+            Tarif per Hari (Koin)
             <input type="number" min={0} value={dailyCost} onChange={(e) => setDailyCost(e.target.value)} />
           </label>
           <label>
@@ -185,10 +185,10 @@ export function AdminPromoPanel() {
                     <td style={{ padding: '6px 8px' }}>
                       {info.pct > 0 && info.gross > 0 && (
                         <span style={{ textDecoration: 'line-through', color: '#64748b', marginRight: 6, fontSize: 12 }}>
-                          {rupiah(info.gross)}
+                          {koin(info.gross)}
                         </span>
                       )}
-                      <strong>{info.finalCost === 0 ? 'Gratis' : rupiah(info.finalCost)}</strong>
+                      <strong>{info.finalCost === 0 ? 'Gratis' : koin(info.finalCost)}</strong>
                     </td>
                   </tr>
                 )
@@ -215,7 +215,7 @@ export function AdminPromoPanel() {
                     [{item.entityType === 'page' ? 'Halaman' : 'Grup'}] {item.title}
                   </strong>
                   <div className="hc-muted">
-                    {item.durationDays} hari · {rupiah(item.cost)} · <strong>{STATUS_LABELS[item.status]}</strong>
+                    {item.durationDays} hari · {koin(item.cost)} · <strong>{STATUS_LABELS[item.status]}</strong>
                   </div>
                 </div>
                 <div className="hc-row-actions">

@@ -145,6 +145,7 @@ ALTER TABLE "text_ads" ADD COLUMN IF NOT EXISTS "cost" integer DEFAULT 0 NOT NUL
 ALTER TABLE "text_ads" ADD COLUMN IF NOT EXISTS "durationDays" integer DEFAULT 1 NOT NULL;
 ALTER TABLE "text_ads" ADD COLUMN IF NOT EXISTS "targetImpressions" integer DEFAULT 1000 NOT NULL;
 ALTER TABLE "text_ads" ADD COLUMN IF NOT EXISTS "impressions" integer DEFAULT 0 NOT NULL;
+ALTER TABLE "text_ads" ADD COLUMN IF NOT EXISTS "editCount" integer DEFAULT 0 NOT NULL;
 ALTER TABLE "text_ads" ADD COLUMN IF NOT EXISTS "approvedAt" timestamp;
 ALTER TABLE "text_ads" ADD COLUMN IF NOT EXISTS "expiresAt" timestamp;
 ALTER TABLE "text_ads" ALTER COLUMN "status" SET DEFAULT 'pending';

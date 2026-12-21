@@ -855,6 +855,7 @@ export type TextAdItem = {
   durationDays: number
   targetImpressions: number
   impressions: number
+  editCount: number
   approvedAt: Date | null
   expiresAt: Date | null
   status: string
@@ -1056,12 +1057,8 @@ export async function createTextAd(input: {
 
     if (chargedCost > 0) {
       if (!wallet || wallet.coinBalance < chargedCost) {
-        const formatted = new Intl.NumberFormat('id-ID', {
-          style: 'currency',
-          currency: 'IDR',
-          maximumFractionDigits: 0,
-        }).format(chargedCost)
-        throw new Error(`Saldo tidak mencukupi untuk paket ${durationDays} hari (biaya ${formatted}). Silakan deposit terlebih dahulu.`)
+        const formatted = `${chargedCost.toLocaleString('id-ID')} Koin`
+        throw new Error(`Saldo koin tidak mencukupi untuk paket ${durationDays} hari (biaya ${formatted}). Silakan top up koin di menu Dompet terlebih dahulu.`)
       }
 
       await tx
@@ -1135,6 +1132,59 @@ export async function reviewTextAd(adId: string, decision: 'approve' | 'reject')
     }
   })
   return { ok: true }
+}
+
+export async function updateMyTextAd(input: {
+  adId: string
+  title: string
+  body: string
+  targetUrl?: string
+  placement: 'personal' | 'group' | 'fanspage' | 'all'
+}) {
+  const user = await requireUser()
+  const title = input.title.trim().slice(0, 80)
+  const body = input.body.trim().slice(0, 220)
+  if (!title || !body) throw new Error('Judul dan isi iklan wajib diisi.')
+
+  let safeUrl = ''
+  if (input.targetUrl?.trim()) {
+    const raw = input.targetUrl.trim()
+    if (raw.startsWith('https://') || raw.startsWith('http://')) {
+      safeUrl = raw.slice(0, 300)
+    } else {
+      throw new Error('URL tautan harus diawali http:// atau https://')
+    }
+  }
+
+  const placement = ['personal', 'group', 'fanspage', 'all'].includes(input.placement)
+    ? input.placement
+    : 'all'
+
+  const [ad] = await db.select().from(textAds).where(eq(textAds.id, input.adId))
+  if (!ad || ad.ownerId !== user.id) throw new Error('Iklan tidak ditemukan.')
+  if (ad.status === 'rejected') throw new Error('Iklan yang ditolak tidak dapat diedit.')
+  if (ad.status === 'completed') throw new Error('Iklan yang sudah selesai tidak dapat diedit.')
+  if ((ad.editCount ?? 0) >= 3) {
+    throw new Error('Batas edit iklan (3x) sudah tercapai.')
+  }
+
+  const [updated] = await db
+    .update(textAds)
+    .set({
+      title,
+      body,
+      targetUrl: safeUrl,
+      placement,
+      editCount: sql`${textAds.editCount} + 1`,
+    })
+    .where(and(eq(textAds.id, ad.id), eq(textAds.ownerId, user.id), sql`${textAds.editCount} < 3`))
+    .returning({ editCount: textAds.editCount })
+
+  if (!updated) {
+    throw new Error('Batas edit iklan (3x) sudah tercapai.')
+  }
+
+  return { ok: true, editCount: updated.editCount }
 }
 
 export async function toggleAdStatus(adId: string) {

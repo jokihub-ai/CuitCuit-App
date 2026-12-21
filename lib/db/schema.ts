@@ -290,6 +290,7 @@ export const textAds = pgTable('text_ads', {
   durationDays: integer('durationDays').notNull().default(1),
   targetImpressions: integer('targetImpressions').notNull().default(1000),
   impressions: integer('impressions').notNull().default(0),
+  editCount: integer('editCount').notNull().default(0),
   approvedAt: timestamp('approvedAt'),
   expiresAt: timestamp('expiresAt'),
   status: text('status').notNull().default('pending'), // 'pending' | 'active' | 'paused' | 'rejected' | 'completed'

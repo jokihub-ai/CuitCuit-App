@@ -142,7 +142,7 @@ export function AdminHub({
       if (res.adTargetPerDay !== undefined) setAdTargetPerDay(String(res.adTargetPerDay))
       if (res.adDiscounts && Object.keys(res.adDiscounts).length > 0) setAdDiscounts(res.adDiscounts)
       await refresh()
-      setMsg(`Paket iklan & diskon diperbarui: ${rupiah(res.adCost)} / hari · target ${(res.adTargetPerDay ?? Number(adTargetPerDay)).toLocaleString('id-ID')} tayangan / hari.`)
+      setMsg(`Paket iklan & diskon diperbarui: ${res.adCost.toLocaleString('id-ID')} Koin / hari · target ${(res.adTargetPerDay ?? Number(adTargetPerDay)).toLocaleString('id-ID')} tayangan / hari.`)
     } catch {
       setMsg('Gagal memperbarui biaya iklan.')
     } finally {

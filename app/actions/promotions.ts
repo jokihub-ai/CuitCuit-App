@@ -424,7 +424,7 @@ export async function promoteEntity(input: {
       if (balance < plan.cost) {
         return {
           ok: false as const,
-          error: `Saldo tidak mencukupi (butuh ${plan.cost.toLocaleString('id-ID')} Koin, saldo koin Anda ${balance.toLocaleString('id-ID')} Koin). Silakan deposit di menu Dompet.`,
+          error: `Saldo tidak mencukupi (butuh ${plan.cost.toLocaleString('id-ID')} Koin, saldo koin Anda ${balance.toLocaleString('id-ID')} Koin). Silakan top up koin di menu Dompet.`,
         }
       }
 
