@@ -4,9 +4,9 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type T
 import useSWR from 'swr'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft, Check, CheckCheck, Copy, Download, ExternalLink, FileArchive, FileCode2, FileSpreadsheet,
+  ArrowLeft, Ban, Check, CheckCheck, Copy, Download, ExternalLink, FileArchive, FileCode2, FileSpreadsheet,
   FileText, Film, Gift, Image as ImageIcon, Mail, Maximize2, MessageCircle, Music,
-  Paperclip, Pencil, Phone, Plus, Reply, Search, Send, Share2, Trash2, Video, Volume2, VolumeX, X,
+  Paperclip, Pencil, Phone, Plus, Reply, Search, Send, Share2, Trash2, User, Video, Volume2, VolumeX, X,
 } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
 import { AppRail } from '@/components/app-rail'
@@ -24,7 +24,7 @@ import {
   ATTACHMENT_ACCEPT, MAX_ATTACHMENT_SIZE, formatFileSize, getAttachmentCategory, getAttachmentLabel,
 } from '@/lib/attachment-utils'
 import {
-  clearConversationMessages, deleteMessage, editMessage, getInboxData, getMessages, searchPeople, sendMessage, startConversation,
+  clearConversationMessages, deleteMessage, editMessage, getBlockedUserIds, getInboxData, getMessages, searchPeople, sendMessage, startConversation, toggleBlockUser,
   type ChatMessage, type InboxChat,
 } from '@/app/actions/chat'
 
@@ -146,6 +146,10 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
   const { startSingleCall } = useActiveCall()
   const [showGiftModal, setShowGiftModal] = useState(false)
   const [profileUserId, setProfileUserId] = useState<string | null>(null)
+  const [actionChat, setActionChat] = useState<InboxChat | null>(null)
+  const chatLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const chatLongPressTriggeredRef = useRef(false)
+  const { data: blockedIds = [], mutate: mutateBlocked } = useSWR<string[]>('blocked-users', getBlockedUserIds)
   const [showAttachMenu, setShowAttachMenu] = useState(false)
   const [fileAccept, setFileAccept] = useState(ATTACHMENT_ACCEPT)
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null)
@@ -251,6 +255,29 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
 
   function handleMessageTouchEnd() {
     clearLongPress()
+  }
+
+  function clearChatLongPress() {
+    if (chatLongPressTimerRef.current) {
+      clearTimeout(chatLongPressTimerRef.current)
+      chatLongPressTimerRef.current = null
+    }
+  }
+
+  function handleChatTouchStart(chat: InboxChat) {
+    chatLongPressTriggeredRef.current = false
+    clearChatLongPress()
+    chatLongPressTimerRef.current = setTimeout(() => {
+      chatLongPressTriggeredRef.current = true
+      setActionChat(chat)
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(20)
+      }
+    }, 450)
+  }
+
+  function handleChatTouchEnd() {
+    clearChatLongPress()
   }
 
   function pickFileType(accept: string) {
@@ -701,9 +728,31 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
               {people.map((person) => <button key={person.id} className="person-result" onClick={() => void openPerson(person)}><Avatar name={person.name} image={person.image} /><span className="person-copy"><strong>{person.name}</strong><small>Anggota Cuit Cuit</small></span><Plus size={17} /></button>)}
             </div>
           ) : chats.length ? chats.map((chat) => (
-            <button key={chat.id} className={`conversation-row ${activeId === chat.id ? 'conversation-selected' : ''}`} onClick={() => { setActiveId(chat.id); setNotice(''); setReplyTo(null); setActionMessageId(null) }}>
+            <button
+              key={chat.id}
+              type="button"
+              className={`conversation-row ${activeId === chat.id ? 'conversation-selected' : ''}`}
+              onClick={() => {
+                if (chatLongPressTriggeredRef.current) {
+                  chatLongPressTriggeredRef.current = false
+                  return
+                }
+                setActiveId(chat.id)
+                setNotice('')
+                setReplyTo(null)
+                setActionMessageId(null)
+              }}
+              onTouchStart={() => handleChatTouchStart(chat)}
+              onTouchEnd={handleChatTouchEnd}
+              onTouchMove={clearChatLongPress}
+              onTouchCancel={clearChatLongPress}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                setActionChat(chat)
+              }}
+            >
               <Avatar name={chat.peerName} image={chat.peerImage} online={chat.peerOnline} />
-              <span className="conversation-copy"><span className="conversation-top"><strong>{chat.peerName}{mutedIds.includes(chat.id) && <VolumeX size={12} style={{ marginLeft: 5, verticalAlign: '-1px', opacity: .65 }} />}</strong><time>{chat.lastMessage ? formatTime(chat.lastMessage.createdAt) : ''}</time></span><span className="conversation-bottom"><span>{chat.lastMessage?.body ?? 'Mulai percakapan baru'}</span>{chat.lastMessage?.senderId === user.id && <MessageTick readAt={chat.lastMessage.readAt} peerOnline={chat.peerOnline} size={15} className="message-status" />}</span></span>
+              <span className="conversation-copy"><span className="conversation-top"><strong>{chat.peerName}{mutedIds.includes(chat.id) && <VolumeX size={12} style={{ marginLeft: 5, verticalAlign: '-1px', opacity: .65 }} />}{blockedIds.includes(chat.peerId) && <Ban size={12} style={{ marginLeft: 5, verticalAlign: '-1px', color: '#dc2626' }} />}</strong><time>{chat.lastMessage ? formatTime(chat.lastMessage.createdAt) : ''}</time></span><span className="conversation-bottom"><span>{chat.lastMessage?.body ?? 'Mulai percakapan baru'}</span>{chat.lastMessage?.senderId === user.id && <MessageTick readAt={chat.lastMessage.readAt} peerOnline={chat.peerOnline} size={15} className="message-status" />}</span></span>
             </button>
           )) : (
             <div className="inbox-empty"><span className="empty-icon"><MessageCircle size={21} /></span><strong>Masih sepi di sini</strong><p>Cari email atau nomor HP teman di atas untuk memulai percakapan pertamamu.</p></div>
@@ -1079,6 +1128,100 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
           }}
         />
       )}
+      {actionChat && (() => {
+        const isMuted = mutedIds.includes(actionChat.id)
+        const isBlocked = blockedIds.includes(actionChat.peerId)
+        return (
+          <div className="msg-action-backdrop" role="dialog" aria-modal="true" aria-label={`Aksi untuk ${actionChat.peerName}`} onClick={() => setActionChat(null)}>
+            <div className="msg-action-sheet" onClick={(e) => e.stopPropagation()}>
+              <div className="msg-action-preview" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Avatar name={actionChat.peerName} image={actionChat.peerImage} small online={actionChat.peerOnline} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <strong>{actionChat.peerName}</strong>
+                  <span style={{ display: 'block', fontSize: 11, opacity: 0.75 }}>
+                    {actionChat.peerOnline ? 'Sedang aktif' : 'Tidak aktif'}
+                    {isMuted ? ' · Disenyapkan' : ''}
+                    {isBlocked ? ' · Diblokir' : ''}
+                  </span>
+                </div>
+              </div>
+              <div className="msg-action-list">
+                <button
+                  type="button"
+                  className="msg-action-item"
+                  onClick={() => {
+                    const pid = actionChat.peerId
+                    setActionChat(null)
+                    setProfileUserId(pid)
+                  }}
+                >
+                  <User size={16} /> <span>Profil Publik</span>
+                </button>
+                <button
+                  type="button"
+                  className="msg-action-item"
+                  onClick={async () => {
+                    const cid = actionChat.id
+                    const pname = actionChat.peerName
+                    setActionChat(null)
+                    try {
+                      const res = await toggleMuteThread('conversation', cid)
+                      await mutateMuted()
+                      setNotice(res.muted ? `Obrolan dengan ${pname} disenyapkan.` : `Notifikasi obrolan dengan ${pname} diaktifkan.`)
+                    } catch {
+                      setNotice('Gagal mengubah status silent.')
+                    }
+                  }}
+                >
+                  {isMuted ? <Volume2 size={16} /> : <VolumeX size={16} />} <span>{isMuted ? 'Aktifkan Suara' : 'Silent'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="msg-action-item is-danger"
+                  onClick={async () => {
+                    const cid = actionChat.id
+                    const pname = actionChat.peerName
+                    setActionChat(null)
+                    if (!window.confirm(`Hapus riwayat pesan dengan ${pname} hanya untuk Anda?`)) return
+                    try {
+                      await clearConversationMessages(cid)
+                      if (activeId === cid) await mutateMessages([], false)
+                      await mutateChats()
+                      setNotice(`Riwayat pesan dengan ${pname} dihapus untuk akun Anda.`)
+                    } catch {
+                      setNotice('Gagal menghapus riwayat pesan.')
+                    }
+                  }}
+                >
+                  <Trash2 size={16} /> <span>Hapus</span>
+                </button>
+                <button
+                  type="button"
+                  className="msg-action-item is-danger"
+                  onClick={async () => {
+                    const pid = actionChat.peerId
+                    const pname = actionChat.peerName
+                    setActionChat(null)
+                    try {
+                      const res = await toggleBlockUser(pid)
+                      await mutateBlocked()
+                      setNotice(res.blocked ? `${pname} telah diblokir.` : `Blokir ${pname} telah dibuka.`)
+                    } catch {
+                      setNotice('Gagal memperbarui status blokir.')
+                    }
+                  }}
+                >
+                  <Ban size={16} /> <span>{isBlocked ? 'Buka Blokir' : 'Blokir'}</span>
+                </button>
+                <button type="button" className="msg-action-item msg-action-cancel" onClick={() => setActionChat(null)}>
+                  <X size={16} /> <span>Batal</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
       {profileUserId && (
         <PublicProfileModal
           userId={profileUserId}

@@ -350,3 +350,37 @@ export async function clearConversationMessages(conversationId: string): Promise
     [currentUser.id, conversationId],
   )
 }
+
+export async function getBlockedUserIds(): Promise<string[]> {
+  const currentUser = await requireUser()
+  await ensureFeatureTables()
+  const res = await pool.query<{ blockedId: string }>(
+    `SELECT "blockedId" FROM "blocked_users" WHERE "blockerId" = $1`,
+    [currentUser.id],
+  )
+  return res.rows.map((r) => r.blockedId)
+}
+
+export async function toggleBlockUser(targetUserId: string): Promise<{ blocked: boolean }> {
+  const currentUser = await requireUser()
+  if (typeof targetUserId !== 'string' || !targetUserId || targetUserId === currentUser.id) {
+    throw new Error('Pengguna tidak valid.')
+  }
+  await ensureFeatureTables()
+  const existing = await pool.query<{ blockedId: string }>(
+    `SELECT "blockedId" FROM "blocked_users" WHERE "blockerId" = $1 AND "blockedId" = $2 LIMIT 1`,
+    [currentUser.id, targetUserId],
+  )
+  if (existing.rows.length > 0) {
+    await pool.query(
+      `DELETE FROM "blocked_users" WHERE "blockerId" = $1 AND "blockedId" = $2`,
+      [currentUser.id, targetUserId],
+    )
+    return { blocked: false }
+  }
+  await pool.query(
+    `INSERT INTO "blocked_users" ("blockerId", "blockedId") VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+    [currentUser.id, targetUserId],
+  )
+  return { blocked: true }
+}
