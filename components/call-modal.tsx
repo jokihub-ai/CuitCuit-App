@@ -170,17 +170,6 @@ export function CallModal({
     reader.readAsDataURL(file)
   }
 
-  const voiceCardStyle = callType !== 'video'
-    ? voiceWallpaper.mode === 'image' && voiceWallpaper.imageDataUrl
-      ? {
-          backgroundImage: `linear-gradient(180deg, rgba(10, 18, 28, 0.35) 0%, rgba(10, 18, 28, 0.58) 100%), url(${voiceWallpaper.imageDataUrl})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-        }
-      : {
-          background: `linear-gradient(160deg, ${voiceWallpaper.colorA} 0%, ${voiceWallpaper.colorB} 100%)`,
-        }
-    : undefined
 
   const localVideoRef = useRef<HTMLVideoElement>(null)
   const remoteVideoRef = useRef<HTMLVideoElement>(null)
@@ -215,6 +204,17 @@ export function CallModal({
   }, [connected])
 
   const isVideo = currentType === 'video'
+  const voiceCardStyle = !isVideo
+    ? voiceWallpaper.mode === 'image' && voiceWallpaper.imageDataUrl
+      ? {
+          backgroundImage: `linear-gradient(180deg, rgba(10, 18, 28, 0.35) 0%, rgba(10, 18, 28, 0.58) 100%), url(${voiceWallpaper.imageDataUrl})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }
+      : {
+          background: `linear-gradient(160deg, ${voiceWallpaper.colorA} 0%, ${voiceWallpaper.colorB} 100%)`,
+        }
+    : undefined
 
   const stopTracks = useCallback((stream: MediaStream | null) => {
     stream?.getTracks().forEach((t) => {
