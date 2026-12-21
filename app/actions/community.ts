@@ -416,3 +416,26 @@ export async function getPageByShareToken(token: string) {
     })),
   }
 }
+
+export async function editCommunityPost(postId: string, newBody: string): Promise<void> {
+  const currentUser = await requireUser()
+  const cleanBody = typeof newBody === 'string' ? newBody.trim() : ''
+  if (!cleanBody || cleanBody.length > 2000) throw new Error('Isi postingan harus 1–2000 karakter.')
+  const [existing] = await db.select({ id: posts.id, authorId: posts.authorId }).from(posts).where(eq(posts.id, postId)).limit(1)
+  if (!existing) throw new Error('Postingan tidak ditemukan.')
+  if (existing.authorId !== currentUser.id) throw new Error('Hanya penulis yang dapat mengedit postingan ini.')
+  await db.update(posts).set({ body: cleanBody }).where(eq(posts.id, postId))
+}
+
+export async function deleteCommunityPost(postId: string): Promise<void> {
+  const currentUser = await requireUser()
+  const [existing] = await db.select({ id: posts.id, authorId: posts.authorId, pageId: posts.pageId }).from(posts).where(eq(posts.id, postId)).limit(1)
+  if (!existing) throw new Error('Postingan tidak ditemukan.')
+  let allowed = existing.authorId === currentUser.id
+  if (!allowed && existing.pageId) {
+    const [page] = await db.select({ ownerId: communityPages.ownerId }).from(communityPages).where(eq(communityPages.id, existing.pageId)).limit(1)
+    if (page?.ownerId === currentUser.id) allowed = true
+  }
+  if (!allowed) throw new Error('Anda tidak memiliki izin menghapus postingan ini.')
+  await db.delete(posts).where(eq(posts.id, postId))
+}

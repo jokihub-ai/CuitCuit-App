@@ -319,6 +319,36 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
     }
   }
 
+  function jumpToMessageById(targetId: string) {
+    const el = document.getElementById(`msg-${targetId}`)
+    if (!el) {
+      setNotice('Pesan tujuan tidak ditemukan di riwayat saat ini.')
+      return
+    }
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    el.classList.remove('message-highlight-flash')
+    void el.getBoundingClientRect()
+    el.classList.add('message-highlight-flash')
+    window.setTimeout(() => el.classList.remove('message-highlight-flash'), 1700)
+  }
+
+  function findQuotedMessageId(quoteSender: string, quoteText: string, beforeIndex: number): string | null {
+    const cleanQuote = quoteText.replace(/…$/, '').trim().toLowerCase()
+    for (let i = beforeIndex - 1; i >= 0; i--) {
+      const m = messages[i]
+      const parsed = parseReplyPrefix(m.body)
+      const plain = (parsed ? parsed.text : m.body).replace(/\s+/g, ' ').trim().toLowerCase()
+      const fileLabel = (m.attachment?.filename ? `lampiran: ${m.attachment.filename}` : '').toLowerCase()
+      if (
+        (cleanQuote && (plain.startsWith(cleanQuote) || plain.includes(cleanQuote) || fileLabel.includes(cleanQuote))) ||
+        (quoteSender && m.attachment && cleanQuote === m.attachment.filename.toLowerCase())
+      ) {
+        return m.id
+      }
+    }
+    return null
+  }
+
   function handleReplyAction(message: ChatMessage) {
     setReplyTo(message)
     setActionMessageId(null)
@@ -677,6 +707,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                   <div className={`message-line ${mine ? 'message-mine' : ''}`}>
                     {!mine && <Avatar name={activeChat.peerName} image={activeChat.peerImage} small />}
                     <div
+                      id={`msg-${message.id}`}
                       className={`message-bubble ${mine ? 'bubble-mine' : 'bubble-theirs'} ${isActionOpen ? 'bubble-selected' : ''}`}
                       onTouchStart={(e) => handleMessageTouchStart(message.id, e)}
                       onTouchEnd={handleMessageTouchEnd}
@@ -689,10 +720,20 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                     >
 
                       {parsedReply && (
-                        <div className="reply-quote-box">
+                        <button
+                          type="button"
+                          className="reply-quote-box is-clickable"
+                          title="Klik untuk menuju pesan tujuan"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            const targetId = findQuotedMessageId(parsedReply.quoteSender, parsedReply.quoteText, index)
+                            if (targetId) jumpToMessageById(targetId)
+                            else setNotice('Pesan tujuan tidak ditemukan di riwayat saat ini.')
+                          }}
+                        >
                           <strong>{parsedReply.quoteSender}</strong>
                           <span>{parsedReply.quoteText}</span>
-                        </div>
+                        </button>
                       )}
                       {displayBody && <p>{displayBody}</p>}
                       {(() => {

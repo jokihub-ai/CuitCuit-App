@@ -3,10 +3,12 @@
 import Link from 'next/link'
 import { useRef, useState, type FormEvent } from 'react'
 import useSWR from 'swr'
-import { ArrowLeft, Check, Gift, Globe2, Heart, ImagePlus, Lock, MessageCircle, Pin, Plus, Search, Send, Settings, Share2, SmilePlus, UserPlus, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Download, Gift, Globe2, Heart, ImagePlus, Lock, MessageCircle, Pencil, Pin, Plus, Trash2, Search, Send, Settings, Share2, SmilePlus, UserPlus, Users, X } from 'lucide-react'
 import {
   createCommunityPage,
   createPost,
+  deleteCommunityPost,
+  editCommunityPost,
   followCommunityPage,
   getCommunityData,
   searchPagesByName,
@@ -25,6 +27,8 @@ import {
 import { AppRail } from '@/components/app-rail'
 import { AdBanner } from '@/components/ad-banner'
 import { uploadAttachment } from '@/lib/upload-client'
+import { LinkPreviewCard, extractFirstUrl } from '@/components/link-preview-card'
+import { ATTACHMENT_ACCEPT, formatFileSize, getAttachmentCategory, getAttachmentLabel } from '@/lib/attachment-utils'
 import { getPinnedState, setPinnedItem, type PinnedState } from '@/app/actions/pins'
 import { PublicProfileModal } from '@/components/public-profile-modal'
 import { GroupGiftModal } from '@/components/group-gift-modal'
@@ -59,6 +63,8 @@ function PostCard({
   const [pickerOpen, setPickerOpen] = useState(false)
   const [reacting, setReacting] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [editBody, setEditBody] = useState(post.body)
   const displayAvatar = post.pageId ? post.pageAvatarUrl : post.authorImage
 
   async function handleReaction(emoji: string) {
@@ -130,22 +136,58 @@ ${shareUrl}`).catch(() => undefined)
           </span>
         </div>
       </div>
-      {post.body && <p className="post-body">{post.body}</p>}
-      {post.attachment && (
-        <div className="post-media">
-          {post.attachment.contentType.startsWith('image/') ? (
-            <img src={`/api/file?id=${encodeURIComponent(post.attachment.id)}`} alt={post.attachment.filename} />
-          ) : (
-            <a href={`/api/file?id=${encodeURIComponent(post.attachment.id)}`} target="_blank" rel="noreferrer" className="post-file">
-              <ImagePlus size={18} />
-              <span>
-                <strong>{post.attachment.filename}</strong>
-                <small>PDF · buka lampiran</small>
-              </span>
-            </a>
-          )}
-        </div>
+      {editing ? (
+        <form
+          className="msg-edit-form"
+          style={{ width: '100%', marginTop: 6 }}
+          onSubmit={async (e) => {
+            e.preventDefault()
+            if (!editBody.trim()) return
+            try {
+              await editCommunityPost(post.id, editBody.trim())
+              setEditing(false)
+              onNotify('Postingan diperbarui.')
+              onRefresh()
+            } catch (err) {
+              onNotify(err instanceof Error ? err.message : 'Gagal mengedit postingan.')
+            }
+          }}
+        >
+          <input type="text" value={editBody} onChange={(e) => setEditBody(e.target.value)} maxLength={2000} autoFocus />
+          <div className="msg-edit-actions">
+            <button type="button" className="hc-btn-small" onClick={() => { setEditing(false); setEditBody(post.body) }}>Batal</button>
+            <button type="submit" className="hc-btn-small is-primary" disabled={!editBody.trim()}>Simpan</button>
+          </div>
+        </form>
+      ) : (
+        <>
+          {post.body && <p className="post-body">{post.body}</p>}
+          {(() => {
+            const url = post.body ? extractFirstUrl(post.body) : null
+            return url ? <LinkPreviewCard url={url} compact /> : null
+          })()}
+        </>
       )}
+      {post.attachment && (() => {
+        const cat = getAttachmentCategory(post.attachment.contentType, post.attachment.filename)
+        const fileUrl = `/api/file?id=${encodeURIComponent(post.attachment.id)}`
+        return (
+          <div className="post-media">
+            {cat === 'image' && <img src={fileUrl} alt={post.attachment.filename} />}
+            {cat === 'video' && <video className="message-video" style={{ maxWidth: '100%', width: '100%' }} controls preload="metadata" src={fileUrl} />}
+            {cat === 'audio' && <audio controls preload="metadata" src={fileUrl} style={{ width: '100%', height: 38 }} />}
+            {!['image', 'video', 'audio'].includes(cat) && (
+              <a href={`${fileUrl}&download=1`} target="_blank" rel="noreferrer" className="post-file">
+                <Download size={18} />
+                <span>
+                  <strong>{post.attachment.filename}</strong>
+                  <small>{getAttachmentLabel(post.attachment.contentType, post.attachment.filename)} · {formatFileSize(post.attachment.byteSize)}</small>
+                </span>
+              </a>
+            )}
+          </div>
+        )
+      })()}
 
       {(post.reactions ?? []).length > 0 && (
         <div className="hc-reaction-chips">
@@ -201,6 +243,57 @@ ${shareUrl}`).catch(() => undefined)
             </div>
           )}
         </div>
+
+        <button
+          type="button"
+          className="hc-post-action-btn"
+          title="Salin postingan"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(post.body)
+              onNotify('Postingan disalin.')
+            } catch {
+              onNotify('Gagal menyalin.')
+            }
+          }}
+        >
+          <Copy size={14} />
+          <span>Salin</span>
+        </button>
+
+        {post.authorId === ownId && (
+          <button
+            type="button"
+            className="hc-post-action-btn"
+            title="Edit postingan"
+            onClick={() => { setEditBody(post.body); setEditing(true) }}
+          >
+            <Pencil size={14} />
+            <span>Edit</span>
+          </button>
+        )}
+
+        {post.authorId === ownId && (
+          <button
+            type="button"
+            className="hc-post-action-btn"
+            title="Hapus postingan"
+            style={{ color: '#dc2626' }}
+            onClick={async () => {
+              if (!window.confirm('Hapus postingan ini?')) return
+              try {
+                await deleteCommunityPost(post.id)
+                onNotify('Postingan dihapus.')
+                onRefresh()
+              } catch (err) {
+                onNotify(err instanceof Error ? err.message : 'Gagal menghapus postingan.')
+              }
+            }}
+          >
+            <Trash2 size={14} />
+            <span>Hapus</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -641,12 +734,20 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
 
         {notice && <p className="inline-notice" role="status">{notice}</p>}
 
+        {!focusedPage && (() => {
+          const url = extractFirstUrl(draft)
+          return url ? (
+            <div className="composer-link-preview-wrap">
+              <LinkPreviewCard url={url} />
+            </div>
+          ) : null
+        })()}
         {!focusedPage && (
           <form className="composer community-composer" onSubmit={(event) => void submitPost(event)}>
             <div className="composer-tools">
               <label className="composer-tool" aria-label="Lampiran postingan" title="Lampirkan gambar/file">
                 <ImagePlus size={19} />
-                <input ref={fileInputRef} type="file" className="file-input-hidden" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} />
+                <input ref={fileInputRef} type="file" className="file-input-hidden" accept={ATTACHMENT_ACCEPT} onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} />
               </label>
             </div>
             <textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={1} maxLength={2000} aria-label="Tulis postingan" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis postingan ke komunitas…'} />

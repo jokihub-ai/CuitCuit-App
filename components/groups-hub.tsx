@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import useSWR from 'swr'
 import {
   ArrowLeft, Check, CheckCheck, Gift, Globe2, MessageCircle, Paperclip, Plus,
-  Phone, Pin, Reply, Trash2, Search, Send, Settings, Share2, UserPlus, Users, Video, Volume2, VolumeX, X,
+  Copy, Download, ExternalLink, Maximize2, Pencil, Phone, Pin, Reply, Trash2, Search, Send, Settings, Share2, UserPlus, Users, Video, Volume2, VolumeX, X,
 } from 'lucide-react'
 import {
   createGroup,
@@ -30,7 +30,8 @@ import { AppRail } from '@/components/app-rail'
 import { AdBanner } from '@/components/ad-banner'
 import { getMutedIds, toggleMuteThread } from '@/app/actions/features'
 import { uploadAttachment } from '@/lib/upload-client'
-import { clearGroupMessages } from '@/app/actions/groups'
+import { clearGroupMessages, deleteGroupMessage, editGroupMessage } from '@/app/actions/groups'
+import { LinkPreviewCard, extractFirstUrl } from '@/components/link-preview-card'
 import { getPinnedState, setPinnedItem, type PinnedState } from '@/app/actions/pins'
 import { playBubbleSendSound } from '@/lib/sound-alerts'
 import { ATTACHMENT_ACCEPT, formatFileSize, getAttachmentCategory, getAttachmentLabel } from '@/lib/attachment-utils'
@@ -76,6 +77,16 @@ export function GroupsHub({ user, initialGroups }: Props) {
   const [showGiftModal, setShowGiftModal] = useState(false)
   const [groupProfileId, setGroupProfileId] = useState<string | null>(null)
   const [replyTo, setReplyTo] = useState<GroupMessage | null>(null)
+  const [actionMsgId, setActionMsgId] = useState<string | null>(null)
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null)
+  const [editDraft, setEditDraft] = useState('')
+  const [shareMsg, setShareMsg] = useState<GroupMessage | null>(null)
+  const [lightboxMsg, setLightboxMsg] = useState<GroupMessage | null>(null)
+  const [dismissedPreviewUrl, setDismissedPreviewUrl] = useState<string | null>(null)
+  const [composerHeight, setComposerHeight] = useState<number | null>(null)
+  const composerRef = useRef<HTMLTextAreaElement>(null)
+  const dragStartYRef = useRef<number | null>(null)
+  const dragStartHeightRef = useRef<number>(42)
   const { data: pinnedState = { itemId: null, canPin: false }, mutate: mutatePin } = useSWR<PinnedState>(
     activeGroupId ? ['group-pin', activeGroupId] : null,
     ([, gid]) => getPinnedState('group', gid as string),
@@ -272,6 +283,63 @@ export function GroupsHub({ user, initialGroups }: Props) {
 
   const showingGroupSearch = groupQuery.trim().length >= 2
 
+  function startGroupComposerResize(clientY: number) {
+    dragStartYRef.current = clientY
+    dragStartHeightRef.current = composerRef.current?.getBoundingClientRect().height ?? 42
+    const onMove = (event: PointerEvent) => {
+      if (dragStartYRef.current === null) return
+      const delta = dragStartYRef.current - event.clientY
+      const maxH = Math.min(Math.round(window.innerHeight * 0.55), 420)
+      setComposerHeight(Math.max(36, Math.min(maxH, Math.round(dragStartHeightRef.current + delta))))
+    }
+    const onUp = () => {
+      dragStartYRef.current = null
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
+
+  async function copyGroupMessage(message: GroupMessage) {
+    try {
+      const text = message.attachment
+        ? `${message.body ? `${message.body}\n` : ''}${window.location.origin}/api/file?id=${encodeURIComponent(message.attachment.id)}`
+        : message.body
+      await navigator.clipboard.writeText(text)
+      setNotice('Disalin ke clipboard.')
+    } catch {
+      setNotice('Gagal menyalin pesan.')
+    }
+  }
+
+  async function saveGroupEdit() {
+    if (!editingMsgId || !editDraft.trim()) return
+    try {
+      await editGroupMessage(editingMsgId, editDraft.trim())
+      setEditingMsgId(null)
+      setEditDraft('')
+      setActionMsgId(null)
+      await Promise.all([mutateMessages(), mutateGroups()])
+      setNotice('Pesan grup diperbarui.')
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal mengedit pesan.')
+    }
+  }
+
+  async function removeGroupMessage(message: GroupMessage) {
+    if (!window.confirm('Hapus pesan ini?')) return
+    try {
+      await deleteGroupMessage(message.id)
+      setActionMsgId(null)
+      setLightboxMsg(null)
+      await Promise.all([mutateMessages(), mutateGroups()])
+      setNotice('Pesan dihapus.')
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal menghapus pesan.')
+    }
+  }
+
   return (
     <main className={`chat-app groups-app ${activeGroupId ? 'has-active-chat' : ''}`}>
       <AppRail />
@@ -446,7 +514,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
                 onTouchCancel={cancelLongPress}
                 onContextMenu={(e) => {
                   e.preventDefault()
-                  setReplyTo(message)
+                  setActionMsgId(message.id)
                 }}
               >
                 <div className="group-sender-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -495,30 +563,40 @@ export function GroupsHub({ user, initialGroups }: Props) {
                     </button>
                   )}
                 </div>
-                <div className={`message-bubble ${message.senderId === user.id ? 'bubble-mine' : 'bubble-theirs'}`} style={{ userSelect: 'none', WebkitUserSelect: 'none' }}>
+                <div id={`gmsg-${message.id}`} className={`message-bubble ${message.senderId === user.id ? 'bubble-mine' : 'bubble-theirs'}`} style={{ userSelect: 'none', WebkitUserSelect: 'none' }}>
                   {message.replyTo && (
-                    <div
-                      style={{
-                        borderLeft: '3px solid #108b78',
-                        background: 'rgba(0,0,0,0.06)',
-                        borderRadius: 6,
-                        padding: '4px 8px',
-                        marginBottom: 6,
-                        fontSize: 12,
+                    <button
+                      type="button"
+                      className="reply-quote-box is-clickable"
+                      title="Klik untuk menuju pesan tujuan"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        const targetEl = document.getElementById(`gmsg-${message.replyTo?.id ?? ''}`)
+                        if (targetEl) {
+                          targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                          targetEl.classList.remove('message-highlight-flash')
+                          void targetEl.getBoundingClientRect()
+                          targetEl.classList.add('message-highlight-flash')
+                          window.setTimeout(() => targetEl.classList.remove('message-highlight-flash'), 1700)
+                        }
                       }}
                     >
-                      <strong style={{ display: 'block', fontSize: 11 }}>{message.replyTo.senderName}</strong>
-                      <span style={{ opacity: 0.85 }}>{message.replyTo.body.length > 90 ? `${message.replyTo.body.slice(0, 90)}…` : message.replyTo.body}</span>
-                    </div>
+                      <strong>{message.replyTo.senderName}</strong>
+                      <span>{message.replyTo.body.length > 90 ? `${message.replyTo.body.slice(0, 90)}…` : message.replyTo.body}</span>
+                    </button>
                   )}
                   <p>{message.body}</p>
+                  {(() => {
+                    const msgUrl = message.body ? extractFirstUrl(message.body) : null
+                    return msgUrl ? <LinkPreviewCard url={msgUrl} compact /> : null
+                  })()}
                   {message.attachment && (() => {
                     const cat = getAttachmentCategory(message.attachment.contentType, message.attachment.filename)
                     const fileUrl = `/api/file?id=${encodeURIComponent(message.attachment.id)}`
                     if (cat === 'audio') return <audio controls preload="metadata" src={fileUrl} style={{ maxWidth: 240, width: '100%', height: 36, marginTop: 4 }} />
                     if (cat === 'video') return <video className="message-video" controls preload="metadata" src={fileUrl} />
-                    if (cat === 'image') return <a className="message-attachment" href={fileUrl} target="_blank" rel="noreferrer"><img src={fileUrl} alt={message.attachment.filename} /></a>
-                    return <a className="file-attachment-card" href={`${fileUrl}&download=1`} target="_blank" rel="noreferrer"><span className="file-card-info"><strong>{message.attachment.filename}</strong><small>{getAttachmentLabel(message.attachment.contentType, message.attachment.filename)} · {formatFileSize(message.attachment.byteSize)}</small></span></a>
+                    if (cat === 'image') return <button type="button" className="message-attachment-btn" onClick={(e) => { e.stopPropagation(); setActionMsgId(message.id) }}><img src={fileUrl} alt={message.attachment.filename} /></button>
+                    return <button type="button" className="file-attachment-card file-attachment-btn" onClick={(e) => { e.stopPropagation(); setActionMsgId(message.id) }}><span className="file-card-info"><strong>{message.attachment.filename}</strong><small>{getAttachmentLabel(message.attachment.contentType, message.attachment.filename)} · {formatFileSize(message.attachment.byteSize)}</small></span><Download size={15} className="file-card-dl" /></button>
                   })()}
                   <span className="message-meta"><time>{timeLabel(message.createdAt)}</time>{message.senderId === user.id && <CheckCheck size={14} aria-label={message.readAt ? 'Dibaca' : 'Terkirim'} />}</span>
                 </div>
@@ -551,13 +629,30 @@ export function GroupsHub({ user, initialGroups }: Props) {
               </button>
             </div>
           )}
-          <form className="composer" onSubmit={(event) => void submitMessage(event)}><input ref={fileRef} className="file-input-hidden" type="file" accept={ATTACHMENT_ACCEPT} aria-label="Pilih lampiran" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} /><div className="composer-tools">
+          {(() => {
+            const draftUrl = extractFirstUrl(draft)
+            if (!draftUrl || draftUrl === dismissedPreviewUrl) return null
+            return (
+              <div className="composer-link-preview-wrap">
+                <LinkPreviewCard url={draftUrl} onDismiss={() => setDismissedPreviewUrl(draftUrl)} />
+              </div>
+            )
+          })()}
+          <form className="composer composer-resizable" onSubmit={(event) => void submitMessage(event)}>
+            <div
+              className="composer-resize-handle"
+              role="separator"
+              aria-label="Tarik untuk mengubah tinggi kolom pesan"
+              title="Tarik ke atas/bawah untuk melebarkan kolom pesan"
+              onPointerDown={(e) => { e.preventDefault(); startGroupComposerResize(e.clientY) }}
+              onDoubleClick={() => setComposerHeight(null)}
+            /><input ref={fileRef} className="file-input-hidden" type="file" accept={ATTACHMENT_ACCEPT} aria-label="Pilih lampiran" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} /><div className="composer-tools">
               <button type="button" className="composer-tool" aria-label="Panggilan suara grup" title="Panggilan suara grup" onClick={async () => { setActiveCall('voice'); try { await sendGroupMessage(activeGroup.id, '📞 Memulai panggilan suara grup'); await mutateMessages() } catch {} }}><Phone size={19} /></button>
               <button type="button" className="composer-tool" aria-label="Panggilan video grup" title="Panggilan video grup" onClick={async () => { setActiveCall('video'); try { await sendGroupMessage(activeGroup.id, '🎥 Memulai panggilan video grup'); await mutateMessages() } catch {} }}><Video size={19} /></button>
               <button type="button" className="composer-tool" aria-label="Lampirkan file" onClick={() => fileRef.current?.click()}><Paperclip size={19} /></button>
               <EmojiPickerButton onSelect={(emoji) => setDraft((value) => `${value}${emoji}`)} />
               <button type="button" className="composer-tool" aria-label="Kirim gift ke grup" title="Kirim gift ke grup (masuk ke admin grup)" onClick={() => setShowGiftModal(true)}><Gift size={19} /></button>
-            </div><textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleKey} rows={1} maxLength={4000} aria-label="Tulis pesan grup" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis pesan grup…'} /><VoiceRecordButton
+            </div><textarea ref={composerRef} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleKey} rows={1} maxLength={4000} style={composerHeight ? { height: composerHeight, maxHeight: '55vh' } : undefined} aria-label="Tulis pesan grup" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis pesan grup…'} /><VoiceRecordButton
               disabled={busy}
               onError={(m) => setNotice(m)}
               onRecorded={async (audioFile) => {
@@ -618,6 +713,98 @@ export function GroupsHub({ user, initialGroups }: Props) {
           currentUserId={user.id}
           onClose={() => setGroupProfileId(null)}
         />
+      )}
+      {actionMsgId && (() => {
+        const target = messages.find((m) => m.id === actionMsgId)
+        if (!target) return null
+        const isImg = Boolean(target.attachment?.contentType.startsWith('image/'))
+        const canModify = target.senderId === user.id || pinnedState.canPin
+        return (
+          <div className="msg-action-backdrop" onClick={() => { setActionMsgId(null); setEditingMsgId(null) }}>
+            <div className="msg-action-popup" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+              {editingMsgId === target.id ? (
+                <form className="msg-edit-form" onSubmit={(e) => { e.preventDefault(); void saveGroupEdit() }}>
+                  <input type="text" value={editDraft} onChange={(e) => setEditDraft(e.target.value)} maxLength={4000} autoFocus placeholder="Edit pesan…" />
+                  <div className="msg-edit-actions">
+                    <button type="button" className="hc-btn-small" onClick={() => { setEditingMsgId(null); setEditDraft('') }}>Batal</button>
+                    <button type="submit" className="hc-btn-small is-primary" disabled={!editDraft.trim()}>Simpan</button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <p className="msg-action-preview">{(target.attachment?.filename || target.body).slice(0, 72)}</p>
+                  <div className="message-icon-actions is-compact" role="toolbar">
+                    <button type="button" className="msg-icon-btn" title="Balas" aria-label="Balas" onClick={() => { setReplyTo(target); setActionMsgId(null); composerRef.current?.focus() }}><Reply size={16} /></button>
+                    <button type="button" className="msg-icon-btn" title="Salin" aria-label="Salin" onClick={() => { void copyGroupMessage(target); setActionMsgId(null) }}><Copy size={16} /></button>
+                    <button type="button" className="msg-icon-btn" title="Bagikan ke orang/grup lain" aria-label="Bagikan" onClick={() => { setShareMsg(target); setActionMsgId(null) }}><Share2 size={16} /></button>
+                    {target.attachment && <a className="msg-icon-btn" href={`/api/file?id=${encodeURIComponent(target.attachment.id)}&download=1`} download={target.attachment.filename} title="Unduh"><Download size={16} /></a>}
+                    {isImg && <button type="button" className="msg-icon-btn" title="Lihat penuh" onClick={() => { setLightboxMsg(target); setActionMsgId(null) }}><Maximize2 size={16} /></button>}
+                    {target.attachment && !isImg && <a className="msg-icon-btn" href={`/api/file?id=${encodeURIComponent(target.attachment.id)}`} target="_blank" rel="noreferrer" title="Buka file"><ExternalLink size={16} /></a>}
+                    {pinnedState.canPin && activeGroup && (
+                      <button type="button" className="msg-icon-btn" title={pinnedState.itemId === target.id ? 'Lepas sematan' : 'Pin pesan'} onClick={async () => {
+                        const nextId = pinnedState.itemId === target.id ? null : target.id
+                        await setPinnedItem('group', activeGroup.id, nextId)
+                        await mutatePin()
+                        setActionMsgId(null)
+                        setNotice(nextId ? 'Pesan disematkan.' : 'Sematan dilepas.')
+                      }}><Pin size={16} /></button>
+                    )}
+                    {target.senderId === user.id && <button type="button" className="msg-icon-btn" title="Edit pesan" onClick={() => { setEditingMsgId(target.id); setEditDraft(target.body) }}><Pencil size={16} /></button>}
+                    {canModify && <button type="button" className="msg-icon-btn is-danger" title="Hapus pesan" onClick={() => void removeGroupMessage(target)}><Trash2 size={16} /></button>}
+                    <button type="button" className="msg-icon-btn" title="Tutup" onClick={() => setActionMsgId(null)}><X size={16} /></button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )
+      })()}
+
+      {lightboxMsg?.attachment && (
+        <div className="lightbox-backdrop" onClick={() => setLightboxMsg(null)}>
+          <div className="lightbox-content" onClick={(e) => e.stopPropagation()}>
+            <img src={`/api/file?id=${encodeURIComponent(lightboxMsg.attachment.id)}`} alt={lightboxMsg.attachment.filename} className="lightbox-image" />
+            <div className="lightbox-toolbar">
+              <div className="message-icon-actions">
+                <button type="button" className="msg-icon-btn" title="Salin" onClick={() => void copyGroupMessage(lightboxMsg)}><Copy size={16} /></button>
+                <a className="msg-icon-btn" href={`/api/file?id=${encodeURIComponent(lightboxMsg.attachment.id)}&download=1`} download={lightboxMsg.attachment.filename} title="Unduh"><Download size={16} /></a>
+                <button type="button" className="msg-icon-btn" title="Tutup" onClick={() => setLightboxMsg(null)}><X size={16} /></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {shareMsg && (
+        <div className="share-modal-backdrop" onClick={() => setShareMsg(null)}>
+          <div className="share-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="share-modal-header">
+              <h3>Bagikan ke grup lain</h3>
+              <button type="button" className="clear-search" onClick={() => setShareMsg(null)}><X size={16} /></button>
+            </div>
+            <div className="share-modal-actions">
+              <button type="button" className="share-quick-btn" onClick={() => void copyGroupMessage(shareMsg)}><Copy size={15} /> Salin</button>
+            </div>
+            <div className="share-recipient-list">
+              {groups.map((g) => (
+                <button key={g.id} type="button" className="share-recipient-row" onClick={async () => {
+                  try {
+                    await sendGroupMessage(g.id, shareMsg.body, shareMsg.attachment?.id)
+                    await mutateGroups()
+                    setNotice(`Dibagikan ke grup ${g.name}.`)
+                    setShareMsg(null)
+                  } catch {
+                    setNotice('Gagal membagikan pesan.')
+                  }
+                }}>
+                  <span className="group-avatar" style={{ width: 28, height: 28, borderRadius: 9 }}><Users size={14} /></span>
+                  <span>{g.name}</span>
+                  <Send size={14} className="share-send-icon" />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
     </main>
   )
