@@ -72,7 +72,7 @@ export function WalletHub({
   const [data, setData] = useState(initial)
   const [elig, setElig] = useState(initialEligibility)
   const [banks, setBanks] = useState(initialBanks)
-  const [tab, setTab] = useState<'commission' | 'deposit' | 'withdraw' | 'transfer' | 'banks' | 'qr'>('commission')
+  const [tab, setTab] = useState<'commission' | 'deposit' | 'convert' | 'withdraw' | 'transfer' | 'banks' | 'qr'>('commission')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -290,7 +290,8 @@ export function WalletHub({
           <button type="button" className={tab === 'commission' ? 'is-active' : ''} onClick={() => setTab('commission')}><Sparkles size={14} /> Komisi</button>
           <button type="button" className={tab === 'banks' ? 'is-active' : ''} onClick={() => setTab('banks')}><Lock size={14} /> Rekening ({banks.length}/5)</button>
           <button type="button" className={tab === 'deposit' ? 'is-active' : ''} onClick={() => setTab('deposit')}><ArrowDownLeft size={14} /> Deposit</button>
-          <button type="button" className={tab === 'withdraw' ? 'is-active' : ''} onClick={() => setTab('withdraw')}><ArrowLeftRight size={14} /> Konversi & Tarik</button>
+          <button type="button" className={tab === 'convert' ? 'is-active' : ''} onClick={() => setTab('convert')}><ArrowLeftRight size={14} /> Konversi</button>
+          <button type="button" className={tab === 'withdraw' ? 'is-active' : ''} onClick={() => setTab('withdraw')}><ArrowUpRight size={14} /> Penarikan</button>
           <button type="button" className={tab === 'transfer' ? 'is-active' : ''} onClick={() => setTab('transfer')}><Gift size={14} /> Transfer / Gift</button>
           <button type="button" className={tab === 'qr' ? 'is-active' : ''} onClick={() => setTab('qr')}><QrCode size={14} /> QR Gift</button>
         </div>
@@ -471,77 +472,91 @@ export function WalletHub({
           <div className="hc-stack">
           {submittedDeposit && (
             <div
-              className="hc-card hc-field-stack"
-              style={{
-                border: '2px solid var(--primary)',
-                background: 'var(--card)',
-                color: 'var(--foreground)',
-              }}
+              className="hc-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Informasi rekening admin untuk deposit"
+              onClick={() => setSubmittedDeposit(null)}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <h3 style={{ margin: 0, color: 'var(--primary)' }}>Instruksi Transfer Deposit</h3>
-                <button
-                  type="button"
-                  className="hc-btn-small"
-                  onClick={() => setSubmittedDeposit(null)}
-                  aria-label="Tutup instruksi deposit"
-                >
-                  <X size={14} /> Tutup
-                </button>
-              </div>
-              <p className="hc-muted" style={{ margin: 0 }}>
-                Silakan transfer tepat sebesar <strong>{rupiah(submittedDeposit.amount)}</strong> ke rekening tujuan berikut agar segera dikonfirmasi admin:
-              </p>
               <div
+                className="hc-card hc-field-stack"
+                onClick={(e) => e.stopPropagation()}
                 style={{
-                  display: 'grid',
-                  gap: 10,
-                  padding: '12px 14px',
-                  borderRadius: 12,
-                  border: '1px solid var(--border)',
-                  background: 'var(--background)',
+                  width: 'min(100%, 440px)',
+                  border: '2px solid var(--primary)',
+                  background: 'var(--card)',
+                  color: 'var(--foreground)',
+                  boxShadow: '0 20px 50px rgba(0, 0, 0, 0.25)',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                  <span className="hc-muted">Bank / E-Wallet</span>
-                  <strong>{depDest.bankName || 'Belum diatur admin'}</strong>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <h3 style={{ margin: 0, color: 'var(--primary)' }}>Informasi Rekening Admin</h3>
+                  <button
+                    type="button"
+                    className="hc-btn-small"
+                    onClick={() => setSubmittedDeposit(null)}
+                    aria-label="Tutup popup rekening admin"
+                  >
+                    <X size={14} /> Tutup
+                  </button>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span className="hc-muted">Nomor Rekening</span>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <strong style={{ fontSize: 16, letterSpacing: '0.03em' }}>
-                      {depDest.accountNumber || 'Belum diatur admin'}
-                    </strong>
-                    {depDest.accountNumber && (
-                      <button
-                        type="button"
-                        className="hc-btn-small"
-                        onClick={() => {
-                          void navigator.clipboard?.writeText(depDest.accountNumber)
-                          setCopiedRek(true)
-                          setTimeout(() => setCopiedRek(false), 2000)
-                        }}
-                      >
-                        {copiedRek ? <><Check size={13} /> Disalin</> : <><Copy size={13} /> Salin</>}
-                      </button>
-                    )}
+                <p className="hc-muted" style={{ margin: 0 }}>
+                  Silakan transfer tepat sebesar <strong>{rupiah(submittedDeposit.amount)}</strong> ke rekening tujuan admin berikut agar segera dikonfirmasi:
+                </p>
+                <div
+                  style={{
+                    display: 'grid',
+                    gap: 10,
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    border: '1px solid var(--border)',
+                    background: 'var(--background)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <span className="hc-muted">Bank / E-Wallet</span>
+                    <strong>{depDest.bankName || 'Belum diatur admin'}</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span className="hc-muted">Nomor Rekening</span>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <strong style={{ fontSize: 16, letterSpacing: '0.03em' }}>
+                        {depDest.accountNumber || 'Belum diatur admin'}
+                      </strong>
+                      {depDest.accountNumber && (
+                        <button
+                          type="button"
+                          className="hc-btn-small"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(depDest.accountNumber)
+                            setCopiedRek(true)
+                            setTimeout(() => setCopiedRek(false), 2000)
+                          }}
+                        >
+                          {copiedRek ? <><Check size={13} /> Disalin</> : <><Copy size={13} /> Salin</>}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <span className="hc-muted">Nama Penerima</span>
+                    <strong>{depDest.accountHolder || 'Belum diatur admin'}</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--border)' }}>
+                    <span className="hc-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <Headphones size={14} /> Kontak Support
+                    </span>
+                    <strong>{depDest.supportContact || 'Menu Bantuan / Support'}</strong>
                   </div>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                  <span className="hc-muted">Nama Penerima</span>
-                  <strong>{depDest.accountHolder || 'Belum diatur admin'}</strong>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <Link href="/support" className="hc-btn-small" style={{ textDecoration: 'none' }}>
+                    <Headphones size={14} /> Hubungi Support
+                  </Link>
+                  <button type="button" className="hc-btn-primary" onClick={() => setSubmittedDeposit(null)}>
+                    Saya Mengerti
+                  </button>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--border)' }}>
-                  <span className="hc-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <Headphones size={14} /> Kontak Support
-                  </span>
-                  <strong>{depDest.supportContact || 'Menu Bantuan / Support'}</strong>
-                </div>
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <Link href="/support" className="hc-btn-small" style={{ textDecoration: 'none' }}>
-                  <Headphones size={14} /> Hubungi Support
-                </Link>
               </div>
             </div>
           )}
@@ -574,8 +589,7 @@ export function WalletHub({
           </div>
         )}
 
-        {tab === 'withdraw' && (
-          <div className="hc-stack">
+        {tab === 'convert' && (
           <form className="hc-card hc-field-stack" onSubmit={handleConvert}>
             <h3><ArrowLeftRight size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Konversi Koin ↔ Rupiah (Instan)</h3>
             <p className="hc-muted" style={{ margin: 0 }}>
@@ -659,6 +673,9 @@ export function WalletHub({
               })()
             )}
           </form>
+        )}
+
+        {tab === 'withdraw' && (
           <form className="hc-card hc-field-stack" onSubmit={handleWithdraw}>
             <h3><ArrowUpRight size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Penarikan Saldo (Rupiah)</h3>
             {banks.length === 0 ? (
@@ -679,7 +696,6 @@ export function WalletHub({
               </>
             )}
           </form>
-          </div>
         )}
 
         {tab === 'transfer' && (

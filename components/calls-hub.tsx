@@ -280,27 +280,6 @@ export function CallsHub({
           </div>
         </header>
 
-        <div className="hc-tabs" role="tablist" aria-label="Menu Panggilan dan Kontak">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'history'}
-            className={tab === 'history' ? 'is-active' : ''}
-            onClick={() => { setTab('history'); setQuery(''); setStatus('') }}
-          >
-            <Phone size={15} /> Riwayat ({calls.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'contacts'}
-            className={tab === 'contacts' ? 'is-active' : ''}
-            onClick={() => { setTab('contacts'); setQuery('') }}
-          >
-            <ContactRound size={15} /> Kontak ({contacts.length})
-          </button>
-        </div>
-
         {status && <div className="hc-alert">{status}</div>}
 
         <label className="search-box" htmlFor="calls-contacts-search">
@@ -327,45 +306,6 @@ export function CallsHub({
 
         {tab === 'history' ? (
           <>
-            <div className="hc-tabs" role="tablist" aria-label="Filter riwayat panggilan">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filter === 'all'}
-                className={filter === 'all' ? 'is-active' : ''}
-                onClick={() => setFilter('all')}
-              >
-                <Phone size={13} /> Semua
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filter === 'outgoing'}
-                className={filter === 'outgoing' ? 'is-active' : ''}
-                onClick={() => setFilter('outgoing')}
-              >
-                <PhoneOutgoing size={13} /> Keluar
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filter === 'incoming'}
-                className={filter === 'incoming' ? 'is-active' : ''}
-                onClick={() => setFilter('incoming')}
-              >
-                <PhoneIncoming size={13} /> Masuk
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filter === 'missed'}
-                className={filter === 'missed' ? 'is-active' : ''}
-                onClick={() => setFilter('missed')}
-              >
-                <PhoneMissed size={13} /> Tak terjawab
-              </button>
-            </div>
-
             <div className="hc-card">
               <h3><Phone size={16} /> Riwayat Panggilan</h3>
               {filteredCalls.length === 0 ? (

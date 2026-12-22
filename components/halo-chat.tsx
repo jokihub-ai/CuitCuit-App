@@ -747,7 +747,23 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                 setActionChat(chat)
               }}
             >
-              <Avatar name={chat.peerName} image={chat.peerImage} online={chat.peerOnline} />
+              <span
+                role="button"
+                tabIndex={0}
+                title={`Lihat profil publik ${chat.peerName}`}
+                aria-label={`Lihat profil publik ${chat.peerName}`}
+                style={{ cursor: 'pointer', flexShrink: 0, display: 'inline-flex' }}
+                onClick={(e) => { e.stopPropagation(); setProfileUserId(chat.peerId) }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setProfileUserId(chat.peerId)
+                  }
+                }}
+              >
+                <Avatar name={chat.peerName} image={chat.peerImage} online={chat.peerOnline} />
+              </span>
               <span className="conversation-copy"><span className="conversation-top"><strong>{chat.peerName}{mutedIds.includes(chat.id) && <VolumeX size={12} style={{ marginLeft: 5, verticalAlign: '-1px', opacity: .65 }} />}{blockedIds.includes(chat.peerId) && <Ban size={12} style={{ marginLeft: 5, verticalAlign: '-1px', color: '#dc2626' }} />}</strong><time>{chat.lastMessage ? formatTime(chat.lastMessage.createdAt) : ''}</time></span><span className="conversation-bottom"><span>{chat.lastMessage?.body ?? 'Mulai percakapan baru'}</span>{chat.lastMessage?.senderId === user.id && <MessageTick readAt={chat.lastMessage.readAt} peerOnline={chat.peerOnline} size={15} className="message-status" />}</span></span>
             </button>
           )) : (
@@ -761,7 +777,9 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
         {activeChat ? <>
           <header className="chat-header">
             <button className="mobile-back" aria-label="Kembali ke daftar pesan" onClick={() => setActiveId('')}><ArrowLeft size={19} /></button>
-            <Avatar name={activeChat.peerName} image={activeChat.peerImage} online={activeChat.peerOnline} />
+            <button type="button" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, display: 'inline-flex', flexShrink: 0 }} aria-label={`Lihat profil publik ${activeChat.peerName}`} title="Lihat profil publik">
+              <Avatar name={activeChat.peerName} image={activeChat.peerImage} online={activeChat.peerOnline} />
+            </button>
             <button type="button" className="chat-contact" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', padding: 0 }} title="Lihat profil publik"><h2>{activeChat.peerName}</h2><span><i className={`status-dot ${activeChat.peerOnline ? '' : 'is-offline'}`} /> {activeChat.peerOnline ? 'sedang aktif' : 'tidak aktif'}</span></button>
             <div className="chat-header-actions">
               <button type="button" className="icon-button" aria-label="Panggilan suara" title="Panggilan suara" onClick={() => { if (activeChat) startSingleCall({ peerId: activeChat.peerId, peerName: activeChat.peerName, conversationId: activeChat.id, callType: 'voice' }) }}><Phone size={18} /></button>
@@ -773,7 +791,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
           </header>
           <AdBanner placement="personal" />
           <div className="message-area" aria-live="polite">
-            <div className="conversation-intro"><Avatar name={activeChat.peerName} image={activeChat.peerImage} /><button type="button" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit' }}><strong>{activeChat.peerName}</strong></button><span>Anggota Cuit Cuit</span><p>Awal dari obrolan yang menyenangkan.</p></div>
+            <div className="conversation-intro"><button type="button" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, display: 'inline-flex' }} aria-label={`Lihat profil publik ${activeChat.peerName}`} title="Lihat profil publik"><Avatar name={activeChat.peerName} image={activeChat.peerImage} /></button><button type="button" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit' }}><strong>{activeChat.peerName}</strong></button><span>Anggota Cuit Cuit</span><p>Awal dari obrolan yang menyenangkan.</p></div>
             {messagesLoading && messages.length === 0 && <p className="loading-messages">Memuat pesan…</p>}
             {messages.map((message, index) => {
               const mine = message.senderId === user.id
@@ -789,7 +807,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                 <div key={message.id} className="message-group">
                   {showDate && <div className="date-divider"><span>{formatDay(message.createdAt)}</span></div>}
                   <div className={`message-line ${mine ? 'message-mine' : ''}`}>
-                    {!mine && <Avatar name={activeChat.peerName} image={activeChat.peerImage} small />}
+                    {!mine && <button type="button" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, display: 'inline-flex', flexShrink: 0, alignSelf: 'flex-end' }} aria-label={`Lihat profil publik ${activeChat.peerName}`} title="Lihat profil publik"><Avatar name={activeChat.peerName} image={activeChat.peerImage} small /></button>}
                     <div
                       id={`msg-${message.id}`}
                       className={`message-bubble ${mine ? 'bubble-mine' : 'bubble-theirs'} ${isActionOpen ? 'bubble-selected' : ''}`}
