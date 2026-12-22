@@ -294,6 +294,7 @@ export async function getMyCoinOverview(): Promise<{
     coinBalance: Number(walletRes.rows[0]?.coinBalance ?? 0),
     idrToCoinRate: convCfg.idrToCoinRate,
     coinToIdrRate: convCfg.coinToIdrRate,
+    minGiftCoins: convCfg.minGiftCoins,
     bonusTiers: convCfg.bonusTiers,
     packages: pkgRes.rows.map(mapPackage),
     transactions: txRes.rows.map((r) => ({
