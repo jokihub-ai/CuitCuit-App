@@ -8,7 +8,9 @@ import { MyGiftQrCard } from '@/components/my-gift-qr-card'
 import { formatActionError } from '@/lib/action-error'
 import { AppRail } from '@/components/app-rail'
 import {
+  cancelDepositRequest,
   claimDailyLoginCommission,
+  confirmDepositPayment,
   getDepositDestinationSettings,
   getWalletOverview,
   requestDeposit,
@@ -36,6 +38,14 @@ type WalletData = Awaited<ReturnType<typeof getWalletOverview>>
 type EligibilityData = Awaited<ReturnType<typeof getCommissionEligibility>>
 
 const COIN_TO_IDR_RATE = 10
+const DEPOSIT_PAYMENT_TIMEOUT_MS = 30 * 60 * 1000
+
+function formatCountdown(ms: number) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000))
+  const m = Math.floor(totalSec / 60).toString().padStart(2, '0')
+  const s = (totalSec % 60).toString().padStart(2, '0')
+  return `${m}:${s}`
+}
 
 function rupiah(n: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
@@ -47,6 +57,9 @@ function koin(n: number) {
 
 function getTxStatusMeta(status: string): { label: string; bg: string; color: string; border: string } {
   const s = status.toLowerCase()
+  if (s === 'awaiting_payment') {
+    return { label: 'Menunggu Pembayaran', bg: '#dbeafe', color: '#1e40af', border: '#93c5fd' }
+  }
   if (s === 'completed' || s === 'approved' || s === 'success') {
     return { label: 'Selesai', bg: '#dcfce7', color: '#166534', border: '#86efac' }
   }
@@ -90,7 +103,8 @@ export function WalletHub({
     accountHolder: '',
     supportContact: '',
   })
-  const [submittedDeposit, setSubmittedDeposit] = useState<{ amount: number; method: string; note: string } | null>(null)
+  const [submittedDeposit, setSubmittedDeposit] = useState<{ txId: string; amount: number; method: string; note: string; expiresAt: string } | null>(null)
+  const [nowMs, setNowMs] = useState(() => Date.now())
   const [copiedRek, setCopiedRek] = useState(false)
   const [convDir, setConvDir] = useState<'coin_to_idr' | 'idr_to_coin'>('idr_to_coin')
   const [convAmount, setConvAmount] = useState('')
@@ -155,6 +169,29 @@ export function WalletHub({
     }
   }
 
+  const hasAwaitingPayment = Boolean(submittedDeposit) || data.transactions.some((t) => t.status === 'awaiting_payment')
+
+  useEffect(() => {
+    if (!hasAwaitingPayment) return
+    const id = setInterval(() => {
+      setNowMs(Date.now())
+    }, 1000)
+    return () => clearInterval(id)
+  }, [hasAwaitingPayment])
+
+  useEffect(() => {
+    const expiredFound = data.transactions.some(
+      (t) => t.type === 'deposit' && t.status === 'awaiting_payment' && new Date(t.createdAt).getTime() + DEPOSIT_PAYMENT_TIMEOUT_MS <= nowMs,
+    )
+    if (expiredFound) {
+      void refresh()
+      if (submittedDeposit && new Date(submittedDeposit.expiresAt).getTime() <= nowMs) {
+        setSubmittedDeposit(null)
+        setMsg('Batas waktu pembayaran telah habis. Transaksi deposit otomatis dibatalkan.')
+      }
+    }
+  }, [nowMs, data.transactions, submittedDeposit])
+
   function handleDeposit(e: FormEvent) {
     e.preventDefault()
     const amount = Math.floor(Number(depAmount) || 0)
@@ -163,13 +200,43 @@ export function WalletHub({
       return
     }
     void run(async () => {
-      await requestDeposit({ amount, method: depMethod, note: depNote })
+      const res = await requestDeposit({ amount, method: depMethod, note: depNote })
       const latestDest = await getDepositDestinationSettings().catch(() => depDest)
       setDepDest(latestDest)
-      setSubmittedDeposit({ amount, method: depMethod, note: depNote })
+      setNowMs(Date.now())
+      setSubmittedDeposit({ txId: res.txId, amount, method: depMethod, note: depNote, expiresAt: res.expiresAt })
       setDepNote('')
       setCopiedRek(false)
-      return `Permintaan deposit ${rupiah(amount)} dibuat. Silakan transfer ke rekening tujuan di bawah ini.`
+      return `Permintaan deposit ${rupiah(amount)} dibuat (Menunggu Pembayaran). Segera selesaikan transfer sebelum batas waktu berakhir.`
+    })
+  }
+
+  function handleConfirmPayment(txId: string) {
+    void run(async () => {
+      await confirmDepositPayment(txId)
+      setSubmittedDeposit(null)
+      return 'Konfirmasi pembayaran dikirim. Status deposit sekarang Pending menunggu verifikasi admin.'
+    })
+  }
+
+  function handleCancelDeposit(txId: string) {
+    void run(async () => {
+      await cancelDepositRequest(txId)
+      if (submittedDeposit?.txId === txId) setSubmittedDeposit(null)
+      return 'Transaksi deposit dibatalkan.'
+    })
+  }
+
+  function openDepositPopupForTx(t: WalletData['transactions'][number]) {
+    const expiresAt = new Date(new Date(t.createdAt).getTime() + DEPOSIT_PAYMENT_TIMEOUT_MS).toISOString()
+    setNowMs(Date.now())
+    setCopiedRek(false)
+    setSubmittedDeposit({
+      txId: t.id,
+      amount: t.amount,
+      method: t.method || 'Transfer Bank / QRIS',
+      note: t.note || '',
+      expiresAt,
     })
   }
 
@@ -470,96 +537,6 @@ export function WalletHub({
 
         {tab === 'deposit' && (
           <div className="hc-stack">
-          {submittedDeposit && (
-            <div
-              className="hc-modal-backdrop"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Informasi rekening admin untuk deposit"
-              onClick={() => setSubmittedDeposit(null)}
-            >
-              <div
-                className="hc-card hc-field-stack"
-                onClick={(e) => e.stopPropagation()}
-                style={{
-                  width: 'min(100%, 440px)',
-                  border: '2px solid var(--primary)',
-                  background: 'var(--card)',
-                  color: 'var(--foreground)',
-                  boxShadow: '0 20px 50px rgba(0, 0, 0, 0.25)',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <h3 style={{ margin: 0, color: 'var(--primary)' }}>Informasi Rekening Admin</h3>
-                  <button
-                    type="button"
-                    className="hc-btn-small"
-                    onClick={() => setSubmittedDeposit(null)}
-                    aria-label="Tutup popup rekening admin"
-                  >
-                    <X size={14} /> Tutup
-                  </button>
-                </div>
-                <p className="hc-muted" style={{ margin: 0 }}>
-                  Silakan transfer tepat sebesar <strong>{rupiah(submittedDeposit.amount)}</strong> ke rekening tujuan admin berikut agar segera dikonfirmasi:
-                </p>
-                <div
-                  style={{
-                    display: 'grid',
-                    gap: 10,
-                    padding: '12px 14px',
-                    borderRadius: 12,
-                    border: '1px solid var(--border)',
-                    background: 'var(--background)',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="hc-muted">Bank / E-Wallet</span>
-                    <strong>{depDest.bankName || 'Belum diatur admin'}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="hc-muted">Nomor Rekening</span>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                      <strong style={{ fontSize: 16, letterSpacing: '0.03em' }}>
-                        {depDest.accountNumber || 'Belum diatur admin'}
-                      </strong>
-                      {depDest.accountNumber && (
-                        <button
-                          type="button"
-                          className="hc-btn-small"
-                          onClick={() => {
-                            void navigator.clipboard?.writeText(depDest.accountNumber)
-                            setCopiedRek(true)
-                            setTimeout(() => setCopiedRek(false), 2000)
-                          }}
-                        >
-                          {copiedRek ? <><Check size={13} /> Disalin</> : <><Copy size={13} /> Salin</>}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="hc-muted">Nama Penerima</span>
-                    <strong>{depDest.accountHolder || 'Belum diatur admin'}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--border)' }}>
-                    <span className="hc-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                      <Headphones size={14} /> Kontak Support
-                    </span>
-                    <strong>{depDest.supportContact || 'Menu Bantuan / Support'}</strong>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                  <Link href="/support" className="hc-btn-small" style={{ textDecoration: 'none' }}>
-                    <Headphones size={14} /> Hubungi Support
-                  </Link>
-                  <button type="button" className="hc-btn-primary" onClick={() => setSubmittedDeposit(null)}>
-                    Saya Mengerti
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
           <form className="hc-card hc-field-stack" onSubmit={handleDeposit}>
             <h3><Wallet size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Deposit Saldo (Rupiah)</h3>
             <p className="hc-muted" style={{ margin: 0 }}>
@@ -795,6 +772,33 @@ export function WalletHub({
                           >
                             {sm.label}
                           </span>
+                          {t.type === 'deposit' && t.status === 'awaiting_payment' && (() => {
+                            const rem = Math.max(0, new Date(t.createdAt).getTime() + DEPOSIT_PAYMENT_TIMEOUT_MS - nowMs)
+                            return (
+                              <>
+                                <span style={{ fontSize: 11, fontWeight: 700, color: '#1e40af' }}>
+                                  {formatCountdown(rem)}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="hc-btn-small"
+                                  style={{ padding: '2px 8px', fontSize: 11 }}
+                                  onClick={() => openDepositPopupForTx(t)}
+                                >
+                                  Bayar
+                                </button>
+                                <button
+                                  type="button"
+                                  className="hc-btn-small"
+                                  style={{ padding: '2px 8px', fontSize: 11, color: '#991b1b', borderColor: '#fca5a5' }}
+                                  disabled={busy}
+                                  onClick={() => handleCancelDeposit(t.id)}
+                                >
+                                  Batal
+                                </button>
+                              </>
+                            )
+                          })()}
                         </div>
                       )
                     })()}
@@ -807,6 +811,137 @@ export function WalletHub({
             </ul>
           )}
         </div>
+          {submittedDeposit && (
+            <div
+              className="hc-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Informasi rekening admin untuk deposit"
+              onClick={() => setSubmittedDeposit(null)}
+            >
+              <div
+                className="hc-card hc-field-stack"
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  width: 'min(100%, 440px)',
+                  border: '2px solid var(--primary)',
+                  background: 'var(--card)',
+                  color: 'var(--foreground)',
+                  boxShadow: '0 20px 50px rgba(0, 0, 0, 0.25)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <h3 style={{ margin: 0, color: 'var(--primary)' }}>Informasi Rekening Admin</h3>
+                  <button
+                    type="button"
+                    className="hc-btn-small"
+                    onClick={() => setSubmittedDeposit(null)}
+                    aria-label="Tutup popup rekening admin"
+                  >
+                    <X size={14} /> Tutup
+                  </button>
+                </div>
+                {(() => {
+                  const remainMs = Math.max(0, new Date(submittedDeposit.expiresAt).getTime() - nowMs)
+                  const isExpired = remainMs <= 0
+                  return (
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                        padding: '8px 12px',
+                        borderRadius: 10,
+                        background: isExpired ? '#fee2e2' : '#dbeafe',
+                        border: `1px solid ${isExpired ? '#fca5a5' : '#93c5fd'}`,
+                        color: isExpired ? '#991b1b' : '#1e40af',
+                        fontSize: 12,
+                        fontWeight: 700,
+                      }}
+                    >
+                      <span>{isExpired ? 'Waktu pembayaran habis (Batal)' : 'Menunggu Pembayaran'}</span>
+                      <span>Batas waktu: {formatCountdown(remainMs)}</span>
+                    </div>
+                  )
+                })()}
+                <p className="hc-muted" style={{ margin: 0 }}>
+                  Silakan transfer tepat sebesar <strong>{rupiah(submittedDeposit.amount)}</strong> ke rekening tujuan admin berikut, lalu klik <strong>Konfirmasi Pembayaran</strong> agar status berubah menjadi <strong>Pending</strong>:
+                </p>
+                <div
+                  style={{
+                    display: 'grid',
+                    gap: 10,
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    border: '1px solid var(--border)',
+                    background: 'var(--background)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <span className="hc-muted">Bank / E-Wallet</span>
+                    <strong>{depDest.bankName || 'Belum diatur admin'}</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span className="hc-muted">Nomor Rekening</span>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <strong style={{ fontSize: 16, letterSpacing: '0.03em' }}>
+                        {depDest.accountNumber || 'Belum diatur admin'}
+                      </strong>
+                      {depDest.accountNumber && (
+                        <button
+                          type="button"
+                          className="hc-btn-small"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(depDest.accountNumber)
+                            setCopiedRek(true)
+                            setTimeout(() => setCopiedRek(false), 2000)
+                          }}
+                        >
+                          {copiedRek ? <><Check size={13} /> Disalin</> : <><Copy size={13} /> Salin</>}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <span className="hc-muted">Nama Penerima</span>
+                    <strong>{depDest.accountHolder || 'Belum diatur admin'}</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--border)' }}>
+                    <span className="hc-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <Headphones size={14} /> Kontak Support
+                    </span>
+                    <strong>{depDest.supportContact || 'Menu Bantuan / Support'}</strong>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="hc-btn-small"
+                      style={{ color: '#991b1b', borderColor: '#fca5a5' }}
+                      disabled={busy}
+                      onClick={() => handleCancelDeposit(submittedDeposit.txId)}
+                    >
+                      Batalkan
+                    </button>
+                    <Link href="/support" className="hc-btn-small" style={{ textDecoration: 'none' }}>
+                      <Headphones size={14} /> Support
+                    </Link>
+                  </div>
+                  <button
+                    type="button"
+                    className="hc-btn-primary"
+                    disabled={busy || new Date(submittedDeposit.expiresAt).getTime() <= nowMs}
+                    onClick={() => handleConfirmPayment(submittedDeposit.txId)}
+                  >
+                    <Check size={14} /> Konfirmasi Pembayaran
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
       </section>
     </main>
   )

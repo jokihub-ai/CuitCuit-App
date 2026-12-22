@@ -2,7 +2,7 @@
 
 import crypto from 'node:crypto'
 import { headers } from 'next/headers'
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db, pool } from '@/lib/db'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
@@ -393,9 +393,32 @@ export async function getCommissionSettings() {
   return { dailyLogin, activeGroup, activePage }
 }
 
+const DEPOSIT_PAYMENT_TIMEOUT_MS = 30 * 60 * 1000
+
+async function expireUnpaidDeposits(userId?: string) {
+  const cutoff = new Date(Date.now() - DEPOSIT_PAYMENT_TIMEOUT_MS)
+  const whereClause = userId
+    ? and(
+        eq(walletTransactions.userId, userId),
+        eq(walletTransactions.type, 'deposit'),
+        eq(walletTransactions.status, 'awaiting_payment'),
+        lt(walletTransactions.createdAt, cutoff),
+      )
+    : and(
+        eq(walletTransactions.type, 'deposit'),
+        eq(walletTransactions.status, 'awaiting_payment'),
+        lt(walletTransactions.createdAt, cutoff),
+      )
+  await db
+    .update(walletTransactions)
+    .set({ status: 'cancelled' })
+    .where(whereClause)
+}
+
 export async function getWalletOverview() {
   const user = await requireUser()
   const wallet = await ensureWallet(user.id)
+  await expireUnpaidDeposits(user.id)
   const [rates, transactions, myGroups, myPages, todayClaims] = await Promise.all([
     getCommissionSettings(),
     db
@@ -644,15 +667,58 @@ export async function requestDeposit(input: { amount: number; method: string; no
     throw new Error('Minimal deposit Rp1.000.')
   }
   await ensureWallet(user.id)
+  await expireUnpaidDeposits(user.id)
+  const txId = makeId('dep')
+  const expiresAt = new Date(Date.now() + DEPOSIT_PAYMENT_TIMEOUT_MS)
   await db.insert(walletTransactions).values({
-    id: makeId('dep'),
+    id: txId,
     userId: user.id,
     type: 'deposit',
     amount,
-    status: 'pending',
+    status: 'awaiting_payment',
     method: input.method.trim().slice(0, 60) || 'Transfer Bank',
     note: (input.note ?? '').trim().slice(0, 200),
   })
+  return { ok: true, txId, expiresAt: expiresAt.toISOString(), status: 'awaiting_payment' as const }
+}
+
+export async function confirmDepositPayment(txId: string) {
+  const user = await requireUser()
+  await expireUnpaidDeposits(user.id)
+  const [row] = await db
+    .select()
+    .from(walletTransactions)
+    .where(and(
+      eq(walletTransactions.id, txId),
+      eq(walletTransactions.userId, user.id),
+      eq(walletTransactions.type, 'deposit'),
+    ))
+    .limit(1)
+  if (!row) throw new Error('Transaksi deposit tidak ditemukan.')
+  if (row.status === 'cancelled') {
+    throw new Error('Batas waktu pembayaran telah habis. Transaksi otomatis dibatalkan.')
+  }
+  if (row.status !== 'awaiting_payment') {
+    return { ok: true, status: row.status }
+  }
+  await db
+    .update(walletTransactions)
+    .set({ status: 'pending' })
+    .where(eq(walletTransactions.id, txId))
+  return { ok: true, status: 'pending' as const }
+}
+
+export async function cancelDepositRequest(txId: string) {
+  const user = await requireUser()
+  await db
+    .update(walletTransactions)
+    .set({ status: 'cancelled' })
+    .where(and(
+      eq(walletTransactions.id, txId),
+      eq(walletTransactions.userId, user.id),
+      eq(walletTransactions.type, 'deposit'),
+      eq(walletTransactions.status, 'awaiting_payment'),
+    ))
   return { ok: true }
 }
 
