@@ -693,14 +693,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
         </header>
 
         <div className="conversation-list">
-          {showPageForm && (
-            <form className="page-create-form" style={{ margin: '0 8px 12px' }} onSubmit={(event) => void submitPage(event)}>
-              <label className="form-field"><span>Nama halaman</span><input required minLength={2} maxLength={60} value={pageName} onChange={(event) => setPageName(event.target.value)} placeholder="Nama komunitas" /></label>
-              <label className="form-field"><span>Deskripsi</span><textarea maxLength={240} rows={3} value={pageDescription} onChange={(event) => setPageDescription(event.target.value)} placeholder="Apa yang dibagikan halaman ini?" /></label>
-              <label className="form-field"><span>Privasi</span><select value={pagePrivacy} onChange={(e) => setPagePrivacy(e.target.value as 'public' | 'private')}><option value="public">Publik (Muncul di daftar & pencarian)</option><option value="private">Privat (Hanya lewat link / undangan)</option></select></label>
-              <button className="auth-submit" disabled={busy}>{busy ? 'Membuat…' : 'Buat halaman'}</button>
-            </form>
-          )}
+
 
           {invitations.length > 0 && !showingPageSearch && (
             <div style={{ padding: '0 8px 10px' }}>
@@ -847,9 +840,20 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
                 </>
               )
             ) : (
-              <Link href="/community/manage" className="icon-button" aria-label="Kelola halaman" title="Kelola Halaman">
-                <Settings size={18} />
-              </Link>
+              <>
+                <Link href="/community/manage" className="icon-button" aria-label="Kelola halaman" title="Kelola Halaman">
+                  <Settings size={18} />
+                </Link>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Buat halaman / FP baru"
+                  title="Buat Halaman / FP Baru"
+                  onClick={() => setShowPageForm(true)}
+                >
+                  <Plus size={19} />
+                </button>
+              </>
             )}
           </div>
         </header>
@@ -975,6 +979,40 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
         )}
         {!focusedPage && <p className="composer-note">Bagikan kabar ke profil pribadi atau halaman komunitasmu</p>}
       </section>
+
+      {showPageForm && (
+        <div
+          className="hc-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Buat halaman atau FP baru"
+          onClick={() => setShowPageForm(false)}
+        >
+          <div
+            className="hc-card hc-field-stack"
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: 'min(100%, 440px)', background: 'var(--card)', color: 'var(--foreground)' }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <h3 style={{ margin: 0 }}>Buat Halaman / FP Baru</h3>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Tutup form"
+                onClick={() => setShowPageForm(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form className="page-create-form" style={{ margin: 0, padding: 0, border: 0, background: 'transparent' }} onSubmit={(event) => void submitPage(event)}>
+              <label className="form-field"><span>Nama halaman</span><input required minLength={2} maxLength={60} value={pageName} onChange={(event) => setPageName(event.target.value)} placeholder="Nama komunitas / FP" /></label>
+              <label className="form-field"><span>Deskripsi</span><textarea maxLength={240} rows={3} value={pageDescription} onChange={(event) => setPageDescription(event.target.value)} placeholder="Apa yang dibagikan halaman ini?" /></label>
+              <label className="form-field"><span>Privasi</span><select value={pagePrivacy} onChange={(e) => setPagePrivacy(e.target.value as 'public' | 'private')}><option value="public">Publik (Muncul di daftar & pencarian)</option><option value="private">Privat (Hanya lewat link / undangan)</option></select></label>
+              <button className="auth-submit" disabled={busy}>{busy ? 'Membuat…' : 'Buat halaman'}</button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {profileUserId && (
         <PublicProfileModal

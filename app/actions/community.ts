@@ -218,10 +218,10 @@ export async function followCommunityPage(pageId: string, follow: boolean) {
   const user = await requireUser()
   await ensureFeatureTables()
   if (typeof pageId !== 'string' || pageId.length > 100 || typeof follow !== 'boolean') throw new Error('Invalid page')
-  const [page] = await db.select({ id: communityPages.id, ownerId: communityPages.ownerId }).from(communityPages).where(eq(communityPages.id, pageId)).limit(1)
+  const [page] = await db.select({ id: communityPages.id, ownerId: communityPages.ownerId, privacy: communityPages.privacy }).from(communityPages).where(eq(communityPages.id, pageId)).limit(1)
   if (!page) throw new Error('Page not found')
   if (follow) {
-    if (page.ownerId !== user.id) {
+    if (page.ownerId !== user.id && page.privacy === 'private') {
       const [acceptedInvite] = await db
         .select({ id: entityInvitations.id })
         .from(entityInvitations)

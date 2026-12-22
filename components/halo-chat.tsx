@@ -17,7 +17,7 @@ import { PublicProfileModal } from '@/components/public-profile-modal'
 import { EmojiPickerButton } from '@/components/emoji-picker'
 import { VoiceRecordButton } from '@/components/voice-record-button'
 import { LinkPreviewCard, extractFirstUrl } from '@/components/link-preview-card'
-import { getMutedIds, toggleMuteThread } from '@/app/actions/features'
+import { getMutedIds, syncContacts, toggleMuteThread } from '@/app/actions/features'
 import { uploadAttachment } from '@/lib/upload-client'
 import { playBubbleSendSound } from '@/lib/sound-alerts'
 import {
@@ -146,6 +146,42 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
   const { startSingleCall } = useActiveCall()
   const [showGiftModal, setShowGiftModal] = useState(false)
   const [profileUserId, setProfileUserId] = useState<string | null>(null)
+  const [syncingContacts, setSyncingContacts] = useState(false)
+
+  async function handleQuickContactSync() {
+    if (syncingContacts) return
+    const nav = navigator as Navigator & {
+      contacts?: {
+        select: (props: string[], opts: { multiple: boolean }) => Promise<Array<{ name?: string[]; tel?: string[]; email?: string[] }>>
+      }
+    }
+    if (!nav.contacts?.select) {
+      setNotice('Browser ini belum mendukung Contact Picker otomatis (didukung di Chrome Android). Silakan cari lewat email/nomor HP.')
+      document.getElementById('people-search')?.focus()
+      return
+    }
+    setSyncingContacts(true)
+    setNotice('')
+    try {
+      const picked = await nav.contacts.select(['name', 'tel', 'email'], { multiple: true })
+      if (!picked.length) {
+        setNotice('Tidak ada kontak yang dipilih.')
+        return
+      }
+      const entries = picked.map((c) => ({
+        name: c.name?.[0] ?? '',
+        phone: c.tel?.[0] ?? '',
+        email: c.email?.[0] ?? '',
+      }))
+      const res = await syncContacts(entries)
+      await mutateChats()
+      setNotice(`Berhasil menyinkronkan ${res.added} kontak (${res.matched} terhubung ke akun Cuit Cuit).`)
+    } catch {
+      setNotice('Sinkronisasi kontak dibatalkan atau gagal.')
+    } finally {
+      setSyncingContacts(false)
+    }
+  }
   const [actionChat, setActionChat] = useState<InboxChat | null>(null)
   const chatLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const chatLongPressTriggeredRef = useRef(false)
@@ -676,7 +712,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
               <input id="people-search" type="search" value={query} onChange={(event) => void handleSearch(event.target.value)} placeholder="Cari dengan email atau nomor HP" autoComplete="off" />
               {query && <button type="button" className="clear-search" onClick={() => void handleSearch('')} aria-label="Hapus pencarian"><X size={15} /></button>}
             </label>
-            <button className="new-chat-button" style={{ flexShrink: 0 }} aria-label="Mulai pesan baru" onClick={() => document.getElementById('people-search')?.focus()}><Plus size={19} /></button>
+            <button type="button" className="new-chat-button" style={{ flexShrink: 0 }} disabled={syncingContacts} aria-label="Sinkron kontak" title="Sinkron kontak ponsel" onClick={() => void handleQuickContactSync()}><Plus size={19} /></button>
           </div>
           <div className="inbox-tabs"><span className="tab-current">Semua <span>{chats.length}</span></span><span className="tab-label">Belum dibaca</span></div>
         </header>

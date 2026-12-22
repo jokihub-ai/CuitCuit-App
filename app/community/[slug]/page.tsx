@@ -3,6 +3,7 @@ import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
 import { Lock } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
+import { FollowPageButton } from '@/components/follow-page-button'
 import { CommunityHub } from '@/components/community-hub'
 import { getCommunityData } from '@/app/actions/community'
 import { getUserAvatar, recordPageView } from '@/app/actions/upgrades'
@@ -67,13 +68,11 @@ export default async function CommunityDetailPage({ params }: { params: Promise<
             <div className="hc-alert" style={{ width: '100%', textAlign: 'left', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
               <Lock size={16} style={{ flexShrink: 0, marginTop: 2 }} />
               <span>
-                Anda belum menjadi anggota/pengikut halaman ini. Konten halaman hanya dapat diakses oleh pengikut yang sudah bergabung atau menerima undangan.
+                Anda belum menjadi anggota/pengikut halaman ini. Klik tombol Follow untuk mengikuti dan mengakses konten halaman ini.
               </span>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
-              <Link className="hc-btn-primary" href="/community" style={{ textDecoration: 'none' }}>
-                Kembali ke Halaman
-              </Link>
+              <FollowPageButton pageId={found.id} isPrivate={found.privacy === 'private'} />
               <Link className="hc-btn-small" href="/" style={{ textDecoration: 'none' }}>
                 Ke Beranda Chat
               </Link>
