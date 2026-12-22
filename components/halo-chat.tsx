@@ -670,18 +670,14 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
 
       <section className="inbox-panel" aria-label="Daftar percakapan">
         <header className="inbox-header">
-          <div className="inbox-heading">
-            <div>
-              <span className="section-kicker">RUANG OBROLAN</span>
-              <h1>Pesan<span className="heading-period">.</span></h1>
-            </div>
-            <button className="new-chat-button" aria-label="Mulai pesan baru" onClick={() => document.getElementById('people-search')?.focus()}><Plus size={19} /></button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <label className="search-box" htmlFor="people-search" style={{ flex: 1, minWidth: 0 }}>
+              <Search size={17} aria-hidden="true" />
+              <input id="people-search" type="search" value={query} onChange={(event) => void handleSearch(event.target.value)} placeholder="Cari dengan email atau nomor HP" autoComplete="off" />
+              {query && <button type="button" className="clear-search" onClick={() => void handleSearch('')} aria-label="Hapus pencarian"><X size={15} /></button>}
+            </label>
+            <button className="new-chat-button" style={{ flexShrink: 0 }} aria-label="Mulai pesan baru" onClick={() => document.getElementById('people-search')?.focus()}><Plus size={19} /></button>
           </div>
-          <label className="search-box" htmlFor="people-search">
-            <Search size={17} aria-hidden="true" />
-            <input id="people-search" type="search" value={query} onChange={(event) => void handleSearch(event.target.value)} placeholder="Cari dengan email atau nomor HP" autoComplete="off" />
-            {query && <button type="button" className="clear-search" onClick={() => void handleSearch('')} aria-label="Hapus pencarian"><X size={15} /></button>}
-          </label>
           <div className="inbox-tabs"><span className="tab-current">Semua <span>{chats.length}</span></span><span className="tab-label">Belum dibaca</span></div>
         </header>
 
@@ -768,6 +764,8 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
             <Avatar name={activeChat.peerName} image={activeChat.peerImage} online={activeChat.peerOnline} />
             <button type="button" className="chat-contact" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', padding: 0 }} title="Lihat profil publik"><h2>{activeChat.peerName}</h2><span><i className={`status-dot ${activeChat.peerOnline ? '' : 'is-offline'}`} /> {activeChat.peerOnline ? 'sedang aktif' : 'tidak aktif'}</span></button>
             <div className="chat-header-actions">
+              <button type="button" className="icon-button" aria-label="Panggilan suara" title="Panggilan suara" onClick={() => { if (activeChat) startSingleCall({ peerId: activeChat.peerId, peerName: activeChat.peerName, conversationId: activeChat.id, callType: 'voice' }) }}><Phone size={18} /></button>
+              <button type="button" className="icon-button" aria-label="Panggilan video" title="Panggilan video" onClick={() => { if (activeChat) startSingleCall({ peerId: activeChat.peerId, peerName: activeChat.peerName, conversationId: activeChat.id, callType: 'video' }) }}><Video size={18} /></button>
               <button className="icon-button" aria-label={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} title={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} onClick={async () => { const res = await toggleMuteThread('conversation', activeChat.id); await mutateMuted(); setNotice(res.muted ? 'Percakapan disenyapkan.' : 'Notifikasi percakapan diaktifkan.') }}>{activeMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
               <button type="button" className="icon-button" onClick={() => setShowGiftModal(true)} aria-label="Kirim gift" title="Kirim Gift"><Gift size={18} /></button>
               <button type="button" className="icon-button" onClick={() => void handleClearAllMessages()} aria-label="Hapus riwayat pesan (hanya untuk saya)" title="Hapus riwayat pesan (hanya untuk saya)"><Trash2 size={17} /></button>
@@ -957,8 +955,6 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
               onChange={(event) => handleFileChosen(event.target.files?.[0] ?? null)}
             />
             <div className="composer-tools">
-              <button type="button" className="composer-tool" aria-label="Panggilan suara" title="Panggilan suara" onClick={() => { if (activeChat) startSingleCall({ peerId: activeChat.peerId, peerName: activeChat.peerName, conversationId: activeChat.id, callType: 'voice' }) }}><Phone size={19} /></button>
-              <button type="button" className="composer-tool" aria-label="Panggilan video" title="Panggilan video" onClick={() => { if (activeChat) startSingleCall({ peerId: activeChat.peerId, peerName: activeChat.peerName, conversationId: activeChat.id, callType: 'video' }) }}><Video size={19} /></button>
               <div className="attach-menu-wrap" ref={attachMenuRef}>
                 <button
                   type="button"

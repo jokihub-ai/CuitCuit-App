@@ -6,7 +6,7 @@ import { getActivePromotedEntityIds } from '@/app/actions/promotions'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
 import { getEligibleFriendAndContactIds, loadPostInteractions, type PostReactionSummary } from '@/app/actions/post-interactions'
 import { attachments, communityPages, entityInvitations, pageFollows, posts, users } from '@/lib/db/schema'
-import { and, desc, eq, ilike, inArray } from 'drizzle-orm'
+import { and, desc, eq, gt, ilike, inArray } from 'drizzle-orm'
 import { headers } from 'next/headers'
 
 async function requireUser() {
@@ -103,6 +103,7 @@ export async function getCommunityData() {
     .innerJoin(users, eq(posts.authorId, users.id))
     .leftJoin(communityPages, eq(posts.pageId, communityPages.id))
     .leftJoin(attachments, eq(posts.attachmentId, attachments.id))
+    .where(gt(posts.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)))
     .orderBy(desc(posts.createdAt))
     .limit(100)
 
@@ -383,7 +384,7 @@ export async function getPageByShareToken(token: string) {
       .innerJoin(users, eq(posts.authorId, users.id))
       .leftJoin(communityPages, eq(posts.pageId, communityPages.id))
       .leftJoin(attachments, eq(posts.attachmentId, attachments.id))
-      .where(eq(posts.pageId, page.id))
+      .where(and(eq(posts.pageId, page.id), gt(posts.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000))))
       .orderBy(desc(posts.createdAt))
       .limit(50),
   ])

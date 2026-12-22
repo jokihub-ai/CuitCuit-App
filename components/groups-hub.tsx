@@ -346,12 +346,15 @@ export function GroupsHub({ user, initialGroups }: Props) {
 
       <section className="inbox-panel" aria-label="Grup percakapan">
         <header className="inbox-header">
-          <div className="inbox-heading"><div><span className="section-kicker">RUANG BERSAMA</span><h1>Grup<span className="heading-period">.</span></h1></div><div style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Link className="new-chat-button" href="/groups/manage" aria-label="Pengaturan grup" title="Pengaturan grup (logo, banner, dll)"><Settings size={17} /></Link><button className="new-chat-button" aria-label="Buat grup baru" onClick={() => { setShowCreate((value) => !value); setNotice('') }}><Plus size={19} /></button></div></div>
-          <label className="search-box" htmlFor="group-name-search">
-            <Search size={16} aria-hidden="true" />
-            <input id="group-name-search" type="search" value={groupQuery} onChange={(e) => void findGroups(e.target.value)} placeholder="Cari nama grup" autoComplete="off" />
-            {groupQuery && <button type="button" className="clear-search" onClick={() => void findGroups('')} aria-label="Hapus pencarian grup"><X size={15} /></button>}
-          </label>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <label className="search-box" htmlFor="group-name-search" style={{ flex: 1, minWidth: 0 }}>
+              <Search size={16} aria-hidden="true" />
+              <input id="group-name-search" type="search" value={groupQuery} onChange={(e) => void findGroups(e.target.value)} placeholder="Cari nama grup" autoComplete="off" />
+              {groupQuery && <button type="button" className="clear-search" onClick={() => void findGroups('')} aria-label="Hapus pencarian grup"><X size={15} /></button>}
+            </label>
+            <Link className="new-chat-button" style={{ flexShrink: 0 }} href="/groups/manage" aria-label="Pengaturan grup" title="Pengaturan grup (logo, banner, dll)"><Settings size={17} /></Link>
+            <button className="new-chat-button" style={{ flexShrink: 0 }} aria-label="Buat grup baru" onClick={() => { setShowCreate((value) => !value); setNotice('') }}><Plus size={19} /></button>
+          </div>
           <p className="groups-count">{groups.length} grup · undangan masuk: {invitations.length}</p>
         </header>
 
@@ -436,6 +439,8 @@ export function GroupsHub({ user, initialGroups }: Props) {
               <span>{activeGroup.memberCount} anggota · {activeGroup.privacy === 'private' ? 'Privat' : 'Publik'} · {activeGroup.description || 'Ruang obrolan bersama'}</span>
             </button>
             <div className="chat-header-actions">
+              <button type="button" className="icon-button" aria-label="Panggilan suara grup" title="Panggilan suara grup" onClick={async () => { setActiveCall('voice'); try { await sendGroupMessage(activeGroup.id, '📞 Memulai panggilan suara grup'); await mutateMessages() } catch {} }}><Phone size={18} /></button>
+              <button type="button" className="icon-button" aria-label="Panggilan video grup" title="Panggilan video grup" onClick={async () => { setActiveCall('video'); try { await sendGroupMessage(activeGroup.id, '🎥 Memulai panggilan video grup'); await mutateMessages() } catch {} }}><Video size={18} /></button>
               {pinnedState.canPin && activeGroup && (
                 <button
                   type="button"
@@ -647,8 +652,6 @@ export function GroupsHub({ user, initialGroups }: Props) {
               onPointerDown={(e) => { e.preventDefault(); startGroupComposerResize(e.clientY) }}
               onDoubleClick={() => setComposerHeight(null)}
             /><input ref={fileRef} className="file-input-hidden" type="file" accept={ATTACHMENT_ACCEPT} aria-label="Pilih lampiran" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} /><div className="composer-tools">
-              <button type="button" className="composer-tool" aria-label="Panggilan suara grup" title="Panggilan suara grup" onClick={async () => { setActiveCall('voice'); try { await sendGroupMessage(activeGroup.id, '📞 Memulai panggilan suara grup'); await mutateMessages() } catch {} }}><Phone size={19} /></button>
-              <button type="button" className="composer-tool" aria-label="Panggilan video grup" title="Panggilan video grup" onClick={async () => { setActiveCall('video'); try { await sendGroupMessage(activeGroup.id, '🎥 Memulai panggilan video grup'); await mutateMessages() } catch {} }}><Video size={19} /></button>
               <button type="button" className="composer-tool" aria-label="Lampirkan file" onClick={() => fileRef.current?.click()}><Paperclip size={19} /></button>
               <EmojiPickerButton onSelect={(emoji) => setDraft((value) => `${value}${emoji}`)} />
               <button type="button" className="composer-tool" aria-label="Kirim gift ke grup" title="Kirim gift ke grup (masuk ke admin grup)" onClick={() => setShowGiftModal(true)}><Gift size={19} /></button>

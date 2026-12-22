@@ -248,30 +248,8 @@ export function CallsHub({
     <main className="hc-shell">
       <AppRail />
       <section className="hc-main-area">
-        <header className="hc-page-header">
-          <div>
-            <h1>Panggilan &amp; Kontak</h1>
-            <p>Riwayat panggilan suara/video serta daftar kontak ponsel dalam satu tempat.</p>
-          </div>
-          {tab === 'history' ? (
-            <div className="hc-row-actions">
-              <button
-                type="button"
-                className="hc-btn-primary"
-                onClick={() => { setSelectedPeerIds([]); setMultiPickerOpen(true) }}
-              >
-                <Users size={15} /> Panggil Banyak
-              </button>
-              <button
-                type="button"
-                className="hc-btn-small"
-                onClick={() => void refreshHistory()}
-                disabled={refreshing}
-              >
-                {refreshing ? 'Memuat…' : 'Segarkan'}
-              </button>
-            </div>
-          ) : (
+        <header className="hc-page-header" style={{ justifyContent: 'flex-end' }}>
+          <div className="hc-row-actions">
             <button
               type="button"
               className="hc-btn-primary"
@@ -280,7 +258,26 @@ export function CallsHub({
             >
               <Smartphone size={16} /> Sinkron Kontak
             </button>
-          )}
+            {tab === 'history' && (
+              <>
+                <button
+                  type="button"
+                  className="hc-btn-small"
+                  onClick={() => { setSelectedPeerIds([]); setMultiPickerOpen(true) }}
+                >
+                  <Users size={15} /> Panggil Banyak
+                </button>
+                <button
+                  type="button"
+                  className="hc-btn-small"
+                  onClick={() => void refreshHistory()}
+                  disabled={refreshing}
+                >
+                  {refreshing ? 'Memuat…' : 'Segarkan'}
+                </button>
+              </>
+            )}
+          </div>
         </header>
 
         <div className="hc-tabs" role="tablist" aria-label="Menu Panggilan dan Kontak">

@@ -2337,9 +2337,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 }
 
 .hc-post-actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--border, #e5ecea);
@@ -2348,11 +2350,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .hc-post-action-btn {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  min-height: 34px;
-  padding: 5px 8px;
+  justify-content: flex-start;
+  gap: 5px;
+  width: auto;
+  min-height: 32px;
+  padding: 5px 9px;
   border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;

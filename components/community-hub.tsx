@@ -497,25 +497,19 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
 
       <section className="inbox-panel" aria-label="Daftar halaman komunitas">
         <header className="inbox-header">
-          <div className="inbox-heading">
-            <div>
-              <span className="section-kicker">RUANG PUBLIK</span>
-              <h1>Halaman<span className="heading-period">.</span></h1>
-            </div>
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <Link className="new-chat-button" href="/community/manage" aria-label="Pengaturan halaman" title="Pengaturan halaman (logo, banner, dll)">
-                <Settings size={17} />
-              </Link>
-              <button className="new-chat-button" aria-label="Buat halaman komunitas" title="Buat halaman baru" onClick={() => setShowPageForm((value) => !value)}>
-                <Plus size={19} />
-              </button>
-            </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <label className="search-box" htmlFor="page-name-search" style={{ flex: 1, minWidth: 0 }}>
+              <Search size={16} aria-hidden="true" />
+              <input id="page-name-search" type="search" value={pageQuery} onChange={(e) => void findPages(e.target.value)} placeholder="Cari nama halaman" autoComplete="off" />
+              {pageQuery && <button type="button" className="clear-search" onClick={() => void findPages('')} aria-label="Hapus pencarian halaman"><X size={15} /></button>}
+            </label>
+            <Link className="new-chat-button" style={{ flexShrink: 0 }} href="/community/manage" aria-label="Pengaturan halaman" title="Pengaturan halaman (logo, banner, dll)">
+              <Settings size={17} />
+            </Link>
+            <button className="new-chat-button" style={{ flexShrink: 0 }} aria-label="Buat halaman komunitas" title="Buat halaman baru" onClick={() => setShowPageForm((value) => !value)}>
+              <Plus size={19} />
+            </button>
           </div>
-          <label className="search-box" htmlFor="page-name-search">
-            <Search size={16} aria-hidden="true" />
-            <input id="page-name-search" type="search" value={pageQuery} onChange={(e) => void findPages(e.target.value)} placeholder="Cari nama halaman" autoComplete="off" />
-            {pageQuery && <button type="button" className="clear-search" onClick={() => void findPages('')} aria-label="Hapus pencarian halaman"><X size={15} /></button>}
-          </label>
           <p className="groups-count">{data.pages.length} halaman · undangan masuk: {invitations.length}</p>
         </header>
 
