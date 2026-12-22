@@ -211,6 +211,32 @@ export async function getGroupMembers(groupId: string) {
     .orderBy(chatGroupMembers.joinedAt)
 }
 
+export async function getPublicGroupMembers(groupId: string) {
+  const user = await requireUser()
+  const [group] = await db
+    .select({ id: chatGroups.id, privacy: chatGroups.privacy, ownerId: chatGroups.ownerId })
+    .from(chatGroups)
+    .where(eq(chatGroups.id, groupId))
+    .limit(1)
+  if (!group) throw new Error('Group not found')
+  if (group.privacy === 'private') {
+    const [membership] = await db
+      .select({ id: chatGroupMembers.id })
+      .from(chatGroupMembers)
+      .where(and(eq(chatGroupMembers.groupId, groupId), eq(chatGroupMembers.userId, user.id)))
+      .limit(1)
+    if (!membership && group.ownerId !== user.id) {
+      throw new Error('Group not found')
+    }
+  }
+  return db
+    .select({ id: users.id, name: users.name, image: users.image, role: chatGroupMembers.role })
+    .from(chatGroupMembers)
+    .innerJoin(users, eq(chatGroupMembers.userId, users.id))
+    .where(eq(chatGroupMembers.groupId, groupId))
+    .orderBy(chatGroupMembers.joinedAt)
+}
+
 export async function sendGroupMessage(groupId: string, body: string, attachmentId?: string, replyToId?: string) {
   const user = await requireUser()
   if (typeof groupId !== 'string' || groupId.length > 100) throw new Error('Invalid group')

@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Check, Copy, ExternalLink, Gift, Globe2, Lock, Settings, Users, X } from 'lucide-react'
+import { Check, Copy, ExternalLink, Gift, Globe2, Lock, Search, Settings, Users, X } from 'lucide-react'
 import {
   getGroupPublicProfile,
   getPagePublicProfile,
   type EntityPublicProfile,
 } from '@/app/actions/invitations'
+import { getPublicGroupMembers } from '@/app/actions/groups'
 import { GiftModal } from '@/components/gift-modal'
 
 const ACTION_BTN_STYLE: React.CSSProperties = {
@@ -46,6 +47,52 @@ export function EntityProfileModal({
   const [copied, setCopied] = useState(false)
   const [showGift, setShowGift] = useState(false)
   const [msg, setMsg] = useState('')
+  const [showMembers, setShowMembers] = useState(false)
+  const [members, setMembers] = useState<Array<{ id: string; name: string; image: string | null; role: string }>>([])
+  const [membersLoading, setMembersLoading] = useState(false)
+  const [membersError, setMembersError] = useState('')
+  const [memberSearch, setMemberSearch] = useState('')
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        if (showMembers) {
+          setShowMembers(false)
+        } else {
+          onClose()
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [showMembers, onClose])
+
+  async function handleOpenMembers() {
+    if (kind !== 'group') return
+    setShowMembers(true)
+    setMembersError('')
+    setMemberSearch('')
+    setMembersLoading(true)
+    try {
+      const list = await getPublicGroupMembers(entityId)
+      setMembers(list)
+    } catch {
+      setMembers([])
+      setMembersError('Tidak dapat memuat daftar anggota grup.')
+    } finally {
+      setMembersLoading(false)
+    }
+  }
+
+  function formatMemberRole(member: { id: string; role: string }) {
+    if (profile?.ownerId === member.id || member.role === 'owner') return 'Pemilik'
+    if (member.role === 'admin') return 'Admin'
+    return 'Anggota'
+  }
+
+  const filteredMembers = memberSearch.trim()
+    ? members.filter((m) => m.name.toLowerCase().includes(memberSearch.trim().toLowerCase()))
+    : members
 
   useEffect(() => {
     let active = true
@@ -197,7 +244,29 @@ export function EntityProfileModal({
                 <div>
                   <h2 style={{ margin: 0, fontSize: 21, fontWeight: 700, color: 'var(--foreground)' }}>{profile.name}</h2>
                   <div style={{ fontSize: 13, color: 'var(--muted-foreground)', marginTop: 2 }}>
-                    {profile.memberOrFollowerCount} {kind === 'group' ? 'anggota' : 'pengikut'} ·{' '}
+                    {kind === 'group' ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenMembers()}
+                        title="Lihat seluruh anggota grup"
+                        style={{
+                          background: 'none',
+                          border: 0,
+                          padding: 0,
+                          margin: 0,
+                          font: 'inherit',
+                          color: 'var(--muted-foreground)',
+                          cursor: 'pointer',
+                          textDecoration: 'underline',
+                          textUnderlineOffset: 2,
+                        }}
+                      >
+                        {profile.memberOrFollowerCount} anggota
+                      </button>
+                    ) : (
+                      <>{profile.memberOrFollowerCount} pengikut</>
+                    )}{' '}
+                    ·{' '}
                     {profile.privacy === 'private' ? (
                       <><Lock size={11} style={{ display: 'inline', verticalAlign: '-1px' }} /> Privat</>
                     ) : (
@@ -303,6 +372,181 @@ export function EntityProfileModal({
           )}
         </div>
       </div>
+
+      {showMembers && kind === 'group' && (
+        <div
+          className="hc-settings-popup-backdrop"
+          style={{ zIndex: 85 }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Daftar anggota grup"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowMembers(false)
+          }}
+        >
+          <div className="hc-settings-popup halo-anim-modal-in" style={{ maxWidth: 440 }}>
+            <div className="hc-settings-popup-header">
+              <div className="hc-settings-popup-heading">
+                <span
+                  className="hc-settings-menu-icon"
+                  style={{ background: '#e6f4f1', color: '#0f766e' }}
+                >
+                  <Users size={19} />
+                </span>
+                <div>
+                  <h2>Anggota Grup ({membersLoading ? profile?.memberOrFollowerCount ?? '…' : members.length})</h2>
+                  <p>{profile?.name || 'Grup'}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="hc-settings-popup-close"
+                aria-label="Tutup daftar anggota"
+                onClick={() => setShowMembers(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="hc-settings-popup-body">
+              {!membersLoading && !membersError && members.length > 5 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '8px 12px',
+                    borderRadius: 12,
+                    border: '1px solid var(--border)',
+                    background: 'var(--background)',
+                  }}
+                >
+                  <Search size={15} color="var(--muted-foreground)" />
+                  <input
+                    type="search"
+                    value={memberSearch}
+                    onChange={(e) => setMemberSearch(e.target.value)}
+                    placeholder="Cari nama anggota…"
+                    style={{
+                      flex: 1,
+                      border: 0,
+                      outline: 'none',
+                      background: 'transparent',
+                      fontSize: 13,
+                      color: 'var(--foreground)',
+                    }}
+                  />
+                </div>
+              )}
+
+              {membersLoading ? (
+                <p className="hc-muted" style={{ textAlign: 'center', padding: '20px 0' }}>
+                  Memuat daftar anggota…
+                </p>
+              ) : membersError ? (
+                <p className="hc-muted" style={{ textAlign: 'center', padding: '20px 0' }}>
+                  {membersError}
+                </p>
+              ) : filteredMembers.length === 0 ? (
+                <p className="hc-muted" style={{ textAlign: 'center', padding: '20px 0' }}>
+                  {memberSearch.trim() ? 'Anggota tidak ditemukan.' : 'Belum ada anggota di grup ini.'}
+                </p>
+              ) : (
+                <ul
+                  style={{
+                    listStyle: 'none',
+                    margin: 0,
+                    padding: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  {filteredMembers.map((member) => {
+                    const roleLabel = formatMemberRole(member)
+                    const isElevated = roleLabel === 'Pemilik' || roleLabel === 'Admin'
+                    const isMe = member.id === currentUserId
+                    return (
+                      <li
+                        key={member.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          padding: '10px 12px',
+                          borderRadius: 14,
+                          border: '1px solid var(--border)',
+                          background: 'var(--background)',
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: 40,
+                            height: 40,
+                            borderRadius: '50%',
+                            overflow: 'hidden',
+                            background: '#e6f4f1',
+                            color: '#0f766e',
+                            display: 'grid',
+                            placeItems: 'center',
+                            fontWeight: 700,
+                            fontSize: 13,
+                            flexShrink: 0,
+                            border: '1px solid #d4e8e3',
+                          }}
+                        >
+                          {member.image ? (
+                            <img
+                              src={member.image}
+                              alt={member.name}
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            />
+                          ) : (
+                            (member.name || 'U').slice(0, 2).toUpperCase()
+                          )}
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontSize: 14,
+                              fontWeight: 600,
+                              color: 'var(--foreground)',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {member.name}
+                            {isMe && (
+                              <span style={{ fontWeight: 400, color: 'var(--muted-foreground)', marginLeft: 5 }}>
+                                (Anda)
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            padding: '3px 9px',
+                            borderRadius: 999,
+                            background: isElevated ? '#dcfce7' : '#f1f5f9',
+                            color: isElevated ? '#166534' : '#475569',
+                            border: `1px solid ${isElevated ? '#86efac' : '#cbd5e1'}`,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {roleLabel}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {showGift && profile && (
         <GiftModal
