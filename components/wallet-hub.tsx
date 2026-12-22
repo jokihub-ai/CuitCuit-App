@@ -449,7 +449,7 @@ export function WalletHub({
             {
               id: 'deposit',
               title: 'Deposit Saldo',
-              description: 'Isi saldo Rupiah via Transfer Bank / QRIS.',
+              description: '',
               icon: <ArrowDownLeft size={19} />,
               iconBg: '#f0fdf4',
               iconColor: '#16a34a',
@@ -457,7 +457,7 @@ export function WalletHub({
             {
               id: 'convert',
               title: 'Konversi Koin ↔ Rupiah',
-              description: 'Tukar instan antara saldo Koin dan Rupiah.',
+              description: '',
               icon: <ArrowLeftRight size={19} />,
               iconBg: '#eff6ff',
               iconColor: '#2563eb',
@@ -586,7 +586,6 @@ export function WalletHub({
                 <h3>Komisi Grup Aktif</h3>
                 <Link className="hc-btn-small" href="/groups/manage"><Settings size={13} /> Kelola Grup</Link>
               </div>
-              <p className="hc-muted">Syarat klaim harian: umur grup &ge; {elig.rates.groupMinAgeDays} hari, total anggota &ge; {elig.rates.groupMinMembers.toLocaleString('id-ID')}, dan minimal {elig.rates.groupMinActiveMembers} anggota aktif/online hari ini.</p>
               {elig.groups.length === 0 ? (
                 <p className="hc-muted">Buat grup terlebih dahulu untuk memperoleh komisi grup aktif.</p>
               ) : (
