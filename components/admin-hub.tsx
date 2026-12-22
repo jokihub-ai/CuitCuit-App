@@ -41,8 +41,10 @@ export function AdminHub({
     groupPerActiveMember: number
     pagePer1kViews: number
     groupMinAgeDays: number
+    groupMinMembers?: number
     groupMinActiveMembers: number
     pageMinAgeDays: number
+    pageMinFollowers?: number
   }
   initialSupport?: SupportContactInfo
 }) {
@@ -51,8 +53,10 @@ export function AdminHub({
   const [groupPerActiveMember, setGroupPerActiveMember] = useState(String(initialExtRates.groupPerActiveMember))
   const [pagePer1kViews, setPagePer1kViews] = useState(String(initialExtRates.pagePer1kViews))
   const [groupMinAgeDays, setGroupMinAgeDays] = useState(String(initialExtRates.groupMinAgeDays))
+  const [groupMinMembers, setGroupMinMembers] = useState(String(initialExtRates.groupMinMembers ?? 5000))
   const [groupMinActiveMembers, setGroupMinActiveMembers] = useState(String(initialExtRates.groupMinActiveMembers))
   const [pageMinAgeDays, setPageMinAgeDays] = useState(String(initialExtRates.pageMinAgeDays))
+  const [pageMinFollowers, setPageMinFollowers] = useState(String(initialExtRates.pageMinFollowers ?? 5000))
   const [adCost, setAdCost] = useState(String(initial.adCost))
   const [adTargetPerDay, setAdTargetPerDay] = useState(String(initial.adTargetPerDay))
   const [adDiscounts, setAdDiscounts] = useState<Record<string, number>>(() => ({
@@ -115,8 +119,10 @@ export function AdminHub({
         groupPerActiveMember: Number(groupPerActiveMember),
         pagePer1kViews: Number(pagePer1kViews),
         groupMinAgeDays: Number(groupMinAgeDays),
+        groupMinMembers: Number(groupMinMembers),
         groupMinActiveMembers: Number(groupMinActiveMembers),
         pageMinAgeDays: Number(pageMinAgeDays),
+        pageMinFollowers: Number(pageMinFollowers),
       })
       await refresh()
       setMsg('Nominal komisi dan syarat berhasil diperbarui.')
@@ -210,13 +216,15 @@ export function AdminHub({
         <div className="hc-stack">
         <form className="hc-card hc-field-stack" onSubmit={(e) => void saveRates(e)}>
           <h3>Pengaturan Komisi & Syarat</h3>
-          <p className="hc-muted">Sesuaikan nominal komisi harian sekaligus syarat minimal umur dan anggota aktif harian (default 60 hari / 50 anggota aktif harian).</p>
-          <label>Komisi Login Harian (Rp)<input type="number" min={0} value={dailyLogin} onChange={(e) => setDailyLogin(e.target.value)} /></label>
+          <p className="hc-muted">Sesuaikan bonus koin login harian serta syarat klaim harian komisi grup &amp; FP (default umur 60 hari, 5.000 anggota/follower, dan 200 anggota aktif/online grup).</p>
+          <label>Bonus Login Harian (Koin)<input type="number" min={0} value={dailyLogin} onChange={(e) => setDailyLogin(e.target.value)} /></label>
           <label>Komisi Grup per Anggota Aktif Harian (Rp, default 100)<input type="number" min={0} value={groupPerActiveMember} onChange={(e) => setGroupPerActiveMember(e.target.value)} /></label>
           <label>Syarat Umur Grup (hari, default 60)<input type="number" min={0} value={groupMinAgeDays} onChange={(e) => setGroupMinAgeDays(e.target.value)} /></label>
-          <label>Syarat Minimal Anggota Aktif Harian Grup (default 50)<input type="number" min={0} value={groupMinActiveMembers} onChange={(e) => setGroupMinActiveMembers(e.target.value)} /></label>
+          <label>Syarat Minimal Total Anggota Grup (default 5000)<input type="number" min={0} value={groupMinMembers} onChange={(e) => setGroupMinMembers(e.target.value)} /></label>
+          <label>Syarat Minimal Anggota Aktif/Online Grup (default 200)<input type="number" min={0} value={groupMinActiveMembers} onChange={(e) => setGroupMinActiveMembers(e.target.value)} /></label>
           <label>Komisi Halaman per 1.000 Views (Rp)<input type="number" min={0} value={pagePer1kViews} onChange={(e) => setPagePer1kViews(e.target.value)} /></label>
           <label>Syarat Umur Halaman / Fans Page (hari, default 60)<input type="number" min={0} value={pageMinAgeDays} onChange={(e) => setPageMinAgeDays(e.target.value)} /></label>
+          <label>Syarat Minimal Follower Halaman / FP (default 5000)<input type="number" min={0} value={pageMinFollowers} onChange={(e) => setPageMinFollowers(e.target.value)} /></label>
           <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Komisi & Syarat</button>
         </form>
 

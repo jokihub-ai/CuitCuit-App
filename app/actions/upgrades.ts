@@ -17,6 +17,7 @@ import {
   commissionClaims,
   communityPages,
   groupMessages,
+  pageFollows,
   posts,
   users,
   wallets,
@@ -587,23 +588,29 @@ export async function getExtendedAdminRates() {
     groupPerActiveMember,
     pagePer1kViews,
     groupMinAgeDays,
+    groupMinMembers,
     groupMinActiveMembers,
     pageMinAgeDays,
+    pageMinFollowers,
   ] = await Promise.all([
-    getSettingInt('daily_login_commission', 500),
+    getSettingInt('daily_login_commission', 50),
     getSettingInt('group_rate_per_active_member', 100),
     getSettingInt('page_rate_per_1k_views', 5000),
     getSettingInt('group_min_age_days', 60),
-    getSettingInt('group_min_active_members', 50),
+    getSettingInt('group_min_members', 5000),
+    getSettingInt('group_min_active_members', 200),
     getSettingInt('page_min_age_days', 60),
+    getSettingInt('page_min_followers', 5000),
   ])
   return {
     dailyLogin,
     groupPerActiveMember,
     pagePer1kViews,
     groupMinAgeDays,
+    groupMinMembers,
     groupMinActiveMembers,
     pageMinAgeDays,
+    pageMinFollowers,
   }
 }
 
@@ -612,8 +619,10 @@ export async function updateExtendedAdminRates(input: {
   groupPerActiveMember: number
   pagePer1kViews: number
   groupMinAgeDays?: number
+  groupMinMembers?: number
   groupMinActiveMembers?: number
   pageMinAgeDays?: number
+  pageMinFollowers?: number
 }) {
   await requireAdmin()
   const pairs: Array<readonly [string, number]> = [
@@ -624,11 +633,17 @@ export async function updateExtendedAdminRates(input: {
   if (input.groupMinAgeDays !== undefined) {
     pairs.push(['group_min_age_days', Math.max(0, Math.floor(Number(input.groupMinAgeDays) || 0))])
   }
+  if (input.groupMinMembers !== undefined) {
+    pairs.push(['group_min_members', Math.max(0, Math.floor(Number(input.groupMinMembers) || 0))])
+  }
   if (input.groupMinActiveMembers !== undefined) {
     pairs.push(['group_min_active_members', Math.max(0, Math.floor(Number(input.groupMinActiveMembers) || 0))])
   }
   if (input.pageMinAgeDays !== undefined) {
     pairs.push(['page_min_age_days', Math.max(0, Math.floor(Number(input.pageMinAgeDays) || 0))])
+  }
+  if (input.pageMinFollowers !== undefined) {
+    pairs.push(['page_min_followers', Math.max(0, Math.floor(Number(input.pageMinFollowers) || 0))])
   }
   for (const [key, val] of pairs) {
     await db
@@ -657,13 +672,28 @@ export async function getCommissionEligibility() {
   const claimedSet = new Set(claims.map((c) => `${c.targetType}:${c.targetId}`))
 
   const groupIds = myGroups.map((g) => g.id)
+  const pageIds = myPages.map((p) => p.id)
   const todayStart = startOfTodayUtc()
-  const msgs = groupIds.length
-    ? await db
-        .select({ groupId: groupMessages.groupId, senderId: groupMessages.senderId })
-        .from(groupMessages)
-        .where(and(inArray(groupMessages.groupId, groupIds), gte(groupMessages.createdAt, todayStart)))
-    : []
+  const [msgs, groupMemberRows, pageFollowerRows] = await Promise.all([
+    groupIds.length
+      ? db
+          .select({ groupId: groupMessages.groupId, senderId: groupMessages.senderId })
+          .from(groupMessages)
+          .where(and(inArray(groupMessages.groupId, groupIds), gte(groupMessages.createdAt, todayStart)))
+      : Promise.resolve([]),
+    groupIds.length
+      ? db
+          .select({ groupId: chatGroupMembers.groupId })
+          .from(chatGroupMembers)
+          .where(inArray(chatGroupMembers.groupId, groupIds))
+      : Promise.resolve([]),
+    pageIds.length
+      ? db
+          .select({ pageId: pageFollows.pageId })
+          .from(pageFollows)
+          .where(inArray(pageFollows.pageId, pageIds))
+      : Promise.resolve([]),
+  ])
 
   const activeByGroup = new Map<string, Set<string>>()
   for (const m of msgs) {
@@ -671,17 +701,32 @@ export async function getCommissionEligibility() {
     activeByGroup.get(m.groupId)!.add(m.senderId)
   }
 
+  const memberCountByGroup = new Map<string, number>()
+  for (const row of groupMemberRows) {
+    memberCountByGroup.set(row.groupId, (memberCountByGroup.get(row.groupId) ?? 0) + 1)
+  }
+
+  const followerCountByPage = new Map<string, number>()
+  for (const row of pageFollowerRows) {
+    followerCountByPage.set(row.pageId, (followerCountByPage.get(row.pageId) ?? 0) + 1)
+  }
+
   return {
     rates,
     groups: myGroups.map((g) => {
       const ageDays = daysSince(g.createdAt)
+      const memberCount = memberCountByGroup.get(g.id) ?? 0
       const activeMembers = activeByGroup.get(g.id)?.size ?? 0
-      const eligible = ageDays >= rates.groupMinAgeDays || activeMembers >= rates.groupMinActiveMembers
+      const eligible =
+        ageDays >= rates.groupMinAgeDays &&
+        memberCount >= rates.groupMinMembers &&
+        activeMembers >= rates.groupMinActiveMembers
       const estimatedAmount = activeMembers * rates.groupPerActiveMember
       return {
         id: g.id,
         name: g.name,
         ageDays,
+        memberCount,
         activeMembers,
         eligible,
         estimatedAmount,
@@ -690,13 +735,15 @@ export async function getCommissionEligibility() {
     }),
     pages: myPages.map((p) => {
       const ageDays = daysSince(p.createdAt)
-      const eligible = ageDays >= rates.pageMinAgeDays
+      const followerCount = followerCountByPage.get(p.id) ?? 0
+      const eligible = ageDays >= rates.pageMinAgeDays && followerCount >= rates.pageMinFollowers
       const estimatedAmount = Math.floor((p.viewCount * rates.pagePer1kViews) / 1000)
       return {
         id: p.id,
         name: p.name,
         slug: p.slug,
         ageDays,
+        followerCount,
         viewCount: p.viewCount,
         eligible,
         estimatedAmount,
@@ -716,14 +763,27 @@ export async function claimQualifiedGroupCommission(groupId: string) {
 
   const rates = await getExtendedAdminRates()
   const ageDays = daysSince(group.createdAt)
-  const msgs = await db
-    .select({ senderId: groupMessages.senderId })
-    .from(groupMessages)
-    .where(and(eq(groupMessages.groupId, groupId), gte(groupMessages.createdAt, startOfTodayUtc())))
+  const [msgs, groupMembersRows] = await Promise.all([
+    db
+      .select({ senderId: groupMessages.senderId })
+      .from(groupMessages)
+      .where(and(eq(groupMessages.groupId, groupId), gte(groupMessages.createdAt, startOfTodayUtc()))),
+    db
+      .select({ id: chatGroupMembers.id })
+      .from(chatGroupMembers)
+      .where(eq(chatGroupMembers.groupId, groupId)),
+  ])
+  const memberCount = groupMembersRows.length
   const activeMembers = new Set(msgs.map((m) => m.senderId)).size
 
-  if (ageDays < rates.groupMinAgeDays && activeMembers < rates.groupMinActiveMembers) {
-    throw new Error(`Belum memenuhi syarat: umur grup ${ageDays}/${rates.groupMinAgeDays} hari dan anggota aktif harian ${activeMembers}/${rates.groupMinActiveMembers}.`)
+  if (
+    ageDays < rates.groupMinAgeDays ||
+    memberCount < rates.groupMinMembers ||
+    activeMembers < rates.groupMinActiveMembers
+  ) {
+    throw new Error(
+      `Belum memenuhi syarat: umur grup ${ageDays}/${rates.groupMinAgeDays} hari, total anggota ${memberCount.toLocaleString('id-ID')}/${rates.groupMinMembers.toLocaleString('id-ID')}, dan anggota aktif/online ${activeMembers}/${rates.groupMinActiveMembers}.`,
+    )
   }
 
   const rate = rates.groupPerActiveMember
@@ -775,8 +835,15 @@ export async function claimQualifiedPageCommission(pageId: string) {
 
   const rates = await getExtendedAdminRates()
   const ageDays = daysSince(page.createdAt)
-  if (ageDays < rates.pageMinAgeDays) {
-    throw new Error(`Belum memenuhi syarat: umur halaman baru ${ageDays}/${rates.pageMinAgeDays} hari.`)
+  const followerRows = await db
+    .select({ id: pageFollows.id })
+    .from(pageFollows)
+    .where(eq(pageFollows.pageId, pageId))
+  const followerCount = followerRows.length
+  if (ageDays < rates.pageMinAgeDays || followerCount < rates.pageMinFollowers) {
+    throw new Error(
+      `Belum memenuhi syarat: umur halaman ${ageDays}/${rates.pageMinAgeDays} hari dan follower ${followerCount.toLocaleString('id-ID')}/${rates.pageMinFollowers.toLocaleString('id-ID')}.`,
+    )
   }
 
   const [postCheck] = await db.select({ id: posts.id }).from(posts).where(eq(posts.pageId, pageId)).limit(1)

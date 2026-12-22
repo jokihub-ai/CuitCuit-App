@@ -432,7 +432,7 @@ export function WalletHub({
             {
               id: 'commission',
               title: 'Komisi',
-              description: `${data.loginClaimedToday ? 'Login harian sudah diklaim' : 'Komisi login harian siap diklaim'} · Grup aktif & halaman.`,
+              description: `${data.loginClaimedToday ? 'Bonus koin login sudah diklaim' : 'Bonus koin login siap diklaim'} · Grup & FP (klaim harian).`,
               icon: <Sparkles size={19} />,
               iconBg: '#fef3c7',
               iconColor: '#d97706',
@@ -565,8 +565,8 @@ export function WalletHub({
           <div className="hc-stack">
             <div className="hc-card hc-list-row">
               <div>
-                <strong>Komisi Login Harian</strong>
-                <div className="hc-muted">Nominal diatur admin: {rupiah(elig.rates.dailyLogin)} / hari</div>
+                <strong>Bonus Login Harian (Koin)</strong>
+                <div className="hc-muted">Nominal diatur admin: {elig.rates.dailyLogin.toLocaleString('id-ID')} Koin / hari</div>
               </div>
               <button
                 type="button"
@@ -574,7 +574,7 @@ export function WalletHub({
                 disabled={busy || data.loginClaimedToday || elig.rates.dailyLogin <= 0}
                 onClick={() => void run(async () => {
                   const res = await claimDailyLoginCommission()
-                  return `Berhasil klaim komisi login ${rupiah(res.amount)}.`
+                  return `Berhasil klaim bonus login ${res.amount.toLocaleString('id-ID')} Koin.`
                 })}
               >
                 {data.loginClaimedToday ? 'Sudah Diklaim' : 'Klaim Sekarang'}
@@ -586,7 +586,7 @@ export function WalletHub({
                 <h3>Komisi Grup Aktif ({rupiah(elig.rates.groupPerActiveMember)} / anggota aktif)</h3>
                 <Link className="hc-btn-small" href="/groups/manage"><Settings size={13} /> Kelola Grup</Link>
               </div>
-              <p className="hc-muted">Syarat: umur grup &ge; {elig.rates.groupMinAgeDays} hari <strong>atau</strong> minimal {elig.rates.groupMinActiveMembers} anggota aktif harian mengirim pesan/komentar hari ini.</p>
+              <p className="hc-muted">Syarat klaim harian: umur grup &ge; {elig.rates.groupMinAgeDays} hari, total anggota &ge; {elig.rates.groupMinMembers.toLocaleString('id-ID')}, dan minimal {elig.rates.groupMinActiveMembers} anggota aktif/online hari ini.</p>
               {elig.groups.length === 0 ? (
                 <p className="hc-muted">Buat grup terlebih dahulu untuk memperoleh komisi grup aktif.</p>
               ) : (
@@ -595,7 +595,7 @@ export function WalletHub({
                     <li key={g.id} className="hc-list-row">
                       <div>
                         <strong>{g.name}</strong>
-                        <div className="hc-muted">Umur {g.ageDays}/{elig.rates.groupMinAgeDays} hari · Anggota aktif harian {g.activeMembers}/{elig.rates.groupMinActiveMembers} · Estimasi {rupiah(g.estimatedAmount)}</div>
+                        <div className="hc-muted">Umur {g.ageDays}/{elig.rates.groupMinAgeDays} hari · Anggota {g.memberCount.toLocaleString('id-ID')}/{elig.rates.groupMinMembers.toLocaleString('id-ID')} · Aktif/online {g.activeMembers}/{elig.rates.groupMinActiveMembers} · Estimasi {rupiah(g.estimatedAmount)}</div>
                       </div>
                       <button
                         type="button"
@@ -619,7 +619,7 @@ export function WalletHub({
                 <h3>Komisi Halaman / Fans Page ({rupiah(elig.rates.pagePer1kViews)} / 1.000 views)</h3>
                 <Link className="hc-btn-small" href="/community/manage"><Settings size={13} /> Kelola Halaman</Link>
               </div>
-              <p className="hc-muted">Syarat: umur halaman &ge; {elig.rates.pageMinAgeDays} hari.</p>
+              <p className="hc-muted">Syarat klaim harian: umur halaman &ge; {elig.rates.pageMinAgeDays} hari dan minimal {elig.rates.pageMinFollowers.toLocaleString('id-ID')} follower.</p>
               {elig.pages.length === 0 ? (
                 <p className="hc-muted">Buat halaman / fans page terlebih dahulu di menu Halaman.</p>
               ) : (
@@ -628,7 +628,7 @@ export function WalletHub({
                     <li key={p.id} className="hc-list-row">
                       <div>
                         <strong>{p.name} (@{p.slug})</strong>
-                        <div className="hc-muted">Umur {p.ageDays}/{elig.rates.pageMinAgeDays} hari · {p.viewCount.toLocaleString('id-ID')} views · Estimasi {rupiah(p.estimatedAmount)}</div>
+                        <div className="hc-muted">Umur {p.ageDays}/{elig.rates.pageMinAgeDays} hari · Follower {p.followerCount.toLocaleString('id-ID')}/{elig.rates.pageMinFollowers.toLocaleString('id-ID')} · {p.viewCount.toLocaleString('id-ID')} views · Estimasi {rupiah(p.estimatedAmount)}</div>
                       </div>
                       <button
                         type="button"
@@ -639,7 +639,7 @@ export function WalletHub({
                           return `Komisi views halaman ${p.name} cair: ${rupiah(res.amount)}.`
                         })}
                       >
-                        {p.claimedToday ? 'Sudah Diklaim' : p.eligible ? 'Klaim' : `Belum ${elig.rates.pageMinAgeDays} Hari`}
+                        {p.claimedToday ? 'Sudah Diklaim' : p.eligible ? 'Klaim' : 'Belum Memenuhi'}
                       </button>
                     </li>
                   ))}
@@ -926,7 +926,7 @@ export function WalletHub({
               {coinTransactions.map((t) => (
                 <li key={t.id} className="hc-list-row">
                   <div>
-                    <strong>{t.type === 'deposit_coin' ? `Top Up ${t.packageName || 'Koin'}` : t.type === 'gift_coin_out' ? `Kirim ${t.packageName || 'Gift Koin'}` : t.type === 'gift_coin_in' ? `Terima ${t.packageName || 'Gift Koin'}` : t.type === 'convert_to_idr' ? 'Konversi Koin → Rupiah' : t.type === 'convert_to_coin' ? 'Konversi Rupiah → Koin' : 'Penarikan Koin'}</strong>
+                    <strong>{t.type === 'daily_login_coin' ? 'Bonus Login Harian' : t.type === 'deposit_coin' ? `Top Up ${t.packageName || 'Koin'}` : t.type === 'gift_coin_out' ? `Kirim ${t.packageName || 'Gift Koin'}` : t.type === 'gift_coin_in' ? `Terima ${t.packageName || 'Gift Koin'}` : t.type === 'convert_to_idr' ? 'Konversi Koin → Rupiah' : t.type === 'convert_to_coin' ? 'Konversi Rupiah → Koin' : 'Penarikan Koin'}</strong>
                     {(() => {
                       const sm = getTxStatusMeta(t.status)
                       return (

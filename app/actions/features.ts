@@ -459,12 +459,16 @@ export async function getWalletOverview() {
 
 export async function claimDailyLoginCommission() {
   const user = await requireUser()
-  const amount = await getNumericSetting('daily_login_commission', 500)
+  await ensureFeatureTables()
+  const amount = await getNumericSetting('daily_login_commission', 50)
   const date = todayKey()
-  if (amount <= 0) throw new Error('Komisi login harian sedang dinonaktifkan admin.')
+  if (amount <= 0) throw new Error('Bonus login harian sedang dinonaktifkan admin.')
 
   await db.transaction(async (tx) => {
-    await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+    await tx
+      .insert(wallets)
+      .values({ userId: user.id, balance: 0, coinBalance: 0, lastLoginClaimDate: '' })
+      .onConflictDoNothing()
     const [inserted] = await tx
       .insert(commissionClaims)
       .values({
@@ -478,26 +482,24 @@ export async function claimDailyLoginCommission() {
       .onConflictDoNothing()
       .returning()
 
-    if (!inserted) throw new Error('Komisi login hari ini sudah diklaim.')
+    if (!inserted) throw new Error('Bonus login hari ini sudah diklaim.')
 
     await tx
       .update(wallets)
       .set({
-        balance: sql`${wallets.balance} + ${amount}`,
+        coinBalance: sql`${wallets.coinBalance} + ${amount}`,
         lastLoginClaimDate: date,
         updatedAt: new Date(),
       })
       .where(eq(wallets.userId, user.id))
-
-    await tx.insert(walletTransactions).values({
-      id: makeId('tx'),
-      userId: user.id,
-      type: 'daily_login',
-      amount,
-      status: 'completed',
-      note: `Komisi login harian (${date})`,
-    })
   })
+
+  await pool.query(
+    `INSERT INTO "coin_transactions"
+      ("id", "userId", "type", "packageId", "packageName", "coins", "amountIdr", "discountPercent", "method", "destination", "note", "status", "processedAt")
+     VALUES ($1, $2, 'daily_login_coin', NULL, 'Bonus Login Harian', $3, 0, 0, 'Bonus Harian', '', $4, 'completed', NOW())`,
+    [makeId('ctx'), user.id, amount, `Bonus login harian (${date})`],
+  )
 
   return { amount }
 }
