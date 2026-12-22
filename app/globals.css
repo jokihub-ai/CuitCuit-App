@@ -220,7 +220,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .section-nav a { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; flex: 1; padding: 8px 5px; border-radius: 8px; color: var(--muted-foreground); font-size: 10px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .section-nav a:hover { color: var(--primary); }
 .section-nav .section-nav-active { color: var(--primary); background: var(--card); box-shadow: 0 1px 4px #17312e0d; }
-.groups-count { margin: 0 0 5px; color: var(--muted-foreground); font-size: 10px; }
+.groups-count { margin: 10px 2px 6px; color: var(--muted-foreground); font-size: 11px; line-height: 1.4; }
 .group-avatar { display: inline-grid; flex: 0 0 auto; place-items: center; width: 44px; height: 44px; border-radius: 15px; color: var(--primary); background: var(--accent); }
 .group-avatar-large { width: 52px; height: 52px; margin-bottom: 10px; border-radius: 17px; }
 .group-create-form { display: flex; flex-direction: column; gap: 13px; padding: 14px 12px; border: 1px solid var(--border); border-radius: 15px; background: var(--card); }
@@ -3099,8 +3099,35 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 }
 
 @media (max-width: 760px) {
+  .community-chat-layout .inbox-header,
+  .groups-app .inbox-header,
+  .chat-app .inbox-header {
+    background: var(--card);
+    color: var(--foreground);
+  }
+  .community-chat-layout .search-box,
+  .groups-app .search-box,
+  .chat-app .search-box {
+    background: #f2f6f4;
+    border-color: var(--border);
+    color: var(--muted-foreground);
+  }
+  .community-chat-layout .new-chat-button,
+  .groups-app .new-chat-button,
+  .chat-app .new-chat-button {
+    background: var(--card);
+    border-color: var(--border);
+    color: var(--primary);
+  }
+  .community-chat-layout .chat-header,
+  .community-chat-layout .community-composer {
+    background: var(--card);
+    border-color: var(--border);
+    color: var(--foreground);
+  }
   .community-chat-layout:not(.has-active-chat) .chat-panel {
     display: flex;
+    background: var(--background);
     padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
   }
   .community-chat-layout:not(.has-active-chat) .community-composer {
