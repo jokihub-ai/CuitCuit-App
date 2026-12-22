@@ -226,7 +226,7 @@ export function PublicUsernameProfile({ profile }: { profile: ProfileData }) {
           recipientName={profile.name}
           onClose={() => setShowGift(false)}
           onSent={({ giftLabel, amount }) => {
-            setMsg(`Gift ${giftLabel} sebesar Rp${amount.toLocaleString('id-ID')} berhasil dikirim ke ${profile.name}!`)
+            setMsg(`Gift ${giftLabel} sebesar ${amount.toLocaleString('id-ID')} Koin berhasil dikirim ke ${profile.name}!`)
           }}
         />
       )}
