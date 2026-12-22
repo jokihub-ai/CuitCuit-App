@@ -583,7 +583,7 @@ export function WalletHub({
 
             <div className="hc-card">
               <div className="hc-list-row" style={{ border: 0, padding: 0, background: 'transparent' }}>
-                <h3>Komisi Grup Aktif ({rupiah(elig.rates.groupPerActiveMember)} / anggota aktif)</h3>
+                <h3>Komisi Grup Aktif ({elig.rates.groupPerActiveMember.toLocaleString('id-ID')} Koin / anggota aktif)</h3>
                 <Link className="hc-btn-small" href="/groups/manage"><Settings size={13} /> Kelola Grup</Link>
               </div>
               <p className="hc-muted">Syarat klaim harian: umur grup &ge; {elig.rates.groupMinAgeDays} hari, total anggota &ge; {elig.rates.groupMinMembers.toLocaleString('id-ID')}, dan minimal {elig.rates.groupMinActiveMembers} anggota aktif/online hari ini.</p>
@@ -595,7 +595,7 @@ export function WalletHub({
                     <li key={g.id} className="hc-list-row">
                       <div>
                         <strong>{g.name}</strong>
-                        <div className="hc-muted">Umur {g.ageDays}/{elig.rates.groupMinAgeDays} hari · Anggota {g.memberCount.toLocaleString('id-ID')}/{elig.rates.groupMinMembers.toLocaleString('id-ID')} · Aktif/online {g.activeMembers}/{elig.rates.groupMinActiveMembers} · Estimasi {rupiah(g.estimatedAmount)}</div>
+                        <div className="hc-muted">Umur {g.ageDays}/{elig.rates.groupMinAgeDays} hari · Anggota {g.memberCount.toLocaleString('id-ID')}/{elig.rates.groupMinMembers.toLocaleString('id-ID')} · Aktif/online {g.activeMembers}/{elig.rates.groupMinActiveMembers} · Estimasi {g.estimatedAmount.toLocaleString('id-ID')} Koin</div>
                       </div>
                       <button
                         type="button"
@@ -603,7 +603,7 @@ export function WalletHub({
                         disabled={busy || g.claimedToday || !g.eligible || g.estimatedAmount <= 0}
                         onClick={() => void run(async () => {
                           const res = await claimQualifiedGroupCommission(g.id)
-                          return `Komisi grup ${g.name} cair: ${rupiah(res.amount)}.`
+                          return `Komisi grup ${g.name} cair: ${res.amount.toLocaleString('id-ID')} Koin.`
                         })}
                       >
                         {g.claimedToday ? 'Sudah Diklaim' : g.eligible ? 'Klaim' : 'Belum Memenuhi'}
@@ -616,7 +616,7 @@ export function WalletHub({
 
             <div className="hc-card">
               <div className="hc-list-row" style={{ border: 0, padding: 0, background: 'transparent' }}>
-                <h3>Komisi Halaman / Fans Page ({rupiah(elig.rates.pagePer1kViews)} / 1.000 views)</h3>
+                <h3>Komisi Halaman / Fans Page ({elig.rates.pagePer1kViews.toLocaleString('id-ID')} Koin / 1.000 views)</h3>
                 <Link className="hc-btn-small" href="/community/manage"><Settings size={13} /> Kelola Halaman</Link>
               </div>
               <p className="hc-muted">Syarat klaim harian: umur halaman &ge; {elig.rates.pageMinAgeDays} hari dan minimal {elig.rates.pageMinFollowers.toLocaleString('id-ID')} follower.</p>
@@ -628,7 +628,7 @@ export function WalletHub({
                     <li key={p.id} className="hc-list-row">
                       <div>
                         <strong>{p.name} (@{p.slug})</strong>
-                        <div className="hc-muted">Umur {p.ageDays}/{elig.rates.pageMinAgeDays} hari · Follower {p.followerCount.toLocaleString('id-ID')}/{elig.rates.pageMinFollowers.toLocaleString('id-ID')} · {p.viewCount.toLocaleString('id-ID')} views · Estimasi {rupiah(p.estimatedAmount)}</div>
+                        <div className="hc-muted">Umur {p.ageDays}/{elig.rates.pageMinAgeDays} hari · Follower {p.followerCount.toLocaleString('id-ID')}/{elig.rates.pageMinFollowers.toLocaleString('id-ID')} · {p.viewCount.toLocaleString('id-ID')} views · Estimasi {p.estimatedAmount.toLocaleString('id-ID')} Koin</div>
                       </div>
                       <button
                         type="button"
@@ -636,7 +636,7 @@ export function WalletHub({
                         disabled={busy || p.claimedToday || !p.eligible || p.estimatedAmount <= 0}
                         onClick={() => void run(async () => {
                           const res = await claimQualifiedPageCommission(p.id)
-                          return `Komisi views halaman ${p.name} cair: ${rupiah(res.amount)}.`
+                          return `Komisi views halaman ${p.name} cair: ${res.amount.toLocaleString('id-ID')} Koin.`
                         })}
                       >
                         {p.claimedToday ? 'Sudah Diklaim' : p.eligible ? 'Klaim' : 'Belum Memenuhi'}
@@ -926,7 +926,7 @@ export function WalletHub({
               {coinTransactions.map((t) => (
                 <li key={t.id} className="hc-list-row">
                   <div>
-                    <strong>{t.type === 'daily_login_coin' ? 'Bonus Login Harian' : t.type === 'deposit_coin' ? `Top Up ${t.packageName || 'Koin'}` : t.type === 'gift_coin_out' ? `Kirim ${t.packageName || 'Gift Koin'}` : t.type === 'gift_coin_in' ? `Terima ${t.packageName || 'Gift Koin'}` : t.type === 'convert_to_idr' ? 'Konversi Koin → Rupiah' : t.type === 'convert_to_coin' ? 'Konversi Rupiah → Koin' : 'Penarikan Koin'}</strong>
+                    <strong>{t.type === 'daily_login_coin' ? 'Bonus Login Harian' : t.type === 'group_commission_coin' ? (t.packageName || 'Komisi Grup') : t.type === 'page_commission_coin' ? (t.packageName || 'Komisi Halaman / FP') : t.type === 'deposit_coin' ? `Top Up ${t.packageName || 'Koin'}` : t.type === 'gift_coin_out' ? `Kirim ${t.packageName || 'Gift Koin'}` : t.type === 'gift_coin_in' ? `Terima ${t.packageName || 'Gift Koin'}` : t.type === 'convert_to_idr' ? 'Konversi Koin → Rupiah' : t.type === 'convert_to_coin' ? 'Konversi Rupiah → Koin' : 'Penarikan Koin'}</strong>
                     {(() => {
                       const sm = getTxStatusMeta(t.status)
                       return (

@@ -791,8 +791,12 @@ export async function claimQualifiedGroupCommission(groupId: string) {
   if (amount <= 0) throw new Error('Belum ada anggota aktif harian yang mengirim pesan hari ini untuk dihitung.')
 
   const date = todayKey()
+  await ensureFeatureTables()
   await db.transaction(async (tx) => {
-    await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+    await tx
+      .insert(wallets)
+      .values({ userId: user.id, balance: 0, coinBalance: 0, lastLoginClaimDate: '' })
+      .onConflictDoNothing()
     const [inserted] = await tx
       .insert(commissionClaims)
       .values({
@@ -809,19 +813,22 @@ export async function claimQualifiedGroupCommission(groupId: string) {
 
     await tx
       .update(wallets)
-      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
+      .set({ coinBalance: sql`${wallets.coinBalance} + ${amount}`, updatedAt: new Date() })
       .where(eq(wallets.userId, user.id))
-
-    await tx.insert(walletTransactions).values({
-      id: makeId('tx'),
-      userId: user.id,
-      type: 'group_commission',
-      amount,
-      status: 'completed',
-      referenceId: groupId,
-      note: `Komisi grup ${group.name} (${activeMembers} anggota aktif × Rp${rate})`,
-    })
   })
+
+  await pool.query(
+    `INSERT INTO "coin_transactions"
+      ("id", "userId", "type", "packageId", "packageName", "coins", "amountIdr", "discountPercent", "method", "destination", "note", "status", "processedAt")
+     VALUES ($1, $2, 'group_commission_coin', NULL, $3, $4, 0, 0, 'Komisi Grup', '', $5, 'completed', NOW())`,
+    [
+      makeId('ctx'),
+      user.id,
+      `Komisi Grup: ${group.name}`,
+      amount,
+      `Komisi grup ${group.name} (${activeMembers} anggota aktif × ${rate} Koin)`,
+    ],
+  )
   return { amount }
 }
 
@@ -854,12 +861,16 @@ export async function claimQualifiedPageCommission(pageId: string) {
   const ratePer1k = rates.pagePer1kViews
   const amount = Math.floor((page.viewCount * ratePer1k) / 1000)
   if (amount <= 0) {
-    throw new Error(`View belum cukup untuk pencairan (saat ini ${page.viewCount} views, tarif Rp${ratePer1k}/1.000 views).`)
+    throw new Error(`View belum cukup untuk pencairan (saat ini ${page.viewCount} views, tarif ${ratePer1k} Koin/1.000 views).`)
   }
 
   const date = todayKey()
+  await ensureFeatureTables()
   await db.transaction(async (tx) => {
-    await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
+    await tx
+      .insert(wallets)
+      .values({ userId: user.id, balance: 0, coinBalance: 0, lastLoginClaimDate: '' })
+      .onConflictDoNothing()
     const [inserted] = await tx
       .insert(commissionClaims)
       .values({
@@ -876,18 +887,21 @@ export async function claimQualifiedPageCommission(pageId: string) {
 
     await tx
       .update(wallets)
-      .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() })
+      .set({ coinBalance: sql`${wallets.coinBalance} + ${amount}`, updatedAt: new Date() })
       .where(eq(wallets.userId, user.id))
-
-    await tx.insert(walletTransactions).values({
-      id: makeId('tx'),
-      userId: user.id,
-      type: 'page_commission',
-      amount,
-      status: 'completed',
-      referenceId: pageId,
-      note: `Komisi views halaman ${page.name} (${page.viewCount} views)`,
-    })
   })
+
+  await pool.query(
+    `INSERT INTO "coin_transactions"
+      ("id", "userId", "type", "packageId", "packageName", "coins", "amountIdr", "discountPercent", "method", "destination", "note", "status", "processedAt")
+     VALUES ($1, $2, 'page_commission_coin', NULL, $3, $4, 0, 0, 'Komisi Halaman', '', $5, 'completed', NOW())`,
+    [
+      makeId('ctx'),
+      user.id,
+      `Komisi FP: ${page.name}`,
+      amount,
+      `Komisi views halaman ${page.name} (${page.viewCount} views)`,
+    ],
+  )
   return { amount }
 }

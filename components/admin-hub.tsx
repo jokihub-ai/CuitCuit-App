@@ -1,8 +1,8 @@
 'use client'
 
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Coins, Film, Inbox, Megaphone, Settings, ShieldCheck } from 'lucide-react'
+import { ChevronRight, Coins, Film, Headphones, Inbox, Landmark, Megaphone, ShieldCheck, Sparkles, X } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import { AdminPromoPanel } from '@/components/admin-promo-panel'
 import { AdminCoinPanel } from '@/components/admin-coin-panel'
@@ -89,7 +89,56 @@ export function AdminHub({
       .catch(() => undefined)
   }, [])
   const [busy, setBusy] = useState(false)
-  const [adminTab, setAdminTab] = useState<'general' | 'deposit' | 'text-ads' | 'video-ads' | 'promo'>('general')
+  type AdminSectionId = 'commission' | 'support' | 'deposit-bank' | 'deposit' | 'text-ads' | 'video-ads' | 'promo'
+  const validAdminSections: AdminSectionId[] = ['commission', 'support', 'deposit-bank', 'deposit', 'text-ads', 'video-ads', 'promo']
+  const [adminTab, setAdminTab] = useState<AdminSectionId | null>(null)
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const t = params.get('tab') as AdminSectionId | null
+    const h = window.location.hash.replace('#', '') as AdminSectionId
+    if (t && validAdminSections.includes(t)) {
+      setAdminTab(t)
+    } else if (t === ('general' as AdminSectionId)) {
+      setAdminTab('commission')
+    } else if (h && validAdminSections.includes(h)) {
+      setAdminTab(h)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (!adminTab) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        closeSection()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adminTab])
+
+  function openSection(id: AdminSectionId) {
+    setMsg('')
+    setAdminTab(id)
+    const url = new URL(window.location.href)
+    url.searchParams.set('tab', id)
+    window.history.replaceState(null, '', url.toString())
+  }
+
+  function closeSection() {
+    setAdminTab(null)
+    const url = new URL(window.location.href)
+    url.searchParams.delete('tab')
+    url.hash = ''
+    window.history.replaceState(null, '', url.toString())
+  }
 
   const parsedDailyCost = Math.max(0, Math.floor(Number(adCost) || 0))
   const parsedDailyTarget = Math.max(1, Math.floor(Number(adTargetPerDay) || 1))
@@ -181,53 +230,169 @@ export function AdminHub({
         <header className="hc-page-header">
           <div>
             <h1><ShieldCheck size={20} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Panel Admin</h1>
-            <p>Atur komisi & syarat, kontak support, serta biaya dan diskon paket iklan.</p>
+            <p>Pilih kategori panel admin di bawah untuk membuka halaman pengaturan.</p>
           </div>
           <Link className="hc-btn-small" href="/admin/queues">
             <Inbox size={14} /> Antrean & Daftar Iklan{totalQueueCount > 0 ? ` (${totalQueueCount})` : ''}
           </Link>
         </header>
 
-        <div className="hc-tabs" role="tablist" aria-label="Menu Admin">
-          <button type="button" className={adminTab === 'general' ? 'is-active' : ''} onClick={() => setAdminTab('general')}>
-            <Settings size={14} /> Umum
-          </button>
-          <button type="button" className={adminTab === 'deposit' ? 'is-active' : ''} onClick={() => setAdminTab('deposit')}>
-            <Coins size={14} /> Konversi & Koin
-          </button>
-          <button type="button" className={adminTab === 'text-ads' ? 'is-active' : ''} onClick={() => setAdminTab('text-ads')}>
-            <Megaphone size={14} /> Iklan Teks
-          </button>
-          <button type="button" className={adminTab === 'video-ads' ? 'is-active' : ''} onClick={() => setAdminTab('video-ads')}>
-            <Film size={14} /> Iklan Video
-          </button>
-          <button type="button" className={adminTab === 'promo' ? 'is-active' : ''} onClick={() => setAdminTab('promo')}>
-            <Inbox size={14} /> Promosi Grup/HP
-          </button>
-        </div>
+        {!adminTab && msg && <div className="hc-alert">{msg}</div>}
 
-        {msg && <div className="hc-alert">{msg}</div>}
+        {(() => {
+          const menuItems: Array<{
+            id: AdminSectionId
+            title: string
+            description: string
+            icon: ReactNode
+            iconBg: string
+            iconColor: string
+          }> = [
+            {
+              id: 'commission',
+              title: 'Komisi & Syarat',
+              description: `Bonus login ${Number(dailyLogin || 0).toLocaleString('id-ID')} Koin · Umur grup/FP ${groupMinAgeDays || 60} hari.`,
+              icon: <Sparkles size={19} />,
+              iconBg: '#fef3c7',
+              iconColor: '#d97706',
+            },
+            {
+              id: 'support',
+              title: 'Kontak Support',
+              description: supportEmail || 'Atur email, nomor telepon, jam layanan, dan catatan bantuan.',
+              icon: <Headphones size={19} />,
+              iconBg: '#e6f4f1',
+              iconColor: '#0f766e',
+            },
+            {
+              id: 'deposit-bank',
+              title: 'Rekening Tujuan Deposit',
+              description: depBankName ? `${depBankName} · ${depAccountNumber || '-'}` : 'Atur bank / e-wallet tujuan transfer deposit pengguna.',
+              icon: <Landmark size={19} />,
+              iconBg: '#f1f5f9',
+              iconColor: '#475569',
+            },
+            {
+              id: 'deposit',
+              title: 'Konversi & Koin',
+              description: 'Kelola kurs konversi, paket koin, bonus tier, dan transaksi koin.',
+              icon: <Coins size={19} />,
+              iconBg: '#eff6ff',
+              iconColor: '#2563eb',
+            },
+            {
+              id: 'text-ads',
+              title: 'Iklan Teks',
+              description: `${rupiah(Number(adCost || 0))} / hari · Target ${Number(adTargetPerDay || 0).toLocaleString('id-ID')} tayangan / hari.`,
+              icon: <Megaphone size={19} />,
+              iconBg: '#f0fdf4',
+              iconColor: '#16a34a',
+            },
+            {
+              id: 'video-ads',
+              title: 'Iklan Video',
+              description: 'Moderasi dan kelola kampanye iklan video pengguna.',
+              icon: <Film size={19} />,
+              iconBg: '#fae8ff',
+              iconColor: '#a21caf',
+            },
+            {
+              id: 'promo',
+              title: 'Promosi Grup/HP',
+              description: 'Moderasi permintaan promosi grup dan halaman komunitas.',
+              icon: <Inbox size={19} />,
+              iconBg: '#eef2ff',
+              iconColor: '#4f46e5',
+            },
+          ]
 
+          const currentItem = menuItems.find((item) => item.id === adminTab) ?? null
+
+          return (
+            <>
+              <div className="hc-settings-menu-card">
+                {menuItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="hc-settings-menu-row"
+                    onClick={() => openSection(item.id)}
+                  >
+                    <span
+                      className="hc-settings-menu-icon"
+                      style={{ background: item.iconBg, color: item.iconColor }}
+                    >
+                      {item.icon}
+                    </span>
+                    <span className="hc-settings-menu-text">
+                      <strong>{item.title}</strong>
+                      <small>{item.description}</small>
+                    </span>
+                    <ChevronRight size={18} className="hc-settings-menu-chevron" />
+                  </button>
+                ))}
+              </div>
+
+              {adminTab && currentItem && (
+                <div
+                  className="hc-settings-popup-backdrop"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="hc-admin-popup-title"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) closeSection()
+                  }}
+                >
+                  <div
+                    className={`hc-settings-popup halo-anim-modal-in${
+                      adminTab === 'deposit' || adminTab === 'text-ads' || adminTab === 'video-ads' || adminTab === 'promo' ? ' is-wide' : ''
+                    }`}
+                  >
+                    <div className="hc-settings-popup-header">
+                      <div className="hc-settings-popup-heading">
+                        <span
+                          className="hc-settings-menu-icon"
+                          style={{ background: currentItem.iconBg, color: currentItem.iconColor }}
+                        >
+                          {currentItem.icon}
+                        </span>
+                        <div>
+                          <h2 id="hc-admin-popup-title">{currentItem.title}</h2>
+                          <p>{currentItem.description}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="hc-settings-popup-close"
+                        aria-label="Tutup popup admin"
+                        onClick={closeSection}
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+                    <div className="hc-settings-popup-body hc-settings-popup-embed hc-settings-popup-flat">
+                      {msg && <div className="hc-alert">{msg}</div>}
         {adminTab === 'deposit' && <AdminCoinPanel />}
 
         {adminTab === 'video-ads' && <AdminVideoAdsPanel />}
 
-        {adminTab === 'general' && (
-        <div className="hc-stack">
+        {adminTab === 'commission' && (
         <form className="hc-card hc-field-stack" onSubmit={(e) => void saveRates(e)}>
           <h3>Pengaturan Komisi & Syarat</h3>
           <p className="hc-muted">Sesuaikan bonus koin login harian serta syarat klaim harian komisi grup &amp; FP (default umur 60 hari, 5.000 anggota/follower, dan 200 anggota aktif/online grup).</p>
           <label>Bonus Login Harian (Koin)<input type="number" min={0} value={dailyLogin} onChange={(e) => setDailyLogin(e.target.value)} /></label>
-          <label>Komisi Grup per Anggota Aktif Harian (Rp, default 100)<input type="number" min={0} value={groupPerActiveMember} onChange={(e) => setGroupPerActiveMember(e.target.value)} /></label>
+          <label>Komisi Grup per Anggota Aktif Harian (Koin, default 100)<input type="number" min={0} value={groupPerActiveMember} onChange={(e) => setGroupPerActiveMember(e.target.value)} /></label>
           <label>Syarat Umur Grup (hari, default 60)<input type="number" min={0} value={groupMinAgeDays} onChange={(e) => setGroupMinAgeDays(e.target.value)} /></label>
           <label>Syarat Minimal Total Anggota Grup (default 5000)<input type="number" min={0} value={groupMinMembers} onChange={(e) => setGroupMinMembers(e.target.value)} /></label>
           <label>Syarat Minimal Anggota Aktif/Online Grup (default 200)<input type="number" min={0} value={groupMinActiveMembers} onChange={(e) => setGroupMinActiveMembers(e.target.value)} /></label>
-          <label>Komisi Halaman per 1.000 Views (Rp)<input type="number" min={0} value={pagePer1kViews} onChange={(e) => setPagePer1kViews(e.target.value)} /></label>
+          <label>Komisi Halaman per 1.000 Views (Koin)<input type="number" min={0} value={pagePer1kViews} onChange={(e) => setPagePer1kViews(e.target.value)} /></label>
           <label>Syarat Umur Halaman / Fans Page (hari, default 60)<input type="number" min={0} value={pageMinAgeDays} onChange={(e) => setPageMinAgeDays(e.target.value)} /></label>
           <label>Syarat Minimal Follower Halaman / FP (default 5000)<input type="number" min={0} value={pageMinFollowers} onChange={(e) => setPageMinFollowers(e.target.value)} /></label>
           <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Komisi & Syarat</button>
         </form>
+        )}
 
+        {adminTab === 'support' && (
         <form className="hc-card hc-field-stack" onSubmit={(e) => void saveSupport(e)}>
           <h3>Pengaturan Kontak Support</h3>
           <p className="hc-muted">Informasi ini akan ditampilkan kepada pengguna di halaman Kontak Support dan Pengaturan.</p>
@@ -237,7 +402,9 @@ export function AdminHub({
           <label>Catatan Bantuan<textarea rows={2} value={supportNote} onChange={(e) => setSupportNote(e.target.value)} placeholder="Pesan singkat untuk pengguna yang membutuhkan bantuan." /></label>
           <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Kontak Support</button>
         </form>
+        )}
 
+        {adminTab === 'deposit-bank' && (
         <form
           className="hc-card hc-field-stack"
           onSubmit={async (e) => {
@@ -281,8 +448,6 @@ export function AdminHub({
             Simpan Rekening Deposit
           </button>
         </form>
-
-        </div>
         )}
 
         {adminTab === 'text-ads' && (
@@ -402,6 +567,13 @@ export function AdminHub({
 
         {adminTab === 'promo' && <AdminPromoPanel />}
 
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          )
+        })()}
       </section>
     </main>
   )

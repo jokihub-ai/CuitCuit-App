@@ -23,6 +23,9 @@ function txTitle(t: CoinTransaction) {
   }
   if (t.type === 'gift_coin_out') return `Kirim Gift · ${Math.abs(t.coins).toLocaleString('id-ID')} Koin`
   if (t.type === 'gift_coin_in') return `Terima Gift · +${Math.abs(t.coins).toLocaleString('id-ID')} Koin`
+  if (t.type === 'daily_login_coin') return `Bonus Login Harian · +${Math.abs(t.coins).toLocaleString('id-ID')} Koin`
+  if (t.type === 'group_commission_coin') return `${t.packageName || 'Komisi Grup'} · +${Math.abs(t.coins).toLocaleString('id-ID')} Koin`
+  if (t.type === 'page_commission_coin') return `${t.packageName || 'Komisi Halaman / FP'} · +${Math.abs(t.coins).toLocaleString('id-ID')} Koin`
   return `Penarikan Koin · ${Math.abs(t.coins).toLocaleString('id-ID')} Koin → Transfer ${rupiah(t.amountIdr)}`
 }
 

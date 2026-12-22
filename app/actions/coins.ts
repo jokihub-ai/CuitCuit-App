@@ -142,7 +142,7 @@ export type CoinTransaction = {
   userId: string
   userName?: string
   userEmail?: string
-  type: 'deposit_coin' | 'withdraw_coin' | 'gift_coin_out' | 'gift_coin_in' | 'convert_to_idr' | 'convert_to_coin'
+  type: 'deposit_coin' | 'withdraw_coin' | 'gift_coin_out' | 'gift_coin_in' | 'convert_to_idr' | 'convert_to_coin' | 'daily_login_coin' | 'group_commission_coin' | 'page_commission_coin'
   packageId: string | null
   packageName: string
   coins: number
