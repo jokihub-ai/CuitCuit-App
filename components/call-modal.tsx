@@ -14,6 +14,7 @@ import {
 } from '@/app/actions/webrtc'
 import { SwipeUpButton } from '@/components/swipe-up-button'
 import { describeMediaError } from '@/lib/media-permissions'
+import { startRingbackTone, stopRingbackTone } from '@/lib/sound-alerts'
 
 type CallModalProps = {
   peerId: string
@@ -157,6 +158,21 @@ export function CallModal({
   const [status, setStatus] = useState(
     mode === 'incoming' ? 'Menghubungkan…' : 'Menunggu • •',
   )
+
+  useEffect(() => {
+    const isCalling =
+      mode === 'outgoing' &&
+      !connected &&
+      (status === 'Menunggu • •' || status === 'Memanggil…' || status === 'Berdering…')
+    if (isCalling) {
+      startRingbackTone()
+    } else {
+      stopRingbackTone()
+    }
+    return () => {
+      stopRingbackTone()
+    }
+  }, [mode, connected, status])
   const [mediaWarning, setMediaWarning] = useState('')
   const [retrying, setRetrying] = useState(false)
   const [minimized, setMinimized] = useState(false)

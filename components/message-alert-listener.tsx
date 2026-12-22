@@ -13,6 +13,8 @@ import {
 } from '@/app/actions/notifications'
 import {
   playChirpReceiveSound,
+  playCommentNotificationSound,
+  playGroupNotificationSound,
   registerNotificationServiceWorker,
   showSystemNotification,
   unlockAudioAlerts,
@@ -80,6 +82,7 @@ export function MessageAlertListener() {
               : latestGroup.isReply
                 ? `Balasan grup ${latestGroup.groupName} · ${latestGroup.senderName}`
                 : `Grup ${latestGroup.groupName} · ${latestGroup.senderName}`
+            playGroupNotificationSound()
             if (document.hidden) {
               void showSystemNotification({
                 title: grpTitle,
@@ -87,8 +90,6 @@ export function MessageAlertListener() {
                 conversationId: latestGroup.groupId,
                 url: '/groups',
               })
-            } else {
-              playChirpReceiveSound()
             }
             setGroupToast(latestGroup)
             if (groupTimerRef.current !== null) window.clearTimeout(groupTimerRef.current)
@@ -110,6 +111,7 @@ export function MessageAlertListener() {
               : latestComment.pageName
                 ? `Komen ${latestComment.pageName} · ${latestComment.commenterName}`
                 : `Komen status · ${latestComment.commenterName}`
+            playCommentNotificationSound()
             if (document.hidden) {
               void showSystemNotification({
                 title: cmtTitle,
@@ -117,8 +119,6 @@ export function MessageAlertListener() {
                 conversationId: latestComment.postId,
                 url: targetUrl,
               })
-            } else {
-              playChirpReceiveSound()
             }
             setCommentToast(latestComment)
             if (commentTimerRef.current !== null) window.clearTimeout(commentTimerRef.current)
@@ -137,6 +137,7 @@ export function MessageAlertListener() {
         if (latest.id !== lastSeenIdRef.current) {
           lastSeenIdRef.current = latest.id
 
+          playChirpReceiveSound()
           if (document.hidden) {
             void showSystemNotification({
               title: latest.senderName,
@@ -144,9 +145,6 @@ export function MessageAlertListener() {
               conversationId: latest.conversationId,
               url: `/?chat=${encodeURIComponent(latest.conversationId)}`,
             })
-          } else {
-            // In-app direct message: play bird chirp ("cuitan")
-            playChirpReceiveSound()
           }
 
           setToast(latest)

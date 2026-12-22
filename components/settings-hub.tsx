@@ -12,6 +12,7 @@ import {
   Save,
   ShieldCheck,
   User,
+  Volume2,
   X,
 } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
@@ -20,6 +21,7 @@ import { ChatThemePanel } from '@/components/chat-theme-panel'
 import { SecuritySettingsPanel } from '@/components/security-settings-panel'
 import { updateUserSettings, type UserSettingsData } from '@/app/actions/features'
 import { updateUserAvatar } from '@/app/actions/upgrades'
+import { playChirpReceiveSound, playCommentNotificationSound, playGroupNotificationSound } from '@/lib/sound-alerts'
 
 type SettingsSectionId = 'profile' | 'notifications' | 'chat' | 'security' | 'theme' | 'backup'
 
@@ -425,6 +427,22 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
                           onChange={(e) => setForm({ ...form, globalSilent: e.target.checked })}
                         />
                       </label>
+                      <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, marginTop: 4 }}>
+                        <small className="hc-muted" style={{ display: 'block', fontWeight: 600, marginBottom: 8 }}>
+                          Uji suara notifikasi
+                        </small>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          <button type="button" className="hc-btn-small" onClick={() => playChirpReceiveSound()}>
+                            <Volume2 size={14} /> Pesan Pribadi
+                          </button>
+                          <button type="button" className="hc-btn-small" onClick={() => playGroupNotificationSound()}>
+                            <Volume2 size={14} /> Pesan Grup
+                          </button>
+                          <button type="button" className="hc-btn-small" onClick={() => playCommentNotificationSound()}>
+                            <Volume2 size={14} /> Komentar / Umum
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   )}
 

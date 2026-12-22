@@ -1,5 +1,7 @@
 let audioCtx: AudioContext | null = null
 let ringtoneTimer: number | null = null
+let ringbackTimer: number | null = null
+let activeRingbackNodes: OscillatorNode[] = []
 let vibTimer: number | null = null
 let activeNodes: OscillatorNode[] = []
 let unlockBound = false
@@ -148,6 +150,68 @@ export function stopRingtone() {
   safeVibrate(0)
 }
 
+function playRingbackBurst() {
+  const ctx = getAudioContext()
+  if (!ctx) return
+  if (ctx.state === 'suspended') {
+    void ctx.resume().catch(() => undefined)
+  }
+
+  // Nada panggil (ringback) "tut..." klasik: 425 Hz + harmonik lembut 450 Hz selama 1 detik
+  const now = ctx.currentTime
+  const duration = 1.0
+  const freqs: Array<[number, number]> = [
+    [425, 0.11],
+    [450, 0.05],
+  ]
+
+  for (const [freq, volume] of freqs) {
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(freq, now)
+
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.exponentialRampToValueAtTime(volume, now + 0.03)
+    gain.gain.setValueAtTime(volume, now + duration - 0.04)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+
+    osc.start(now)
+    osc.stop(now + duration + 0.02)
+    activeRingbackNodes.push(osc)
+    osc.onended = () => {
+      activeRingbackNodes = activeRingbackNodes.filter((n) => n !== osc)
+    }
+  }
+}
+
+export function startRingbackTone() {
+  stopRingbackTone()
+  playRingbackBurst()
+  ringbackTimer = window.setInterval(() => {
+    playRingbackBurst()
+  }, 3500)
+}
+
+export function stopRingbackTone() {
+  if (ringbackTimer !== null) {
+    window.clearInterval(ringbackTimer)
+    ringbackTimer = null
+  }
+  for (const osc of activeRingbackNodes) {
+    try {
+      osc.stop()
+    } catch {
+      // Already stopped
+    }
+  }
+  activeRingbackNodes = []
+}
+
 /**
  * Suara gelembung (bubble pop) saat mengirim pesan.
  */
@@ -194,6 +258,34 @@ export function playChirpReceiveSound() {
     'sine',
   )
   safeVibrate([90, 40, 90])
+}
+
+/**
+ * Suara notifikasi grup (nada ganda hangat).
+ */
+export function playGroupNotificationSound() {
+  playTone(523.25, 0.0, 0.14, 0.18)  // C5
+  playTone(659.25, 0.11, 0.16, 0.18) // E5
+  playTone(783.99, 0.22, 0.24, 0.16) // G5
+  safeVibrate([70, 35, 70])
+}
+
+/**
+ * Suara notifikasi komentar / mention (denting lembut).
+ */
+export function playCommentNotificationSound() {
+  playTone(880.0, 0.0, 0.12, 0.14)   // A5
+  playTone(1318.51, 0.09, 0.22, 0.12) // E6
+  safeVibrate([60])
+}
+
+/**
+ * Suara notifikasi umum ("ting!").
+ */
+export function playNotificationSound() {
+  playTone(783.99, 0.0, 0.14, 0.17)  // G5
+  playTone(1046.5, 0.1, 0.26, 0.16)  // C6
+  safeVibrate([80, 40, 80])
 }
 
 // Backward-compatible alias
@@ -243,6 +335,7 @@ export async function showSystemNotification(
     badge: '/icon-192x192.png',
     tag: opts.tag || opts.conversationId || opts.title,
     renotify: true,
+    silent: false,
     vibrate: [120, 60, 120],
     data: {
       conversationId: opts.conversationId || '',
