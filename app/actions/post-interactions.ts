@@ -313,7 +313,7 @@ export async function getPostComments(postId: string): Promise<PostCommentItem[]
   }>(
     `SELECT c."id", c."postId", c."userId", u."name" AS "authorName", u."image" AS "authorImage", c."body", c."createdAt"
      FROM "post_comments" c
-     INNER JOIN "users" u ON u."id" = c."userId"
+     INNER JOIN "user" u ON u."id" = c."userId"
      WHERE c."postId" = $1
      ORDER BY c."createdAt" ASC
      LIMIT 100`,
@@ -341,25 +341,32 @@ export async function addPostComment(
   if (!cleanPostId || !cleanBody) {
     return { ok: false, error: 'Komentar tidak boleh kosong.' }
   }
-  const id = `pcmt_${crypto.randomBytes(8).toString('hex')}`
-  const res = await pool.query<{ createdAt: Date | string }>(
-    `INSERT INTO "post_comments" ("id", "postId", "userId", "body")
-     VALUES ($1, $2, $3, $4)
-     RETURNING "createdAt"`,
-    [id, cleanPostId, user.id, cleanBody],
-  )
-  const createdAt = res.rows[0]?.createdAt
-  return {
-    ok: true,
-    comment: {
-      id,
-      postId: cleanPostId,
-      userId: user.id,
-      authorName: user.name ?? 'Pengguna',
-      authorImage: user.image ?? null,
-      body: cleanBody,
-      createdAt: createdAt instanceof Date ? createdAt.toISOString() : String(createdAt ?? new Date().toISOString()),
-    },
+  try {
+    const id = `pcmt_${crypto.randomBytes(8).toString('hex')}`
+    const res = await pool.query<{ createdAt: Date | string }>(
+      `INSERT INTO "post_comments" ("id", "postId", "userId", "body")
+       VALUES ($1, $2, $3, $4)
+       RETURNING "createdAt"`,
+      [id, cleanPostId, user.id, cleanBody],
+    )
+    const createdAt = res.rows[0]?.createdAt
+    return {
+      ok: true,
+      comment: {
+        id,
+        postId: cleanPostId,
+        userId: user.id,
+        authorName: user.name ?? 'Pengguna',
+        authorImage: user.image ?? null,
+        body: cleanBody,
+        createdAt: createdAt instanceof Date ? createdAt.toISOString() : String(createdAt ?? new Date().toISOString()),
+      },
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Gagal menyimpan komentar.',
+    }
   }
 }
 
