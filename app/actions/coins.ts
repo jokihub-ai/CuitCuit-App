@@ -8,6 +8,7 @@ import { ensureFeatureTables } from '@/lib/db/ensure-tables'
 
 const DEFAULT_COIN_TO_IDR_RATE = 10 // Default jual 1 koin = Rp 10
 const DEFAULT_IDR_TO_COIN_RATE = 10 // Default beli 1 koin = Rp 10
+const DEFAULT_MIN_GIFT_COINS = 2 // Default minimal kirim gift 2 koin
 
 export type ConversionBonusTier = {
   minIdr: number
@@ -49,11 +50,12 @@ export async function getConversionConfig(): Promise<{
   idrToCoinRate: number
   coinToIdrRate: number
   bonusTiers: ConversionBonusTier[]
+  minGiftCoins: number
 }> {
   try {
     const res = await pool.query<{ key: string; value: string }>(
       `SELECT "key", "value" FROM "app_settings" WHERE "key" = ANY($1::text[])`,
-      [['coin_to_idr_rate', 'idr_to_coin_rate', 'idr_to_coin_bonus_tiers']],
+      [['coin_to_idr_rate', 'idr_to_coin_rate', 'idr_to_coin_bonus_tiers', 'min_gift_coins']],
     )
     const map = new Map(res.rows.map((r) => [r.key, r.value]))
     const rawSell = Number.parseInt(map.get('coin_to_idr_rate') ?? '', 10)
@@ -69,12 +71,15 @@ export async function getConversionConfig(): Promise<{
         bonusTiers = []
       }
     }
-    return { idrToCoinRate, coinToIdrRate, bonusTiers }
+    const rawMinGift = Number.parseInt(map.get('min_gift_coins') ?? '', 10)
+    const minGiftCoins = Number.isFinite(rawMinGift) && rawMinGift >= 1 ? rawMinGift : DEFAULT_MIN_GIFT_COINS
+    return { idrToCoinRate, coinToIdrRate, bonusTiers, minGiftCoins }
   } catch {
     return {
       idrToCoinRate: DEFAULT_IDR_TO_COIN_RATE,
       coinToIdrRate: DEFAULT_COIN_TO_IDR_RATE,
       bonusTiers: DEFAULT_BONUS_TIERS,
+      minGiftCoins: DEFAULT_MIN_GIFT_COINS,
     }
   }
 }
@@ -82,6 +87,11 @@ export async function getConversionConfig(): Promise<{
 async function getCoinToIdrRate(): Promise<number> {
   const cfg = await getConversionConfig()
   return cfg.coinToIdrRate
+}
+
+export async function getMinGiftCoins(): Promise<number> {
+  const cfg = await getConversionConfig()
+  return cfg.minGiftCoins
 }
 
 export async function updateCoinToIdrRate(rate: number) {
@@ -97,6 +107,7 @@ export async function updateConversionConfig(input: {
   idrToCoinRate: number
   coinToIdrRate: number
   bonusTiers: ConversionBonusTier[]
+  minGiftCoins?: number
 }) {
   await requireAdmin()
   await ensureFeatureTables()
@@ -109,12 +120,17 @@ export async function updateConversionConfig(input: {
     throw new Error('Kurs Koin → Rupiah harus antara Rp1 hingga Rp1.000.000 per 1 Koin.')
   }
   const cleanTiers = sanitizeBonusTiers(input.bonusTiers)
+  const rawMinGift = input.minGiftCoins !== undefined ? Math.floor(Number(input.minGiftCoins)) : NaN
+  const cleanMinGift = Number.isFinite(rawMinGift) && rawMinGift >= 1 ? Math.min(1_000_000, rawMinGift) : DEFAULT_MIN_GIFT_COINS
 
   const entries: Array<[string, string]> = [
     ['idr_to_coin_rate', String(cleanBuy)],
     ['coin_to_idr_rate', String(cleanSell)],
     ['idr_to_coin_bonus_tiers', JSON.stringify(cleanTiers)],
   ]
+  if (input.minGiftCoins !== undefined) {
+    entries.push(['min_gift_coins', String(cleanMinGift)])
+  }
   for (const [k, v] of entries) {
     await pool.query(
       `INSERT INTO "app_settings" ("key", "value", "updatedAt")
@@ -123,7 +139,7 @@ export async function updateConversionConfig(input: {
       [k, v],
     )
   }
-  return { ok: true, idrToCoinRate: cleanBuy, coinToIdrRate: cleanSell, bonusTiers: cleanTiers }
+  return { ok: true, idrToCoinRate: cleanBuy, coinToIdrRate: cleanSell, bonusTiers: cleanTiers, minGiftCoins: cleanMinGift }
 }
 
 export type CoinPackage = {
@@ -240,6 +256,7 @@ export async function getMyCoinOverview(): Promise<{
   coinBalance: number
   idrToCoinRate: number
   coinToIdrRate: number
+  minGiftCoins: number
   bonusTiers: ConversionBonusTier[]
   packages: CoinPackage[]
   transactions: CoinTransaction[]
@@ -534,6 +551,7 @@ export async function requestCoinWithdraw(input: {
 export async function getAdminCoinData(): Promise<{
   idrToCoinRate: number
   coinToIdrRate: number
+  minGiftCoins: number
   bonusTiers: ConversionBonusTier[]
   packages: CoinPackage[]
   pendingTransactions: CoinTransaction[]
@@ -544,6 +562,7 @@ export async function getAdminCoinData(): Promise<{
   const convCfg = await getConversionConfig()
   const idrToCoinRate = convCfg.idrToCoinRate
   const coinToIdrRate = convCfg.coinToIdrRate
+  const minGiftCoins = convCfg.minGiftCoins
   const bonusTiers = convCfg.bonusTiers
 
   const [pkgRes, txRes] = await Promise.all([
@@ -576,6 +595,7 @@ export async function getAdminCoinData(): Promise<{
   return {
     idrToCoinRate,
     coinToIdrRate,
+    minGiftCoins,
     bonusTiers,
     packages: pkgRes.rows.map(mapPackage),
     pendingTransactions: allTx.filter((t) => t.status === 'pending'),
@@ -797,8 +817,9 @@ export async function sendCoinGiftByUserId(input: {
     if (!recipientId || recipientId === user.id) {
       return { ok: false, error: 'Penerima gift tidak valid.' }
     }
-    if (!Number.isFinite(coins) || coins < 10) {
-      return { ok: false, error: 'Minimal kirim gift 10 koin.' }
+    const minGiftCoins = await getMinGiftCoins()
+    if (!Number.isFinite(coins) || coins < minGiftCoins) {
+      return { ok: false, error: `Minimal kirim gift ${minGiftCoins.toLocaleString('id-ID')} koin.` }
     }
 
     const rRes = await pool.query(`SELECT "id", "name" FROM "user" WHERE "id" = $1 LIMIT 1`, [recipientId])

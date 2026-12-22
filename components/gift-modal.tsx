@@ -28,6 +28,7 @@ export function GiftModal({
 }) {
   const [giftLabel, setGiftLabel] = useState('Kopi')
   const [coins, setCoins] = useState('100')
+  const [minGiftCoins, setMinGiftCoins] = useState(2)
   const [coinBalance, setCoinBalance] = useState<number | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -36,7 +37,7 @@ export function GiftModal({
 
   useEffect(() => {
     void getMyCoinOverview()
-      .then((res) => setCoinBalance(res.coinBalance))
+      .then((res) => setCoinBalance(res.coinBalance); setMinGiftCoins(res.minGiftCoins))
       .catch(() => setCoinBalance(0))
   }, [])
 
@@ -157,8 +158,8 @@ export function GiftModal({
         </div>
 
         <label>
-          Jumlah Koin (min. 10 Koin)
-          <input type="number" min={10} value={coins} onChange={(e) => setCoins(e.target.value)} required />
+          Jumlah Koin (min. {minGiftCoins.toLocaleString('id-ID')} Koin)
+          <input type="number" min={minGiftCoins} value={coins} onChange={(e) => setCoins(e.target.value)} required />
         </label>
 
         <label>

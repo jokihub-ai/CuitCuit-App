@@ -43,6 +43,8 @@ export function AdminCoinPanel() {
   const [sellRate, setSellRate] = useState(10)
   const [buyRateInput, setBuyRateInput] = useState('10')
   const [sellRateInput, setSellRateInput] = useState('10')
+  const [minGiftCoins, setMinGiftCoins] = useState(2)
+  const [minGiftCoinsInput, setMinGiftCoinsInput] = useState('2')
   const [tiers, setTiers] = useState<ConversionBonusTier[]>([
     { minIdr: 25000, bonusPercent: 5 },
     { minIdr: 50000, bonusPercent: 10 },
@@ -59,6 +61,8 @@ export function AdminCoinPanel() {
     setSellRate(res.coinToIdrRate)
     setBuyRateInput(String(res.idrToCoinRate))
     setSellRateInput(String(res.coinToIdrRate))
+    setMinGiftCoins(res.minGiftCoins)
+    setMinGiftCoinsInput(String(res.minGiftCoins))
     setTiers(res.bonusTiers)
   }
 
@@ -94,11 +98,14 @@ export function AdminCoinPanel() {
               idrToCoinRate: Number(buyRateInput),
               coinToIdrRate: Number(sellRateInput),
               bonusTiers: tiers,
+              minGiftCoins: Number(minGiftCoinsInput),
             })
             setBuyRate(res.idrToCoinRate)
             setSellRate(res.coinToIdrRate)
             setBuyRateInput(String(res.idrToCoinRate))
             setSellRateInput(String(res.coinToIdrRate))
+            setMinGiftCoins(res.minGiftCoins)
+            setMinGiftCoinsInput(String(res.minGiftCoins))
             setTiers(res.bonusTiers)
             setMsg(
               `Kurs & bonus berhasil disimpan: Rupiah→Koin ${rupiah(res.idrToCoinRate)} / Koin · Koin→Rupiah ${rupiah(res.coinToIdrRate)} / Koin · ${res.bonusTiers.length} tier bonus.`,
@@ -139,10 +146,21 @@ export function AdminCoinPanel() {
               required
             />
           </label>
+          <label>
+            Minimal Kirim Gift (Koin, default 2)
+            <input
+              type="number"
+              min={1}
+              max={1000000}
+              value={minGiftCoinsInput}
+              onChange={(e) => setMinGiftCoinsInput(e.target.value)}
+              required
+            />
+          </label>
         </div>
 
         <div style={{ fontSize: 13, padding: '8px 12px', borderRadius: 10, background: 'rgba(15, 118, 110, 0.06)', border: '1px solid var(--border, #e2e8f0)' }}>
-          Aktif: <strong>Rupiah → Koin: {rupiah(buyRate)}/Koin</strong> · <strong>Koin → Rupiah: {rupiah(sellRate)}/Koin</strong>
+          Aktif: <strong>Rupiah → Koin: {rupiah(buyRate)}/Koin</strong> · <strong>Koin → Rupiah: {rupiah(sellRate)}/Koin</strong> · <strong>Min. Gift: {minGiftCoins.toLocaleString('id-ID')} Koin</strong>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6, borderTop: '1px solid var(--border)' }}>

@@ -88,9 +88,6 @@ export function ChatThemePanel() {
         <Palette size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />
         Tema & Tampilan Chat (10 Tema Pilihan)
       </h3>
-      <p className="hc-muted" style={{ margin: 0, fontSize: 13 }}>
-        Sesuaikan tema, latar belakang chat, warna gelembung pesan, gaya font, ukuran, dan ketebalan teks sesuai selera.
-      </p>
 
       {/* 10 Theme Presets */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>

@@ -147,7 +147,6 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
         <header className="hc-page-header">
           <div>
             <h1><Settings size={20} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Kelola Halaman / Fans Page</h1>
-            <p>Atur foto profil, banner, kategori, deskripsi, moderator, dan pantau jumlah views.</p>
           </div>
           <Link className="hc-btn-small" href="/community"><ArrowLeft size={14} /> Kembali ke Halaman</Link>
         </header>
@@ -232,9 +231,6 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
 
                 <div className="hc-card">
                   <h3><Shield size={16} /> Moderator Halaman ({moderators.length})</h3>
-                  <p className="hc-muted" style={{ margin: 0 }}>
-                    Tambahkan lebih dari satu moderator untuk membantu mengelola halaman ini.
-                  </p>
 
                   {current.myRole === 'owner' && (
                     <form className="hc-form-grid" onSubmit={(e) => void handleAddModerator(e)}>

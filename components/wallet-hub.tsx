@@ -142,6 +142,7 @@ export function WalletHub({
   const [coinBalance, setCoinBalance] = useState(0)
   const [buyRate, setBuyRate] = useState(COIN_TO_IDR_RATE)
   const [coinRate, setCoinRate] = useState(COIN_TO_IDR_RATE)
+  const [minGiftCoins, setMinGiftCoins] = useState(2)
   const [bonusTiers, setBonusTiers] = useState<ConversionBonusTier[]>([])
   const [coinTransactions, setCoinTransactions] = useState<CoinTransaction[]>([])
   const [depAmount, setDepAmount] = useState('50000')
@@ -196,6 +197,7 @@ export function WalletHub({
     setCoinBalance(c.coinBalance)
     if (c.idrToCoinRate > 0) setBuyRate(c.idrToCoinRate)
     if (c.coinToIdrRate > 0) setCoinRate(c.coinToIdrRate)
+      setMinGiftCoins(c.minGiftCoins)
     setBonusTiers(c.bonusTiers ?? [])
     setCoinTransactions(c.transactions)
     if (!selectedBankId && b[0]) setSelectedBankId(b[0].id)
@@ -383,7 +385,6 @@ export function WalletHub({
         <header className="hc-page-header">
           <div>
             <h1>Dompet & Komisi</h1>
-            <p>Klaim komisi, kelola hingga 5 rekening terkunci, deposit/penarikan, serta transfer/gift.</p>
           </div>
           <div className="hc-wallet-header-actions">
             <button
@@ -432,7 +433,7 @@ export function WalletHub({
             {
               id: 'commission',
               title: 'Komisi',
-              description: `${data.loginClaimedToday ? 'Bonus koin login sudah diklaim' : 'Bonus koin login siap diklaim'} · Grup & FP (klaim harian).`,
+              description: '',
               icon: <Sparkles size={19} />,
               iconBg: '#fef3c7',
               iconColor: '#d97706',
@@ -440,7 +441,7 @@ export function WalletHub({
             {
               id: 'banks',
               title: `Rekening Tersimpan (${banks.length}/5)`,
-              description: 'Kelola hingga 5 rekening bank terkunci untuk penarikan saldo.',
+              description: '',
               icon: <Lock size={19} />,
               iconBg: '#f1f5f9',
               iconColor: '#475569',
@@ -464,7 +465,7 @@ export function WalletHub({
             {
               id: 'withdraw',
               title: 'Penarikan Saldo',
-              description: 'Tarik saldo Rupiah ke rekening bank tersimpan.',
+              description: '',
               icon: <ArrowUpRight size={19} />,
               iconBg: '#fef2f2',
               iconColor: '#dc2626',
@@ -472,7 +473,7 @@ export function WalletHub({
             {
               id: 'transfer',
               title: 'Transfer / Gift',
-              description: 'Kirim koin atau gift ke pengguna HaloChat lain.',
+              description: '',
               icon: <Gift size={19} />,
               iconBg: '#fae8ff',
               iconColor: '#a21caf',
@@ -480,7 +481,7 @@ export function WalletHub({
             {
               id: 'qr',
               title: 'QR Gift',
-              description: 'Tampilkan kode QR untuk menerima gift dari pengguna lain.',
+              description: '',
               icon: <QrCode size={19} />,
               iconBg: '#e6f4f1',
               iconColor: '#0f766e',
@@ -488,7 +489,7 @@ export function WalletHub({
             {
               id: 'history',
               title: 'Riwayat Transaksi',
-              description: `${totalTx} transaksi tercatat (koin & saldo Rupiah).`,
+              description: '',
               icon: <History size={19} />,
               iconBg: '#eef2ff',
               iconColor: '#4f46e5',
@@ -515,7 +516,7 @@ export function WalletHub({
                     </span>
                     <span className="hc-settings-menu-text">
                       <strong>{item.title}</strong>
-                      <small>{item.description}</small>
+                      {item.description && <small>{item.description}</small>}
                     </span>
                     <ChevronRight size={18} className="hc-settings-menu-chevron" />
                   </button>
@@ -547,7 +548,7 @@ export function WalletHub({
                         </span>
                         <div>
                           <h2 id="hc-wallet-popup-title">{currentItem.title}</h2>
-                          <p>{currentItem.description}</p>
+                          {currentItem.description && <p>{currentItem.description}</p>}
                         </div>
                       </div>
                       <button
@@ -566,7 +567,6 @@ export function WalletHub({
             <div className="hc-card hc-list-row">
               <div>
                 <strong>Bonus Login Harian (Koin)</strong>
-                <div className="hc-muted">Nominal diatur admin: {elig.rates.dailyLogin.toLocaleString('id-ID')} Koin / hari</div>
               </div>
               <button
                 type="button"
@@ -583,7 +583,7 @@ export function WalletHub({
 
             <div className="hc-card">
               <div className="hc-list-row" style={{ border: 0, padding: 0, background: 'transparent' }}>
-                <h3>Komisi Grup Aktif ({elig.rates.groupPerActiveMember.toLocaleString('id-ID')} Koin / anggota aktif)</h3>
+                <h3>Komisi Grup Aktif</h3>
                 <Link className="hc-btn-small" href="/groups/manage"><Settings size={13} /> Kelola Grup</Link>
               </div>
               <p className="hc-muted">Syarat klaim harian: umur grup &ge; {elig.rates.groupMinAgeDays} hari, total anggota &ge; {elig.rates.groupMinMembers.toLocaleString('id-ID')}, dan minimal {elig.rates.groupMinActiveMembers} anggota aktif/online hari ini.</p>
@@ -616,10 +616,9 @@ export function WalletHub({
 
             <div className="hc-card">
               <div className="hc-list-row" style={{ border: 0, padding: 0, background: 'transparent' }}>
-                <h3>Komisi Halaman / Fans Page ({elig.rates.pagePer1kViews.toLocaleString('id-ID')} Koin / 1.000 views)</h3>
+                <h3>Komisi Halaman / Fans Page</h3>
                 <Link className="hc-btn-small" href="/community/manage"><Settings size={13} /> Kelola Halaman</Link>
               </div>
-              <p className="hc-muted">Syarat klaim harian: umur halaman &ge; {elig.rates.pageMinAgeDays} hari dan minimal {elig.rates.pageMinFollowers.toLocaleString('id-ID')} follower.</p>
               {elig.pages.length === 0 ? (
                 <p className="hc-muted">Buat halaman / fans page terlebih dahulu di menu Halaman.</p>
               ) : (
@@ -768,7 +767,7 @@ export function WalletHub({
           <form className="hc-card hc-field-stack" onSubmit={handleConvert}>
             <h3><ArrowLeftRight size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Konversi Koin ↔ Rupiah (Instan)</h3>
             <p className="hc-muted" style={{ margin: 0 }}>
-              Saldo Rupiah: <strong>{rupiah(data.balance)}</strong> · Saldo Koin (Gift): <strong>{koin(coinBalance)}</strong> · Kurs: <strong>Rp→Koin Rp{buyRate.toLocaleString('id-ID')}</strong> · <strong>Koin→Rp Rp{coinRate.toLocaleString('id-ID')}</strong>.
+              Saldo Rupiah: <strong>{rupiah(data.balance)}</strong>
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               <button
@@ -907,7 +906,7 @@ export function WalletHub({
               </label>
             )}
             <label>Email pengguna penerima<input type="email" value={tfEmail} onChange={(e) => setTfEmail(e.target.value)} required /></label>
-            <label>Jumlah Koin (min. 10 Koin)<input type="number" min={10} value={tfAmount} onChange={(e) => setTfAmount(e.target.value)} required /></label>
+            <label>Jumlah Koin (min. {minGiftCoins.toLocaleString('id-ID')} Koin)<input type="number" min={minGiftCoins} value={tfAmount} onChange={(e) => setTfAmount(e.target.value)} required /></label>
             <label>Pesan (opsional)<input value={tfNote} onChange={(e) => setTfNote(e.target.value)} /></label>
             <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}><Send size={15} /> Kirim Koin</button>
           </form>

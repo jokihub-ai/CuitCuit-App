@@ -146,7 +146,7 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
     {
       id: 'profile',
       title: 'Profil & Akun',
-      description: 'Foto profil, nama tampilan, username, nomor ponsel, dan bio.',
+      description: '',
       icon: <User size={19} />,
       iconBg: '#e6f4f1',
       iconColor: '#0f766e',
@@ -154,7 +154,7 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
     {
       id: 'notifications',
       title: 'Notifikasi & Mode Senyap',
-      description: `${notifSummary} · Atur pesan pribadi, grup, dan panggilan.`,
+      description: '',
       icon: <Bell size={19} />,
       iconBg: '#eff6ff',
       iconColor: '#2563eb',
@@ -162,7 +162,7 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
     {
       id: 'rbt',
       title: 'Nada Dering Pribadi (RBT)',
-      description: 'Upload musik/nada dering yang didengar penelepon saat menghubungimu.',
+      description: '',
       icon: <Music size={19} />,
       iconBg: '#fff1f2',
       iconColor: '#e11d48',
@@ -170,7 +170,7 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
     {
       id: 'chat',
       title: 'Obrolan',
-      description: `Enter untuk kirim (${form.enterToSend ? 'Aktif' : 'Nonaktif'}) · Teks ${getFontSizeLabel(form.fontSize)}.`,
+      description: '',
       icon: <MessageSquare size={19} />,
       iconBg: '#f0fdf4',
       iconColor: '#16a34a',
@@ -178,7 +178,7 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
     {
       id: 'security',
       title: 'Keamanan & Akun Google',
-      description: 'PIN keamanan 6 digit dan hubungkan akun Google.',
+      description: '',
       icon: <ShieldCheck size={19} />,
       iconBg: '#fef3c7',
       iconColor: '#d97706',
@@ -186,7 +186,7 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
     {
       id: 'theme',
       title: 'Tema & Tampilan Chat',
-      description: '10 tema pilihan, wallpaper latar, warna gelembung, dan font.',
+      description: '',
       icon: <Palette size={19} />,
       iconBg: '#fae8ff',
       iconColor: '#a21caf',
@@ -194,7 +194,7 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
     {
       id: 'backup',
       title: 'Cadangkan',
-      description: 'Cadangan otomatis harian pukul 00.00 dan unduh cadangan lokal.',
+      description: '',
       icon: <HardDrive size={19} />,
       iconBg: '#f1f5f9',
       iconColor: '#475569',
@@ -212,7 +212,6 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
         <header className="hc-page-header">
           <div>
             <h1>Pengaturan</h1>
-            <p>Pilih kategori pengaturan di bawah untuk membuka halaman pengaturan.</p>
           </div>
         </header>
 
@@ -258,7 +257,7 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
               </span>
               <span className="hc-settings-menu-text">
                 <strong>{item.title}</strong>
-                <small>{item.description}</small>
+                {item.description && <small>{item.description}</small>}
               </span>
               <ChevronRight size={18} className="hc-settings-menu-chevron" />
             </button>
@@ -292,7 +291,7 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
                 </span>
                 <div>
                   <h2 id="hc-settings-popup-title">{currentItem.title}</h2>
-                  <p>{currentItem.description}</p>
+                  {currentItem.description && <p>{currentItem.description}</p>}
                 </div>
               </div>
               <button

@@ -788,9 +788,10 @@ export async function sendTransferOrGift(input: {
   note?: string
 }) {
   const user = await requireUser()
+  const minGiftCoins = Math.max(1, await getNumericSetting('min_gift_coins', 2))
   const amount = Math.floor(Number(input.amount))
-  if (!Number.isFinite(amount) || amount < 100) {
-    throw new Error('Minimal nominal 10 Koin.')
+  if (!Number.isFinite(amount) || amount < minGiftCoins) {
+    throw new Error(`Minimal nominal ${minGiftCoins.toLocaleString('id-ID')} Koin.`)
   }
   const email = input.recipientEmail.trim().toLowerCase()
   if (!email) throw new Error('Email penerima wajib diisi.')
