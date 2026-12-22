@@ -1,8 +1,8 @@
 'use client'
 
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Check, Coins, Copy, Gift, Headphones, Lock, Plus, QrCode, Send, Settings, Sparkles, Wallet, X } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Check, ChevronRight, Coins, Copy, Gift, Headphones, History, Lock, Plus, QrCode, Send, Settings, Sparkles, Wallet, X } from 'lucide-react'
 import { BankPicker } from '@/components/bank-picker'
 import { MyGiftQrCard } from '@/components/my-gift-qr-card'
 import { formatActionError } from '@/lib/action-error'
@@ -86,7 +86,54 @@ export function WalletHub({
   const [data, setData] = useState(initial)
   const [elig, setElig] = useState(initialEligibility)
   const [banks, setBanks] = useState(initialBanks)
-  const [tab, setTab] = useState<'commission' | 'deposit' | 'convert' | 'withdraw' | 'transfer' | 'banks' | 'qr'>('commission')
+  type WalletSectionId = 'commission' | 'banks' | 'deposit' | 'convert' | 'withdraw' | 'transfer' | 'qr' | 'history'
+  const validWalletSections: WalletSectionId[] = ['commission', 'banks', 'deposit', 'convert', 'withdraw', 'transfer', 'qr', 'history']
+  const [tab, setTab] = useState<WalletSectionId | null>(null)
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const t = params.get('tab') as WalletSectionId | null
+    const h = window.location.hash.replace('#', '') as WalletSectionId
+    if (t && validWalletSections.includes(t)) {
+      setTab(t)
+    } else if (h && validWalletSections.includes(h)) {
+      setTab(h)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (!tab) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        closeSection()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab])
+
+  function openSection(id: WalletSectionId) {
+    setMsg('')
+    setTab(id)
+    const url = new URL(window.location.href)
+    url.searchParams.set('tab', id)
+    window.history.replaceState(null, '', url.toString())
+  }
+
+  function closeSection() {
+    setTab(null)
+    const url = new URL(window.location.href)
+    url.searchParams.delete('tab')
+    url.hash = ''
+    window.history.replaceState(null, '', url.toString())
+  }
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [requirePinWithdraw, setRequirePinWithdraw] = useState(false)
@@ -342,7 +389,7 @@ export function WalletHub({
             <button
               type="button"
               className="hc-balance-pill"
-              onClick={() => setTab('deposit')}
+              onClick={() => openSection('deposit')}
               title="Klik untuk Deposit Saldo Rupiah"
               style={{ cursor: 'pointer', border: 'none' }}
             >
@@ -352,7 +399,7 @@ export function WalletHub({
             <button
               type="button"
               className="hc-balance-pill"
-              onClick={() => setTab('withdraw')}
+              onClick={() => openSection('convert')}
               title="Klik untuk Konversi Koin ↔ Rupiah"
               style={{ cursor: 'pointer', background: 'var(--card)', color: 'var(--foreground)', border: '1px solid var(--border)' }}
             >
@@ -362,7 +409,7 @@ export function WalletHub({
             <button
               type="button"
               className={`hc-btn-small hc-qr-shortcut ${tab === 'qr' ? 'is-active' : ''}`}
-              onClick={() => setTab('qr')}
+              onClick={() => openSection('qr')}
               aria-label="Tampilkan QR Code Gift"
             >
               <QrCode size={15} /> QR Gift
@@ -370,18 +417,150 @@ export function WalletHub({
           </div>
         </header>
 
-        {msg && <div className="hc-alert">{msg}</div>}
+        {!tab && msg && <div className="hc-alert">{msg}</div>}
 
-        <div className="hc-tabs">
-          <button type="button" className={tab === 'commission' ? 'is-active' : ''} onClick={() => setTab('commission')}><Sparkles size={14} /> Komisi</button>
-          <button type="button" className={tab === 'banks' ? 'is-active' : ''} onClick={() => setTab('banks')}><Lock size={14} /> Rekening ({banks.length}/5)</button>
-          <button type="button" className={tab === 'deposit' ? 'is-active' : ''} onClick={() => setTab('deposit')}><ArrowDownLeft size={14} /> Deposit</button>
-          <button type="button" className={tab === 'convert' ? 'is-active' : ''} onClick={() => setTab('convert')}><ArrowLeftRight size={14} /> Konversi</button>
-          <button type="button" className={tab === 'withdraw' ? 'is-active' : ''} onClick={() => setTab('withdraw')}><ArrowUpRight size={14} /> Penarikan</button>
-          <button type="button" className={tab === 'transfer' ? 'is-active' : ''} onClick={() => setTab('transfer')}><Gift size={14} /> Transfer / Gift</button>
-          <button type="button" className={tab === 'qr' ? 'is-active' : ''} onClick={() => setTab('qr')}><QrCode size={14} /> QR Gift</button>
-        </div>
+        {(() => {
+          const totalTx = data.transactions.length + coinTransactions.length
+          const menuItems: Array<{
+            id: WalletSectionId
+            title: string
+            description: string
+            icon: ReactNode
+            iconBg: string
+            iconColor: string
+          }> = [
+            {
+              id: 'commission',
+              title: 'Komisi',
+              description: `${data.loginClaimedToday ? 'Login harian sudah diklaim' : 'Komisi login harian siap diklaim'} · Grup aktif & halaman.`,
+              icon: <Sparkles size={19} />,
+              iconBg: '#fef3c7',
+              iconColor: '#d97706',
+            },
+            {
+              id: 'banks',
+              title: `Rekening Tersimpan (${banks.length}/5)`,
+              description: 'Kelola hingga 5 rekening bank terkunci untuk penarikan saldo.',
+              icon: <Lock size={19} />,
+              iconBg: '#f1f5f9',
+              iconColor: '#475569',
+            },
+            {
+              id: 'deposit',
+              title: 'Deposit Saldo',
+              description: 'Isi saldo Rupiah via Transfer Bank / QRIS.',
+              icon: <ArrowDownLeft size={19} />,
+              iconBg: '#f0fdf4',
+              iconColor: '#16a34a',
+            },
+            {
+              id: 'convert',
+              title: 'Konversi Koin ↔ Rupiah',
+              description: 'Tukar instan antara saldo Koin dan Rupiah.',
+              icon: <ArrowLeftRight size={19} />,
+              iconBg: '#eff6ff',
+              iconColor: '#2563eb',
+            },
+            {
+              id: 'withdraw',
+              title: 'Penarikan Saldo',
+              description: 'Tarik saldo Rupiah ke rekening bank tersimpan.',
+              icon: <ArrowUpRight size={19} />,
+              iconBg: '#fef2f2',
+              iconColor: '#dc2626',
+            },
+            {
+              id: 'transfer',
+              title: 'Transfer / Gift',
+              description: 'Kirim koin atau gift ke pengguna HaloChat lain.',
+              icon: <Gift size={19} />,
+              iconBg: '#fae8ff',
+              iconColor: '#a21caf',
+            },
+            {
+              id: 'qr',
+              title: 'QR Gift',
+              description: 'Tampilkan kode QR untuk menerima gift dari pengguna lain.',
+              icon: <QrCode size={19} />,
+              iconBg: '#e6f4f1',
+              iconColor: '#0f766e',
+            },
+            {
+              id: 'history',
+              title: 'Riwayat Transaksi',
+              description: `${totalTx} transaksi tercatat (koin & saldo Rupiah).`,
+              icon: <History size={19} />,
+              iconBg: '#eef2ff',
+              iconColor: '#4f46e5',
+            },
+          ]
 
+          const currentItem = menuItems.find((item) => item.id === tab) ?? null
+
+          return (
+            <>
+              <div className="hc-settings-menu-card">
+                {menuItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="hc-settings-menu-row"
+                    onClick={() => openSection(item.id)}
+                  >
+                    <span
+                      className="hc-settings-menu-icon"
+                      style={{ background: item.iconBg, color: item.iconColor }}
+                    >
+                      {item.icon}
+                    </span>
+                    <span className="hc-settings-menu-text">
+                      <strong>{item.title}</strong>
+                      <small>{item.description}</small>
+                    </span>
+                    <ChevronRight size={18} className="hc-settings-menu-chevron" />
+                  </button>
+                ))}
+              </div>
+
+              {tab && currentItem && (
+                <div
+                  className="hc-settings-popup-backdrop"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="hc-wallet-popup-title"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) closeSection()
+                  }}
+                >
+                  <div
+                    className={`hc-settings-popup halo-anim-modal-in${
+                      tab === 'commission' || tab === 'banks' || tab === 'convert' || tab === 'history' ? ' is-wide' : ''
+                    }`}
+                  >
+                    <div className="hc-settings-popup-header">
+                      <div className="hc-settings-popup-heading">
+                        <span
+                          className="hc-settings-menu-icon"
+                          style={{ background: currentItem.iconBg, color: currentItem.iconColor }}
+                        >
+                          {currentItem.icon}
+                        </span>
+                        <div>
+                          <h2 id="hc-wallet-popup-title">{currentItem.title}</h2>
+                          <p>{currentItem.description}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="hc-settings-popup-close"
+                        aria-label="Tutup popup dompet"
+                        onClick={closeSection}
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+                    <div className="hc-settings-popup-body hc-settings-popup-embed hc-settings-popup-flat">
+                      {msg && <div className="hc-alert">{msg}</div>}
         {tab === 'commission' && (
           <div className="hc-stack">
             <div className="hc-card hc-list-row">
@@ -738,6 +917,8 @@ export function WalletHub({
           <MyGiftQrCard userId={userId} userName={userName} />
         )}
 
+        {tab === 'history' && (
+          <div className="hc-stack">
         {coinTransactions.length > 0 && (
           <div className="hc-card">
             <h3>Riwayat Transaksi Koin</h3>
@@ -844,9 +1025,20 @@ export function WalletHub({
             </ul>
           )}
         </div>
+          </div>
+        )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          )
+        })()}
+
           {submittedDeposit && (
             <div
               className="hc-modal-backdrop"
+              style={{ zIndex: 80 }}
               role="dialog"
               aria-modal="true"
               aria-label="Informasi rekening admin untuk deposit"
