@@ -146,7 +146,7 @@ export function EntityProfileModal({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          zIndex: 75,
+          zIndex: 125,
           padding: 16,
         }}
         onClick={onClose}
@@ -157,9 +157,10 @@ export function EntityProfileModal({
             maxWidth: 400,
             maxHeight: '90dvh',
             overflowY: 'auto',
+            overflowX: 'hidden',
+            WebkitOverflowScrolling: 'touch',
             borderRadius: 24,
             background: 'var(--background)',
-            overflow: 'hidden',
             position: 'relative',
             boxShadow: '0 20px 50px rgba(0,0,0,0.2)',
           }}
@@ -376,7 +377,7 @@ export function EntityProfileModal({
       {showMembers && kind === 'group' && (
         <div
           className="hc-settings-popup-backdrop"
-          style={{ zIndex: 85 }}
+          style={{ zIndex: 135 }}
           role="dialog"
           aria-modal="true"
           aria-label="Daftar anggota grup"
