@@ -49,6 +49,10 @@ export function GroupGiftModal({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (isOwner) return
+    if (!ownerId) {
+      setError(`Admin ${targetKind} tidak ditemukan.`)
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -99,7 +103,7 @@ export function GroupGiftModal({
     >
       <form
         className="hc-card hc-field-stack"
-        style={{ width: '100%', maxWidth: 420, position: 'relative' }}
+        style={{ width: '100%', maxWidth: 420, maxHeight: '90dvh', overflowY: 'auto', position: 'relative' }}
         onSubmit={(e) => void handleSubmit(e)}
         onClick={(e) => e.stopPropagation()}
       >
@@ -178,7 +182,7 @@ export function GroupGiftModal({
               <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder="Semangat terus!" />
             </label>
 
-            {error && <div className="hc-alert">{error}</div>}
+            {error && <div className="hc-alert" style={{ background: '#fef2f2', color: '#991b1b' }}>{error}</div>}
 
             <button type="submit" className="hc-btn-primary" disabled={busy}>
               <Send size={15} /> {busy ? 'Mengirim…' : `Kirim ${giftLabel} (${parsedCoins.toLocaleString('id-ID')} Koin)`}

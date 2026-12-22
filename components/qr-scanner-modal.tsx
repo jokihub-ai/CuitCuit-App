@@ -9,14 +9,17 @@ function extractGiftPath(rawValue: string): string | null {
   if (!trimmed) return null
   try {
     const url = new URL(trimmed)
-    if (url.pathname.startsWith('/gift/')) {
-      return url.pathname
+    const cleanPath = url.pathname.replace(/\/+$/, '')
+    if (cleanPath.startsWith('/gift/')) {
+      return cleanPath
     }
   } catch {
     // Not a full URL
   }
-  if (trimmed.startsWith('/gift/')) return trimmed.split('?')[0].split('#')[0]
-  if (/^[a-zA-Z0-9_-]{6,}$/.test(trimmed)) return `/gift/${encodeURIComponent(trimmed)}`
+  const noQuery = trimmed.split('?')[0].split('#')[0].replace(/\/+$/, '')
+  if (noQuery.startsWith('/gift/')) return noQuery
+  if (noQuery.startsWith('gift/')) return `/${noQuery}`
+  if (/^[a-zA-Z0-9_-]{6,}$/.test(noQuery)) return `/gift/${encodeURIComponent(noQuery)}`
   return null
 }
 
@@ -48,7 +51,10 @@ function loadJsQR(): Promise<JsQRLike | null> {
     const existing = document.querySelector<HTMLScriptElement>('script[data-jsqr-loader="true"]')
     if (existing) {
       existing.addEventListener('load', () => resolve(window.jsQR ?? null), { once: true })
-      existing.addEventListener('error', () => resolve(null), { once: true })
+      existing.addEventListener('error', () => {
+        jsQRLoadPromise = null
+        resolve(null)
+      }, { once: true })
       return
     }
     const script = document.createElement('script')
@@ -67,6 +73,44 @@ function loadJsQR(): Promise<JsQRLike | null> {
   return jsQRLoadPromise
 }
 
+async function drawImageFileToCanvas(file: File, canvas: HTMLCanvasElement, maxSide = 1280): Promise<CanvasRenderingContext2D> {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) throw new Error('Canvas tidak tersedia')
+
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file)
+      const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
+      canvas.width = Math.max(1, Math.floor(bitmap.width * scale))
+      canvas.height = Math.max(1, Math.floor(bitmap.height * scale))
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      bitmap.close?.()
+      return ctx
+    } catch {
+      // Fallback to HTMLImageElement below for Safari / WebView compatibility
+    }
+  }
+
+  const objectUrl = URL.createObjectURL(file)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = () => reject(new Error('Gambar tidak dapat dibuka'))
+      el.src = objectUrl
+    })
+    const naturalW = img.naturalWidth || img.width
+    const naturalH = img.naturalHeight || img.height
+    const scale = Math.min(1, maxSide / Math.max(naturalW, naturalH))
+    canvas.width = Math.max(1, Math.floor(naturalW * scale))
+    canvas.height = Math.max(1, Math.floor(naturalH * scale))
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    return ctx
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
+}
+
 export function QrScannerModal({ onClose }: { onClose: () => void }) {
   const router = useRouter()
   const onCloseRef = useRef(onClose)
@@ -74,6 +118,7 @@ export function QrScannerModal({ onClose }: { onClose: () => void }) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const galleryInputRef = useRef<HTMLInputElement | null>(null)
+  const stopRef = useRef<() => void>(() => undefined)
 
   const [status, setStatus] = useState('Membuka kamera untuk memindai QR Code Gift…')
   const [cameraActive, setCameraActive] = useState(false)
@@ -87,6 +132,14 @@ export function QrScannerModal({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     routerRef.current = router
   }, [router])
+
+  function navigateToGift(target: string) {
+    stopRef.current()
+    routerRef.current.push(target)
+    window.setTimeout(() => {
+      onCloseRef.current()
+    }, 60)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -111,12 +164,16 @@ export function QrScannerModal({ onClose }: { onClose: () => void }) {
       }
     }
 
+    stopRef.current = stopEverything
+
     const handleDecodedValue = (value: string): boolean => {
       const target = extractGiftPath(value)
       if (target) {
         stopEverything()
-        onCloseRef.current()
         routerRef.current.push(target)
+        window.setTimeout(() => {
+          onCloseRef.current()
+        }, 60)
         return true
       }
       const now = Date.now()
@@ -168,7 +225,6 @@ export function QrScannerModal({ onClose }: { onClose: () => void }) {
           }
         }
 
-        // Load pure-JS jsQR fallback automatically for browsers without BarcodeDetector (Windows Chrome, Firefox, iOS Safari)
         let jsQRDecoder: JsQRLike | null = null
         if (!nativeDetector) {
           setStatus('Memuat pemindai QR Code…')
@@ -242,16 +298,8 @@ export function QrScannerModal({ onClose }: { onClose: () => void }) {
     setStatus('Membaca QR Code dari gambar…')
 
     try {
-      const bitmap = await createImageBitmap(file)
       const canvas = document.createElement('canvas')
-      const maxSide = 1280
-      const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
-      canvas.width = Math.max(1, Math.floor(bitmap.width * scale))
-      canvas.height = Math.max(1, Math.floor(bitmap.height * scale))
-      const ctx = canvas.getContext('2d', { willReadFrequently: true })
-      if (!ctx) throw new Error('Canvas tidak tersedia')
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-      bitmap.close?.()
+      const ctx = await drawImageFileToCanvas(file, canvas, 1280)
 
       let decoded: string | null = null
       const DetectorCtor = (window as unknown as {
@@ -268,6 +316,7 @@ export function QrScannerModal({ onClose }: { onClose: () => void }) {
       }
 
       if (!decoded) {
+        setStatus('Menganalisis QR Code dari gambar…')
         const jsQR = await loadJsQR()
         if (jsQR) {
           const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height)
@@ -288,8 +337,7 @@ export function QrScannerModal({ onClose }: { onClose: () => void }) {
         return
       }
 
-      onCloseRef.current()
-      routerRef.current.push(target)
+      navigateToGift(target)
     } catch {
       setError('Gagal membaca gambar QR Code. Coba gambar lain atau tempel link di bawah.')
       setStatus('Arahkan kamera ke QR Code Gift…')
@@ -304,12 +352,12 @@ export function QrScannerModal({ onClose }: { onClose: () => void }) {
       setError('Masukkan tautan /gift/... atau ID pengguna yang valid.')
       return
     }
-    onCloseRef.current()
-    routerRef.current.push(target)
+    navigateToGift(target)
   }
 
   return (
     <div
+      className="hc-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label="Scan QR Code Gift"
@@ -322,18 +370,29 @@ export function QrScannerModal({ onClose }: { onClose: () => void }) {
         padding: 16,
         zIndex: 9700,
       }}
-      onClick={() => onCloseRef.current()}
+      onClick={() => {
+        stopRef.current()
+        onCloseRef.current()
+      }}
     >
       <div
         className="hc-card hc-field-stack"
-        style={{ width: '100%', maxWidth: 400, position: 'relative' }}
+        style={{ width: '100%', maxWidth: 400, maxHeight: '90dvh', overflowY: 'auto', position: 'relative' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
             <QrCode size={18} /> Scan QR Code Gift
           </h3>
-          <button type="button" className="clear-search" onClick={() => onCloseRef.current()} aria-label="Tutup">
+          <button
+            type="button"
+            className="clear-search"
+            onClick={() => {
+              stopRef.current()
+              onCloseRef.current()
+            }}
+            aria-label="Tutup"
+          >
             <X size={16} />
           </button>
         </div>
@@ -343,7 +402,7 @@ export function QrScannerModal({ onClose }: { onClose: () => void }) {
             position: 'relative',
             width: '100%',
             aspectRatio: '1 / 1',
-            maxHeight: 280,
+            maxHeight: 260,
             borderRadius: 14,
             overflow: 'hidden',
             background: '#0f172a',
@@ -411,7 +470,7 @@ export function QrScannerModal({ onClose }: { onClose: () => void }) {
               placeholder="https://.../gift/user-id"
             />
           </label>
-          <button type="submit" className="hc-btn-small hc-self-start">
+          <button type="submit" className="hc-btn-primary hc-self-start">
             <QrCode size={14} /> Buka Halaman Gift
           </button>
         </form>

@@ -698,9 +698,13 @@ export function GroupsHub({ user, initialGroups }: Props) {
           onClose={() => setShowGiftModal(false)}
           onSent={async ({ giftLabel, amount, note }) => {
             const giftText = `🎁 Mengirim gift ${giftLabel} sebesar ${amount.toLocaleString('id-ID')} Koin untuk grup ${activeGroup.name}${note ? ` — ${note}` : ''}`
-            await sendGroupMessage(activeGroup.id, giftText)
+            try {
+              await sendGroupMessage(activeGroup.id, giftText)
+            } catch {
+              // Coins already transferred; ignore transient chat-bubble failure
+            }
             await Promise.all([mutateMessages(), mutateGroups()])
-            setNotice(`Gift ${giftLabel} berhasil dikirim ke grup ${activeGroup.name} (saldo masuk ke admin grup).`)
+            setNotice(`Gift ${giftLabel} sebesar ${amount.toLocaleString('id-ID')} Koin berhasil dikirim ke grup ${activeGroup.name} (saldo masuk ke admin grup).`)
           }}
         />
       )}

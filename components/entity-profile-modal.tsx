@@ -9,7 +9,7 @@ import {
   type EntityPublicProfile,
 } from '@/app/actions/invitations'
 import { getPublicGroupMembers } from '@/app/actions/groups'
-import { GiftModal } from '@/components/gift-modal'
+import { GroupGiftModal } from '@/components/group-gift-modal'
 
 const ACTION_BTN_STYLE: React.CSSProperties = {
   flex: 1,
@@ -550,12 +550,14 @@ export function EntityProfileModal({
       )}
 
       {showGift && profile && (
-        <GiftModal
-          recipientId={profile.ownerId}
-          recipientName={profile.name}
+        <GroupGiftModal
+          targetKind={kind === 'group' ? 'grup' : 'halaman'}
+          targetName={profile.name}
+          ownerId={profile.ownerId}
+          currentUserId={currentUserId}
           onClose={() => setShowGift(false)}
           onSent={({ giftLabel, amount }) => {
-            setMsg(`Gift ${giftLabel} sebesar ${amount.toLocaleString('id-ID')} Koin berhasil dikirim ke ${profile.name}!`)
+            setMsg(`Gift ${giftLabel} sebesar ${amount.toLocaleString('id-ID')} Koin berhasil dikirim ke ${kind === 'group' ? 'grup' : 'halaman'} ${profile.name}!`)
           }}
         />
       )}

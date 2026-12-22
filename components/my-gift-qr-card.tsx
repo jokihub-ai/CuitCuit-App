@@ -7,6 +7,7 @@ import { QrScannerModal } from '@/components/qr-scanner-modal'
 export function MyGiftQrCard({ userId, userName }: { userId: string; userName: string }) {
   const [origin, setOrigin] = useState('')
   const [copied, setCopied] = useState(false)
+  const [downloading, setDownloading] = useState(false)
   const [showScanner, setShowScanner] = useState(false)
   const [providerIdx, setProviderIdx] = useState(0)
   const [imgFailed, setImgFailed] = useState(false)
@@ -23,6 +24,7 @@ export function MyGiftQrCard({ userId, userName }: { userId: string; userName: s
       ]
     : []
   const qrImgUrl = providers[providerIdx] ?? ''
+  const fileName = `qr-gift-${userName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'cuit-cuit'}.png`
 
   function handleImgError() {
     if (providerIdx + 1 < providers.length) {
@@ -45,6 +47,28 @@ export function MyGiftQrCard({ userId, userName }: { userId: string; userName: s
       setTimeout(() => setCopied(false), 2000)
     } catch {
       // Fallback ignored
+    }
+  }
+
+  async function handleDownload() {
+    if (!qrImgUrl || downloading) return
+    setDownloading(true)
+    try {
+      const res = await fetch(qrImgUrl)
+      if (!res.ok) throw new Error('download_failed')
+      const blob = await res.blob()
+      const blobUrl = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = blobUrl
+      a.download = fileName
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
+    } catch {
+      window.open(qrImgUrl, '_blank', 'noopener,noreferrer')
+    } finally {
+      setDownloading(false)
     }
   }
 
@@ -96,16 +120,9 @@ export function MyGiftQrCard({ userId, userName }: { userId: string; userName: s
           {copied ? 'Link Disalin' : 'Salin Link Gift'}
         </button>
         {qrImgUrl && !imgFailed && (
-          <a
-            className="hc-btn-small"
-            href={qrImgUrl}
-            download={`qr-gift-${userName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'cuit-cuit'}.png`}
-            target="_blank"
-            rel="noreferrer"
-            style={{ textDecoration: 'none' }}
-          >
-            <Download size={14} /> Unduh QR
-          </a>
+          <button type="button" className="hc-btn-small" onClick={() => void handleDownload()} disabled={downloading}>
+            <Download size={14} /> {downloading ? 'Mengunduh…' : 'Unduh QR'}
+          </button>
         )}
         <button type="button" className="hc-btn-small" onClick={() => setShowScanner(true)}>
           <Camera size={14} /> Scan QR Gift
