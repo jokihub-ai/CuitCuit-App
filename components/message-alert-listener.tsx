@@ -2,22 +2,25 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { Gift, MessageCircle, Send, VolumeX, X } from 'lucide-react'
+import { Gift, MessageCircle, Send, VolumeX, Wallet, X } from 'lucide-react'
 import {
   getLatestIncomingCommentAlert,
   getLatestIncomingGiftAlert,
   getLatestIncomingGroupAlert,
   getLatestIncomingMessageAlert,
+  getLatestWalletAlerts,
   type IncomingCommentAlert,
   type IncomingGiftAlert,
   type IncomingGroupAlert,
   type IncomingMessageAlert,
+  type IncomingWalletAlert,
 } from '@/app/actions/notifications'
 import {
   playChirpReceiveSound,
   playCommentNotificationSound,
   playGiftNotificationSound,
   playGroupNotificationSound,
+  playWalletNotificationSound,
   registerNotificationServiceWorker,
   showSystemNotification,
   unlockAudioAlerts,
@@ -38,6 +41,10 @@ export function MessageAlertListener() {
   const lastSeenGiftIdRef = useRef<string | null>(null)
   const giftInitRef = useRef(false)
   const giftTimerRef = useRef<number | null>(null)
+  const [walletToast, setWalletToast] = useState<IncomingWalletAlert | null>(null)
+  const walletStatusMapRef = useRef<Map<string, string>>(new Map())
+  const walletInitRef = useRef(false)
+  const walletTimerRef = useRef<number | null>(null)
   const [replyOpen, setReplyOpen] = useState(false)
   const [replyText, setReplyText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -71,13 +78,48 @@ export function MessageAlertListener() {
       if (inFlightRef.current) return
       inFlightRef.current = true
       try {
-        const [latest, latestGroup, latestComment, latestGift] = await Promise.all([
+        const [latest, latestGroup, latestComment, latestGift, walletAlerts] = await Promise.all([
           getLatestIncomingMessageAlert(),
           getLatestIncomingGroupAlert(),
           getLatestIncomingCommentAlert(),
           getLatestIncomingGiftAlert(),
+          getLatestWalletAlerts(),
         ])
         if (!active) return
+
+        if (walletAlerts.length > 0) {
+          if (!walletInitRef.current) {
+            walletInitRef.current = true
+            const initialMap = new Map<string, string>()
+            for (const item of walletAlerts) {
+              initialMap.set(item.id, item.status)
+            }
+            walletStatusMapRef.current = initialMap
+          } else {
+            let changed: IncomingWalletAlert | null = null
+            for (const item of walletAlerts) {
+              const prevStatus = walletStatusMapRef.current.get(item.id)
+              if (prevStatus !== item.status) {
+                walletStatusMapRef.current.set(item.id, item.status)
+                if (!changed) changed = item
+              }
+            }
+            if (changed) {
+              playWalletNotificationSound()
+              if (document.hidden) {
+                void showSystemNotification({
+                  title: changed.title,
+                  body: changed.body,
+                  tag: changed.key,
+                  url: '/wallet',
+                })
+              }
+              setWalletToast(changed)
+              if (walletTimerRef.current !== null) window.clearTimeout(walletTimerRef.current)
+              walletTimerRef.current = window.setTimeout(() => setWalletToast(null), 8000)
+            }
+          }
+        }
 
         if (latestGift) {
           if (!giftInitRef.current) {
@@ -98,7 +140,8 @@ export function MessageAlertListener() {
               })
             }
             setGiftToast(latestGift)
-            if (giftTimerRef.current !== null) window.clearTimeout(giftTimerRef.current)
+            if (walletTimerRef.current !== null) window.clearTimeout(walletTimerRef.current)
+      if (giftTimerRef.current !== null) window.clearTimeout(giftTimerRef.current)
             giftTimerRef.current = window.setTimeout(() => setGiftToast(null), 8000)
           }
         }
@@ -229,7 +272,56 @@ export function MessageAlertListener() {
     void runAction('reply', replyText.trim())
   }
 
-  if (!toast && !groupToast && !commentToast && !giftToast) return null
+  if (!toast && !groupToast && !commentToast && !giftToast && !walletToast) return null
+
+  if (walletToast) {
+    return (
+      <div
+        className="hc-msg-toast hc-msg-toast-rich hc-msg-toast-wallet"
+        role="status"
+        aria-live="polite"
+        onClick={() => {
+          if (walletTimerRef.current !== null) window.clearTimeout(walletTimerRef.current)
+          setWalletToast(null)
+          router.push('/wallet')
+        }}
+      >
+        <div className="hc-msg-toast-top">
+          <span className="hc-msg-toast-icon hc-msg-toast-icon-wallet">
+            <Wallet size={18} />
+          </span>
+          <div className="hc-msg-toast-copy">
+            <strong>{walletToast.title}</strong>
+            <span>{walletToast.body}</span>
+          </div>
+          <button
+            type="button"
+            className="hc-msg-toast-close"
+            aria-label="Tutup notifikasi transaksi"
+            onClick={(e) => {
+              e.stopPropagation()
+              if (walletTimerRef.current !== null) window.clearTimeout(walletTimerRef.current)
+              setWalletToast(null)
+            }}
+          >
+            <X size={15} />
+          </button>
+        </div>
+        <div className="hc-msg-toast-actions" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            onClick={() => {
+              if (walletTimerRef.current !== null) window.clearTimeout(walletTimerRef.current)
+              setWalletToast(null)
+              router.push('/wallet')
+            }}
+          >
+            Lihat Dompet
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   if (giftToast) {
     const giftAmount = giftToast.amount > 0 ? ` (+${giftToast.amount.toLocaleString('id-ID')} koin)` : ''

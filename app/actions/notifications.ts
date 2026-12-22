@@ -25,6 +25,17 @@ export type IncomingGroupAlert = {
   createdAt: string
 }
 
+export type IncomingWalletAlert = {
+  id: string
+  key: string
+  source: 'wallet' | 'coin'
+  txType: 'deposit' | 'withdraw' | 'deposit_coin' | 'withdraw_coin'
+  status: string
+  title: string
+  body: string
+  createdAt: string
+}
+
 export type IncomingGiftAlert = {
   id: string
   senderName: string
@@ -370,5 +381,124 @@ export async function getLatestIncomingGiftAlert(): Promise<IncomingGiftAlert | 
     return candidates[0]
   } catch {
     return null
+  }
+}
+
+function formatIdrPlain(amount: number): string {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(Math.abs(Number(amount) || 0))
+}
+
+function buildWalletAlertTitle(
+  txType: 'deposit' | 'withdraw' | 'deposit_coin' | 'withdraw_coin',
+  status: string,
+): string {
+  const s = (status || '').toLowerCase()
+  const isDeposit = txType === 'deposit' || txType === 'deposit_coin'
+  const isCoin = txType === 'deposit_coin' || txType === 'withdraw_coin'
+  const subject = isDeposit ? (isCoin ? 'Deposit Koin' : 'Deposit Saldo') : (isCoin ? 'Penarikan Koin' : 'Penarikan Saldo')
+
+  if (s === 'completed' || s === 'approved' || s === 'success') return `${subject} Selesai`
+  if (s === 'rejected' || s === 'cancelled' || s === 'canceled' || s === 'failed') return `${subject} Ditolak / Batal`
+  if (s === 'awaiting_payment') return `${subject} Menunggu Pembayaran`
+  return `${subject} Sedang Diproses`
+}
+
+export async function getLatestWalletAlerts(): Promise<IncomingWalletAlert[]> {
+  try {
+    const session = await auth.api.getSession({ headers: await headers() })
+    const userId = session?.user?.id
+    if (!userId) return []
+
+    const alerts: IncomingWalletAlert[] = []
+
+    try {
+      const wRes = await pool.query<{
+        id: string
+        type: string
+        amount: number
+        status: string
+        method: string
+        note: string
+        createdAt: Date | string
+      }>(
+        `SELECT "id", "type", "amount", "status", "method", "note", "createdAt"
+         FROM "wallet_transactions"
+         WHERE "userId" = $1
+           AND "type" IN ('deposit', 'withdraw')
+         ORDER BY "createdAt" DESC
+         LIMIT 10`,
+        [userId],
+      )
+      for (const row of wRes.rows) {
+        const txType = row.type === 'withdraw' ? 'withdraw' : 'deposit'
+        const status = (row.status || 'pending').toLowerCase()
+        const methodPart = row.method?.trim() ? ` · ${row.method.trim()}` : ''
+        alerts.push({
+          id: `wallet:${row.id}`,
+          key: `wallet:${row.id}:${status}`,
+          source: 'wallet',
+          txType,
+          status,
+          title: buildWalletAlertTitle(txType, status),
+          body: `${formatIdrPlain(row.amount)}${methodPart}`,
+          createdAt:
+            row.createdAt instanceof Date
+              ? row.createdAt.toISOString()
+              : String(row.createdAt),
+        })
+      }
+    } catch {
+      // Ignore if wallet_transactions table is unavailable
+    }
+
+    try {
+      const cRes = await pool.query<{
+        id: string
+        type: string
+        coins: number
+        amountIdr: number
+        status: string
+        method: string
+        createdAt: Date | string
+        processedAt: Date | string | null
+      }>(
+        `SELECT "id", "type", "coins", "amountIdr", "status", "method", "createdAt", "processedAt"
+         FROM "coin_transactions"
+         WHERE "userId" = $1
+           AND "type" IN ('deposit_coin', 'withdraw_coin')
+         ORDER BY COALESCE("processedAt", "createdAt") DESC
+         LIMIT 10`,
+        [userId],
+      )
+      for (const row of cRes.rows) {
+        const txType = row.type === 'withdraw_coin' ? 'withdraw_coin' : 'deposit_coin'
+        const status = (row.status || 'pending').toLowerCase()
+        const coinsText = `${Math.abs(Number(row.coins) || 0).toLocaleString('id-ID')} Koin`
+        const idrPart = Number(row.amountIdr) > 0 ? ` (${formatIdrPlain(row.amountIdr)})` : ''
+        const methodPart = row.method?.trim() ? ` · ${row.method.trim()}` : ''
+        const ts = row.processedAt || row.createdAt
+        alerts.push({
+          id: `coin:${row.id}`,
+          key: `coin:${row.id}:${status}`,
+          source: 'coin',
+          txType,
+          status,
+          title: buildWalletAlertTitle(txType, status),
+          body: `${coinsText}${idrPart}${methodPart}`,
+          createdAt: ts instanceof Date ? ts.toISOString() : String(ts),
+        })
+      }
+    } catch {
+      // Ignore if coin_transactions table is unavailable
+    }
+
+    alerts.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    return alerts.slice(0, 12)
+  } catch {
+    return []
   }
 }

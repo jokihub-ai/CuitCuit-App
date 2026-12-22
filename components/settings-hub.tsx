@@ -23,7 +23,7 @@ import { SecuritySettingsPanel } from '@/components/security-settings-panel'
 import { RbtSettingsPanel } from '@/components/rbt-settings-panel'
 import { updateUserSettings, type UserSettingsData } from '@/app/actions/features'
 import { updateUserAvatar } from '@/app/actions/upgrades'
-import { playChirpReceiveSound, playCommentNotificationSound, playGiftNotificationSound, playGroupNotificationSound, startRingbackTone, startRingtone, stopRingbackTone, stopRingtone } from '@/lib/sound-alerts'
+import { playChirpReceiveSound, playCommentNotificationSound, playGiftNotificationSound, playGroupNotificationSound, playWalletNotificationSound, startRingbackTone, startRingtone, stopRingbackTone, stopRingtone } from '@/lib/sound-alerts'
 
 type SettingsSectionId = 'profile' | 'notifications' | 'rbt' | 'chat' | 'security' | 'theme' | 'backup'
 
@@ -453,6 +453,9 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
                           </button>
                           <button type="button" className="hc-btn-small" onClick={() => playGiftNotificationSound()}>
                             <Volume2 size={14} /> Gift Masuk
+                          </button>
+                          <button type="button" className="hc-btn-small" onClick={() => playWalletNotificationSound()}>
+                            <Volume2 size={14} /> Deposit / Penarikan
                           </button>
                           <button
                             type="button"

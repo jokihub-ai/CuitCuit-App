@@ -289,6 +289,17 @@ export function playGiftNotificationSound() {
 }
 
 /**
+ * Suara notifikasi deposit / penarikan saldo atau koin (nada dering konfirmasi).
+ */
+export function playWalletNotificationSound() {
+  playTone(659.25, 0.0, 0.14, 0.2)   // E5
+  playTone(830.61, 0.1, 0.14, 0.19)  // G#5
+  playTone(987.77, 0.2, 0.16, 0.19)  // B5
+  playTone(1318.51, 0.31, 0.34, 0.22) // E6
+  safeVibrate([110, 50, 110, 50, 160])
+}
+
+/**
  * Suara notifikasi umum ("ting!").
  */
 export function playNotificationSound() {
