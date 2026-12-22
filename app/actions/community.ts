@@ -65,6 +65,7 @@ export type FeedPost = {
   likedByMe?: boolean
   shareCount?: number
   commentCount?: number
+  viewCount?: number
   reactions?: PostReactionSummary[]
 }
 
@@ -168,6 +169,7 @@ export async function getCommunityData() {
       likedByMe: false,
       shareCount: 0,
       commentCount: 0,
+      viewCount: 0,
       reactions: [],
     }
     return {
@@ -188,6 +190,7 @@ export async function getCommunityData() {
       likedByMe: inter.likedByMe,
       shareCount: inter.shareCount,
       commentCount: inter.commentCount,
+      viewCount: inter.viewCount,
       reactions: inter.reactions,
     }
   })

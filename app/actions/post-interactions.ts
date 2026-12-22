@@ -18,6 +18,7 @@ export type PostInteractionMap = Record<
     likedByMe: boolean
     shareCount: number
     commentCount: number
+    viewCount: number
     reactions: PostReactionSummary[]
   }
 >
@@ -56,6 +57,15 @@ export async function ensurePostInteractionTables() {
           "createdAt" timestamp DEFAULT now() NOT NULL
         );
         CREATE INDEX IF NOT EXISTS "post_comments_post_idx" ON "post_comments" ("postId");
+
+        CREATE TABLE IF NOT EXISTS "post_views" (
+          "id" text PRIMARY KEY NOT NULL,
+          "postId" text NOT NULL,
+          "userId" text NOT NULL,
+          "createdAt" timestamp DEFAULT now() NOT NULL,
+          UNIQUE ("postId", "userId")
+        );
+        CREATE INDEX IF NOT EXISTS "post_views_post_idx" ON "post_views" ("postId");
       `)
     })().catch((err) => {
       tablesReady = null
@@ -160,10 +170,25 @@ export async function loadPostInteractions(
   await ensurePostInteractionTables()
 
   for (const id of postIds) {
-    map[id] = { likeCount: 0, likedByMe: false, shareCount: 0, commentCount: 0, reactions: [] }
+    map[id] = { likeCount: 0, likedByMe: false, shareCount: 0, commentCount: 0, viewCount: 0, reactions: [] }
   }
 
-  const [reactRes, shareRes, commentRes] = await Promise.all([
+  if (currentUserId && postIds.length > 0) {
+    try {
+      const viewIds = postIds.map((pid) => `pv_${pid}_${currentUserId}`)
+      await pool.query(
+        `INSERT INTO "post_views" ("id", "postId", "userId")
+         SELECT u.id, u.post_id, $3
+         FROM UNNEST($1::text[], $2::text[]) AS u(id, post_id)
+         ON CONFLICT ("postId", "userId") DO NOTHING`,
+        [viewIds, postIds, currentUserId],
+      )
+    } catch {
+      // Non-fatal: still display existing counts
+    }
+  }
+
+  const [reactRes, shareRes, commentRes, viewRes] = await Promise.all([
     pool.query<{ postId: string; emoji: string; userId: string }>(
       `SELECT "postId", "emoji", "userId"
        FROM "post_reactions"
@@ -180,6 +205,13 @@ export async function loadPostInteractions(
     pool.query<{ postId: string; cnt: string }>(
       `SELECT "postId", COUNT(*)::text AS cnt
        FROM "post_comments"
+       WHERE "postId" = ANY($1::text[])
+       GROUP BY "postId"`,
+      [postIds],
+    ),
+    pool.query<{ postId: string; cnt: string }>(
+      `SELECT "postId", COUNT(*)::text AS cnt
+       FROM "post_views"
        WHERE "postId" = ANY($1::text[])
        GROUP BY "postId"`,
       [postIds],
@@ -223,6 +255,12 @@ export async function loadPostInteractions(
   for (const row of commentRes.rows) {
     if (map[row.postId]) {
       map[row.postId].commentCount = Number(row.cnt) || 0
+    }
+  }
+
+  for (const row of viewRes.rows) {
+    if (map[row.postId]) {
+      map[row.postId].viewCount = Number(row.cnt) || 0
     }
   }
 

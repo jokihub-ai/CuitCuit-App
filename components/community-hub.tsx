@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRef, useState, type FormEvent } from 'react'
 import useSWR from 'swr'
-import { ArrowLeft, Check, Copy, Download, Gift, Globe2, Heart, ImagePlus, Lock, MessageCircle, Pencil, Pin, Plus, Trash2, Search, Send, Settings, Share2, SmilePlus, UserPlus, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Download, Eye, Gift, Globe2, Heart, ImagePlus, Lock, MessageCircle, Paperclip, Pencil, Pin, Plus, Trash2, Search, Send, Settings, Share2, SmilePlus, UserPlus, Users, X } from 'lucide-react'
 import {
   createCommunityPage,
   createPost,
@@ -28,7 +28,7 @@ import { AppRail } from '@/components/app-rail'
 import { AdBanner } from '@/components/ad-banner'
 import { uploadAttachment } from '@/lib/upload-client'
 import { LinkPreviewCard, extractFirstUrl } from '@/components/link-preview-card'
-import { ATTACHMENT_ACCEPT, formatFileSize, getAttachmentCategory, getAttachmentLabel } from '@/lib/attachment-utils'
+import { ATTACHMENT_ACCEPT, MAX_ATTACHMENT_SIZE, formatFileSize, getAttachmentCategory, getAttachmentLabel } from '@/lib/attachment-utils'
 import { getPinnedState, setPinnedItem, type PinnedState } from '@/app/actions/pins'
 import { PublicProfileModal } from '@/components/public-profile-modal'
 import { GroupGiftModal } from '@/components/group-gift-modal'
@@ -492,7 +492,12 @@ ${shareUrl}`).catch(() => undefined)
             ? 'Khusus pengikut halaman'
             : 'Teman & kontak yang menyimpan nomor Anda'}
         </span>
-        {post.authorId === ownId && <span className="post-owner">Postinganmu</span>}
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title="Jumlah tayangan">
+            <Eye size={13} /> {post.viewCount ?? 0} tayangan
+          </span>
+          {post.authorId === ownId && <span className="post-owner">Postinganmu</span>}
+        </div>
       </div>
     </article>
   )
@@ -598,6 +603,20 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
     }
   }
 
+  function handleSelectAttachment(file: File | null) {
+    if (!file) {
+      setPendingFile(null)
+      return
+    }
+    if (file.size > MAX_ATTACHMENT_SIZE) {
+      setNotice(`Ukuran file melebihi batas maksimal ${formatFileSize(MAX_ATTACHMENT_SIZE)}.`)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      return
+    }
+    setNotice('')
+    setPendingFile(file)
+  }
+
   async function submitPost(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!draft.trim() && !pendingFile) return
@@ -605,13 +624,16 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
     setNotice('')
     try {
       const attachment = pendingFile ? await uploadAttachment(pendingFile) : null
-      await createPost(draft, selectedPageId || null, attachment?.id ?? null)
+      const targetPageId = focusedPage && focusedPage.ownerId === user.id
+        ? focusedPage.id
+        : (selectedPageId || null)
+      await createPost(draft, targetPageId, attachment?.id ?? null)
       setDraft('')
       setPendingFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
       await mutate()
-    } catch {
-      setNotice('Postingan belum berhasil diterbitkan. Periksa lampiran dan coba lagi.')
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Postingan belum berhasil diterbitkan. Periksa lampiran dan coba lagi.')
     } finally {
       setBusy(false)
     }
@@ -941,7 +963,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
 
         {notice && <p className="inline-notice" role="status">{notice}</p>}
 
-        {!focusedPage && (() => {
+        {(!focusedPage || focusedPage.ownerId === user.id) && (() => {
           const url = extractFirstUrl(draft)
           return url ? (
             <div className="composer-link-preview-wrap">
@@ -949,7 +971,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
             </div>
           ) : null
         })()}
-        {!focusedPage && (
+        {(!focusedPage || focusedPage.ownerId === user.id) && (
           <form className="composer community-composer composer-resizable" onSubmit={(event) => void submitPost(event)}>
             <div
               className="composer-resize-handle"
@@ -961,12 +983,31 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
               onDoubleClick={() => setComposerHeight(null)}
             />
             <div className="composer-tools">
-              <label className="composer-tool" aria-label="Lampiran postingan" title="Lampirkan gambar/file">
+              <label className="composer-tool" aria-label="Lampirkan file" title={`Lampirkan file (maks. ${formatFileSize(MAX_ATTACHMENT_SIZE)})`}>
+                <Paperclip size={19} />
+                <input ref={fileInputRef} type="file" className="file-input-hidden" accept={ATTACHMENT_ACCEPT} onChange={(event) => handleSelectAttachment(event.target.files?.[0] ?? null)} />
+              </label>
+              <label className="composer-tool" aria-label="Lampirkan gambar" title={`Lampirkan gambar (maks. ${formatFileSize(MAX_ATTACHMENT_SIZE)})`}>
                 <ImagePlus size={19} />
-                <input ref={fileInputRef} type="file" className="file-input-hidden" accept={ATTACHMENT_ACCEPT} onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} />
+                <input type="file" className="file-input-hidden" accept="image/*" onChange={(event) => handleSelectAttachment(event.target.files?.[0] ?? null)} />
               </label>
             </div>
-            <textarea ref={composerRef} value={draft} onChange={(event) => setDraft(event.target.value)} rows={1} maxLength={2000} style={composerHeight ? { height: composerHeight, maxHeight: '55vh' } : undefined} aria-label="Tulis postingan" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis postingan ke komunitas…'} />
+            <textarea
+              ref={composerRef}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              rows={1}
+              maxLength={2000}
+              style={composerHeight ? { height: composerHeight, maxHeight: '55vh' } : undefined}
+              aria-label="Tulis postingan"
+              placeholder={
+                pendingFile
+                  ? `Lampiran: ${pendingFile.name}`
+                  : focusedPage
+                    ? `Tulis status untuk ${focusedPage.name}…`
+                    : 'Tulis postingan ke komunitas…'
+              }
+            />
             {pendingFile && (
               <button type="button" className="pending-file-remove" onClick={() => { setPendingFile(null); if (fileInputRef.current) fileInputRef.current.value = '' }} aria-label="Hapus lampiran">
                 <X size={15} />
@@ -977,7 +1018,13 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
             </button>
           </form>
         )}
-        {!focusedPage && <p className="composer-note">Bagikan kabar ke profil pribadi atau halaman komunitasmu</p>}
+        {(!focusedPage || focusedPage.ownerId === user.id) && (
+          <p className="composer-note">
+            {focusedPage
+              ? `Posting sebagai ${focusedPage.name} · maks. lampiran ${formatFileSize(MAX_ATTACHMENT_SIZE)}`
+              : `Bagikan kabar ke profil pribadi · maks. lampiran ${formatFileSize(MAX_ATTACHMENT_SIZE)}`}
+          </p>
+        )}
       </section>
 
       {showPageForm && (
