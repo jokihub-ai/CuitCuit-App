@@ -425,7 +425,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
                 </div>
               ))}
             </div>
-          ) : groups.length ? groups.map((group) => <button key={group.id} className={`conversation-row ${activeGroupId === group.id ? 'conversation-selected' : ''}`} onClick={() => { setActiveGroupId(group.id); setShowInvite(false); setNotice('') }}><span className="group-avatar" style={{ overflow: 'hidden' }}>{group.avatarUrl ? <img src={group.avatarUrl} alt={group.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Users size={18} />}</span><span className="conversation-copy"><span className="conversation-top"><strong>{group.name}</strong><time>{group.memberCount}</time></span><span className="conversation-bottom"><span>{group.description || `${group.memberCount} anggota`}</span></span></span></button>) : <div className="inbox-empty"><span className="empty-icon"><Users size={21} /></span><strong>Belum ada grup</strong><p>Buat ruang bersama dan undang teman-temanmu.</p><button className="welcome-cta" onClick={() => setShowCreate(true)}>Buat grup <Plus size={16} /></button></div>}
+          ) : groups.length ? groups.map((group) => <button key={group.id} className={`conversation-row ${activeGroupId === group.id ? 'conversation-selected' : ''}`} onClick={() => { setActiveGroupId(group.id); setShowInvite(false); setNotice('') }}><span role="button" tabIndex={0} title={`Lihat profil publik ${group.name}`} aria-label={`Lihat profil publik ${group.name}`} style={{ cursor: 'pointer', flexShrink: 0, display: 'inline-flex' }} onClick={(e) => { e.stopPropagation(); setGroupProfileId(group.id) }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setGroupProfileId(group.id) } }}><span className="group-avatar" style={{ overflow: 'hidden' }}>{group.avatarUrl ? <img src={group.avatarUrl} alt={group.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Users size={18} />}</span></span><span className="conversation-copy"><span className="conversation-top"><strong>{group.name}</strong><time>{group.memberCount}</time></span><span className="conversation-bottom"><span>{group.description || `${group.memberCount} anggota`}</span></span></span></button>) : <div className="inbox-empty"><span className="empty-icon"><Users size={21} /></span><strong>Belum ada grup</strong><p>Buat ruang bersama dan undang teman-temanmu.</p><button className="welcome-cta" onClick={() => setShowCreate(true)}>Buat grup <Plus size={16} /></button></div>}
         </div>
       </section>
 
@@ -433,7 +433,9 @@ export function GroupsHub({ user, initialGroups }: Props) {
         {activeGroup ? <>
           <header className="chat-header">
             <button className="mobile-back" aria-label="Kembali ke daftar grup" onClick={() => setActiveGroupId('')}><ArrowLeft size={19} /></button>
-            <span className="group-avatar" style={{ overflow: 'hidden' }}>{activeGroup.avatarUrl ? <img src={activeGroup.avatarUrl} alt={activeGroup.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Users size={18} />}</span>
+            <button type="button" onClick={() => setGroupProfileId(activeGroup.id)} aria-label={`Lihat profil publik ${activeGroup.name}`} title="Lihat profil publik grup" style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex', flexShrink: 0 }}>
+              <span className="group-avatar" style={{ overflow: 'hidden' }}>{activeGroup.avatarUrl ? <img src={activeGroup.avatarUrl} alt={activeGroup.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Users size={18} />}</span>
+            </button>
             <button type="button" className="chat-contact" onClick={() => setGroupProfileId(activeGroup.id)} style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', padding: 0 }} title="Lihat profil publik grup">
               <h2>{activeGroup.name}{activeGroupMuted && <VolumeX size={14} style={{ marginLeft: 6, verticalAlign: '-2px', opacity: .65 }} />}</h2>
               <span>{activeGroup.memberCount} anggota · {activeGroup.privacy === 'private' ? 'Privat' : 'Publik'} · {activeGroup.description || 'Ruang obrolan bersama'}</span>
@@ -524,12 +526,12 @@ export function GroupsHub({ user, initialGroups }: Props) {
               >
                 <div className="group-sender-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   {message.senderId === user.id ? (
-                    <>
+                    <button type="button" onClick={() => setProfileUserId(user.id)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit', color: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 5 }} title="Lihat profil publik">
                       <span className="avatar avatar-small" style={{ width: 20, height: 20, fontSize: 9, overflow: 'hidden', flexShrink: 0 }}>
                         {user.image ? <img src={user.image} alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : initials(user.name)}
                       </span>
                       <span>Kamu</span>
-                    </>
+                    </button>
                   ) : (
                     <button type="button" onClick={() => setProfileUserId(message.senderId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit', color: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                       <span className="avatar avatar-small" style={{ width: 20, height: 20, fontSize: 9, overflow: 'hidden', flexShrink: 0 }}>

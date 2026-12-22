@@ -51,9 +51,14 @@ export function GroupShareView({ group }: { group: SharedGroup }) {
     <main className="hc-shell">
       <AppRail />
       <section className="hc-main-area">
-        <div className="hc-card hc-field-stack" style={{ maxWidth: 560 }}>
+        <div className="hc-card hc-field-stack" style={{ maxWidth: 560, margin: '24px auto', textAlign: 'center', alignItems: 'center' }}>
+          <img
+            src="/icon-192x192.png"
+            alt="Cuit Cuit"
+            style={{ width: 64, height: 64, borderRadius: 18, objectFit: 'cover', border: '1px solid var(--border)' }}
+          />
           <span className="section-kicker">TAUTAN GRUP · {group.category.toUpperCase()}</span>
-          <h1><Users size={22} style={{ display: 'inline', verticalAlign: '-4px', marginRight: 8 }} />{group.name}</h1>
+          <h1 style={{ margin: 0 }}><Users size={22} style={{ display: 'inline', verticalAlign: '-4px', marginRight: 8 }} />{group.name}</h1>
           <p className="hc-muted">{group.description || 'Grup obrolan bersama di Cuit Cuit.'}</p>
           <div className="hc-muted">{group.memberCount} anggota · Privasi: {group.privacy === 'private' ? 'Privat' : 'Publik'}</div>
 

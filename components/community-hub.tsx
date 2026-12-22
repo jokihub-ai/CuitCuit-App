@@ -15,7 +15,7 @@ import {
   type FeedPost,
   type PageSearchResult,
 } from '@/app/actions/community'
-import { recordPostShare, togglePostReaction } from '@/app/actions/post-interactions'
+import { addPostComment, deletePostComment, getPostComments, recordPostShare, togglePostReaction, type PostCommentItem } from '@/app/actions/post-interactions'
 import { getActivePromotions, type PromotedEntityItem } from '@/app/actions/promotions'
 import {
   getMyInvitations,
@@ -65,6 +65,59 @@ function PostCard({
   const [sharing, setSharing] = useState(false)
   const [editing, setEditing] = useState(false)
   const [editBody, setEditBody] = useState(post.body)
+  const [commentsOpen, setCommentsOpen] = useState(false)
+  const [comments, setComments] = useState<PostCommentItem[]>([])
+  const [commentsLoaded, setCommentsLoaded] = useState(false)
+  const [loadingComments, setLoadingComments] = useState(false)
+  const [commentDraft, setCommentDraft] = useState('')
+  const [sendingComment, setSendingComment] = useState(false)
+
+  async function toggleComments() {
+    const next = !commentsOpen
+    setCommentsOpen(next)
+    if (next && !commentsLoaded) {
+      setLoadingComments(true)
+      try {
+        const list = await getPostComments(post.id)
+        setComments(list)
+        setCommentsLoaded(true)
+      } catch {
+        onNotify('Gagal memuat komentar.')
+      } finally {
+        setLoadingComments(false)
+      }
+    }
+  }
+
+  async function submitComment(e: FormEvent) {
+    e.preventDefault()
+    if (!commentDraft.trim() || sendingComment) return
+    setSendingComment(true)
+    try {
+      const res = await addPostComment(post.id, commentDraft.trim())
+      if (!res.ok) {
+        onNotify(res.error)
+      } else {
+        setComments((prev) => [...prev, res.comment])
+        setCommentsLoaded(true)
+        setCommentDraft('')
+      }
+    } catch {
+      onNotify('Gagal mengirim komentar.')
+    } finally {
+      setSendingComment(false)
+    }
+  }
+
+  async function handleDeleteComment(commentId: string) {
+    try {
+      await deletePostComment(commentId)
+      setComments((prev) => prev.filter((c) => c.id !== commentId))
+      onNotify('Komentar dihapus.')
+    } catch {
+      onNotify('Gagal menghapus komentar.')
+    }
+  }
   const displayAvatar = post.pageId ? post.pageAvatarUrl : post.authorImage
 
   async function handleReaction(emoji: string) {
@@ -116,13 +169,21 @@ ${shareUrl}`).catch(() => undefined)
   return (
     <article className="post-card">
       <div className="post-head">
-        <span className="avatar avatar-small" style={{ overflow: 'hidden' }}>
-          {displayAvatar ? (
-            <img src={displayAvatar} alt={post.pageName ?? post.authorName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-          ) : (
-            initials(post.pageName ?? post.authorName)
-          )}
-        </span>
+        <button
+          type="button"
+          onClick={() => onOpenProfile(post.authorId)}
+          aria-label={`Lihat profil publik ${post.authorName}`}
+          title="Lihat profil publik"
+          style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex', flexShrink: 0 }}
+        >
+          <span className="avatar avatar-small" style={{ overflow: 'hidden' }}>
+            {displayAvatar ? (
+              <img src={displayAvatar} alt={post.pageName ?? post.authorName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            ) : (
+              initials(post.pageName ?? post.authorName)
+            )}
+          </span>
+        </button>
         <div className="post-byline">
           <button
             type="button"
@@ -246,6 +307,17 @@ ${shareUrl}`).catch(() => undefined)
 
         <button
           type="button"
+          className={`hc-post-action-btn ${commentsOpen ? 'is-liked' : ''}`}
+          title="Komentar"
+          aria-expanded={commentsOpen}
+          onClick={() => void toggleComments()}
+        >
+          <MessageCircle size={15} />
+          <span>Komentar{commentsLoaded && comments.length > 0 ? ` (${comments.length})` : ''}</span>
+        </button>
+
+        <button
+          type="button"
           className="hc-post-action-btn"
           title="Salin postingan"
           onClick={async () => {
@@ -305,6 +377,111 @@ ${shareUrl}`).catch(() => undefined)
           <span>Bagikan{(post.shareCount ?? 0) > 0 ? ` (${post.shareCount})` : ''}</span>
         </button>
       </div>
+
+      {commentsOpen && (
+        <div
+          style={{
+            marginTop: 8,
+            paddingTop: 10,
+            borderTop: '1px solid var(--border, #e5ecea)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          {loadingComments ? (
+            <p className="hc-muted" style={{ margin: 0 }}>Memuat komentar…</p>
+          ) : comments.length === 0 ? (
+            <p className="hc-muted" style={{ margin: 0 }}>Belum ada komentar. Jadilah yang pertama!</p>
+          ) : (
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {comments.map((c) => (
+                <li
+                  key={c.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 8,
+                    padding: '6px 8px',
+                    borderRadius: 10,
+                    background: 'var(--background, #f6f9f8)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onOpenProfile(c.userId)}
+                    style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', flexShrink: 0 }}
+                    title={`Lihat profil ${c.authorName}`}
+                  >
+                    <span className="avatar avatar-small" style={{ width: 26, height: 26, fontSize: 10, overflow: 'hidden' }}>
+                      {c.authorImage ? (
+                        <img src={c.authorImage} alt={c.authorName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      ) : (
+                        initials(c.authorName)
+                      )}
+                    </span>
+                  </button>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => onOpenProfile(c.userId)}
+                        style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', font: 'inherit', fontSize: 12 }}
+                      >
+                        <strong>{c.authorName}</strong>
+                      </button>
+                      <span style={{ fontSize: 10, color: 'var(--muted-foreground, #64748b)' }}>{postTime(c.createdAt)}</span>
+                    </div>
+                    <p style={{ margin: '2px 0 0', fontSize: 12.5, lineHeight: 1.4, wordBreak: 'break-word' }}>{c.body}</p>
+                  </div>
+                  {c.userId === ownId && (
+                    <button
+                      type="button"
+                      className="hc-icon-danger"
+                      aria-label="Hapus komentar"
+                      title="Hapus komentar"
+                      onClick={() => void handleDeleteComment(c.id)}
+                      style={{ flexShrink: 0, padding: 4 }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <form onSubmit={(e) => void submitComment(e)} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input
+              type="text"
+              value={commentDraft}
+              onChange={(e) => setCommentDraft(e.target.value)}
+              placeholder="Tulis komentar…"
+              maxLength={1000}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                height: 34,
+                padding: '0 10px',
+                borderRadius: 10,
+                border: '1px solid var(--border, #d8e4e0)',
+                background: 'var(--card, #fff)',
+                fontSize: 12,
+                outline: 'none',
+              }}
+            />
+            <button
+              type="submit"
+              className="send-button"
+              style={{ width: 34, height: 34 }}
+              disabled={sendingComment || !commentDraft.trim()}
+              aria-label="Kirim komentar"
+            >
+              <Send size={15} />
+            </button>
+          </form>
+        </div>
+      )}
 
       <div className="post-footer">
         <span>
@@ -622,9 +799,17 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
               <ArrowLeft size={19} />
             </Link>
           )}
-          <span className="group-avatar" style={{ overflow: 'hidden' }}>
-            {focusedPage?.avatarUrl ? <img src={focusedPage.avatarUrl} alt={focusedPage.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={19} />}
-          </span>
+          {focusedPage ? (
+            <button type="button" onClick={() => setPageProfileId(focusedPage.id)} aria-label={`Lihat profil publik ${focusedPage.name}`} title="Lihat profil publik halaman" style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex', flexShrink: 0 }}>
+              <span className="group-avatar" style={{ overflow: 'hidden' }}>
+                {focusedPage.avatarUrl ? <img src={focusedPage.avatarUrl} alt={focusedPage.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={19} />}
+              </span>
+            </button>
+          ) : (
+            <span className="group-avatar" style={{ overflow: 'hidden' }}>
+              <Globe2 size={19} />
+            </span>
+          )}
           {focusedPage ? (
             <button type="button" className="chat-contact" onClick={() => setPageProfileId(focusedPage.id)} style={{ background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', padding: 0 }} title="Lihat profil publik halaman">
               <h2>{focusedPage.name}</h2>

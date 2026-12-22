@@ -46,6 +46,15 @@ export async function ensurePostInteractionTables() {
           "createdAt" timestamp DEFAULT now() NOT NULL
         );
         CREATE INDEX IF NOT EXISTS "post_shares_post_idx" ON "post_shares" ("postId");
+
+        CREATE TABLE IF NOT EXISTS "post_comments" (
+          "id" text PRIMARY KEY NOT NULL,
+          "postId" text NOT NULL,
+          "userId" text NOT NULL,
+          "body" text NOT NULL,
+          "createdAt" timestamp DEFAULT now() NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS "post_comments_post_idx" ON "post_comments" ("postId");
       `)
     })().catch((err) => {
       tablesReady = null
@@ -275,4 +284,93 @@ export async function recordPostShare(
   } catch {
     return { ok: false, error: 'Gagal membagikan postingan.' }
   }
+}
+
+
+export type PostCommentItem = {
+  id: string
+  postId: string
+  userId: string
+  authorName: string
+  authorImage: string | null
+  body: string
+  createdAt: string
+}
+
+export async function getPostComments(postId: string): Promise<PostCommentItem[]> {
+  await requireUser()
+  await ensurePostInteractionTables()
+  const cleanPostId = typeof postId === 'string' ? postId.trim() : ''
+  if (!cleanPostId) return []
+  const res = await pool.query<{
+    id: string
+    postId: string
+    userId: string
+    authorName: string
+    authorImage: string | null
+    body: string
+    createdAt: Date | string
+  }>(
+    `SELECT c."id", c."postId", c."userId", u."name" AS "authorName", u."image" AS "authorImage", c."body", c."createdAt"
+     FROM "post_comments" c
+     INNER JOIN "users" u ON u."id" = c."userId"
+     WHERE c."postId" = $1
+     ORDER BY c."createdAt" ASC
+     LIMIT 100`,
+    [cleanPostId],
+  )
+  return res.rows.map((r) => ({
+    id: r.id,
+    postId: r.postId,
+    userId: r.userId,
+    authorName: r.authorName,
+    authorImage: r.authorImage ?? null,
+    body: r.body,
+    createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt),
+  }))
+}
+
+export async function addPostComment(
+  postId: string,
+  body: string,
+): Promise<{ ok: true; comment: PostCommentItem } | { ok: false; error: string }> {
+  const user = await requireUser()
+  await ensurePostInteractionTables()
+  const cleanPostId = typeof postId === 'string' ? postId.trim() : ''
+  const cleanBody = typeof body === 'string' ? body.trim().slice(0, 1000) : ''
+  if (!cleanPostId || !cleanBody) {
+    return { ok: false, error: 'Komentar tidak boleh kosong.' }
+  }
+  const id = `pcmt_${crypto.randomBytes(8).toString('hex')}`
+  const res = await pool.query<{ createdAt: Date | string }>(
+    `INSERT INTO "post_comments" ("id", "postId", "userId", "body")
+     VALUES ($1, $2, $3, $4)
+     RETURNING "createdAt"`,
+    [id, cleanPostId, user.id, cleanBody],
+  )
+  const createdAt = res.rows[0]?.createdAt
+  return {
+    ok: true,
+    comment: {
+      id,
+      postId: cleanPostId,
+      userId: user.id,
+      authorName: user.name ?? 'Pengguna',
+      authorImage: user.image ?? null,
+      body: cleanBody,
+      createdAt: createdAt instanceof Date ? createdAt.toISOString() : String(createdAt ?? new Date().toISOString()),
+    },
+  }
+}
+
+export async function deletePostComment(commentId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireUser()
+  await ensurePostInteractionTables()
+  const cleanId = typeof commentId === 'string' ? commentId.trim() : ''
+  if (!cleanId) return { ok: false, error: 'ID komentar tidak valid.' }
+  await pool.query(
+    `DELETE FROM "post_comments" WHERE "id" = $1 AND "userId" = $2`,
+    [cleanId, user.id],
+  )
+  return { ok: true }
 }

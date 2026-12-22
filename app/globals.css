@@ -3101,6 +3101,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 @media (max-width: 760px) {
   .community-chat-layout:not(.has-active-chat) .chat-panel {
     display: flex;
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+  .community-chat-layout:not(.has-active-chat) .community-composer {
+    position: relative;
+    z-index: 46;
+    margin-bottom: 10px;
   }
   .community-chat-layout:not(.has-active-chat) .inbox-panel {
     display: none;

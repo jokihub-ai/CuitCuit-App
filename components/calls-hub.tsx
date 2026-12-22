@@ -9,6 +9,7 @@ import {
 import { AppRail } from '@/components/app-rail'
 import { useActiveCall } from '@/components/active-call-provider'
 import { GroupCallModal } from '@/components/group-call-modal'
+import { PublicProfileModal } from '@/components/public-profile-modal'
 import { getCallHistory, type CallHistoryItem } from '@/app/actions/calls'
 import { startConversation } from '@/app/actions/chat'
 import {
@@ -96,6 +97,7 @@ export function CallsHub({
   const [refreshing, setRefreshing] = useState(false)
   const [multiPickerOpen, setMultiPickerOpen] = useState(false)
   const [selectedPeerIds, setSelectedPeerIds] = useState<string[]>([])
+  const [profileUserId, setProfileUserId] = useState<string | null>(null)
 
   // Contacts form state
   const [name, setName] = useState('')
@@ -327,15 +329,23 @@ export function CallsHub({
                     return (
                       <li key={item.id} className="hc-list-row call-history-row">
                         <div className="call-history-main">
-                          <span className={`avatar avatar-small ${item.isGroup ? 'group-avatar-chip' : ''}`}>
-                            {item.isGroup ? (
+                          {!item.isGroup && item.peerId ? (
+                            <button
+                              type="button"
+                              onClick={() => setProfileUserId(item.peerId)}
+                              aria-label={`Lihat profil publik ${item.peerName}`}
+                              title="Lihat profil publik"
+                              style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex', flexShrink: 0 }}
+                            >
+                              <span className="avatar avatar-small">
+                                {item.peerImage ? <img src={item.peerImage} alt={item.peerName} /> : initials(item.peerName)}
+                              </span>
+                            </button>
+                          ) : (
+                            <span className={`avatar avatar-small ${item.isGroup ? 'group-avatar-chip' : ''}`}>
                               <Users size={16} />
-                            ) : item.peerImage ? (
-                              <img src={item.peerImage} alt={item.peerName} />
-                            ) : (
-                              initials(item.peerName)
-                            )}
-                          </span>
+                            </span>
+                          )}
                           <div className="call-history-copy">
                             <strong className={isMissed ? 'call-missed-name' : ''}>{item.peerName}</strong>
                             <span className="call-history-meta">
@@ -412,7 +422,19 @@ export function CallsHub({
                     return (
                       <li key={c.id} className="hc-list-row call-history-row">
                         <div className="call-history-main">
-                          <span className="avatar avatar-small">{initials(c.displayName)}</span>
+                          {c.matchedUserId ? (
+                            <button
+                              type="button"
+                              onClick={() => setProfileUserId(c.matchedUserId!)}
+                              aria-label={`Lihat profil publik ${c.displayName}`}
+                              title="Lihat profil publik"
+                              style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex', flexShrink: 0 }}
+                            >
+                              <span className="avatar avatar-small">{initials(c.displayName)}</span>
+                            </button>
+                          ) : (
+                            <span className="avatar avatar-small">{initials(c.displayName)}</span>
+                          )}
                           <div className="call-history-copy">
                             <strong>{c.displayName}</strong>
                             <span className="call-history-meta">{meta || 'Tanpa nomor/email'}</span>
@@ -579,6 +601,14 @@ export function CallsHub({
             </div>
           </div>
         </div>
+      )}
+
+      {profileUserId && (
+        <PublicProfileModal
+          userId={profileUserId}
+          currentUserId={currentUserId}
+          onClose={() => setProfileUserId(null)}
+        />
       )}
     </main>
   )
