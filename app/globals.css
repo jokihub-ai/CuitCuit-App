@@ -394,7 +394,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .hc-ad-link { display: inline-flex; align-items: center; gap: 4px; color: var(--primary); font-weight: 650; text-decoration: none; flex: 0 0 auto; }
 
 /* Call Modal */
-.hc-modal-backdrop { position: fixed; inset: 0; z-index: 60; background: #0f1f1cd9; display: grid; place-items: center; padding: 20px; }
+.hc-modal-backdrop { position: fixed; inset: 0; z-index: 9600; background: #0f1f1cd9; display: grid; place-items: center; padding: 20px; }
 .hc-call-card { width: min(100%, 380px); border-radius: 22px; background: #142824; color: #f1f8f6; padding: 28px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .hc-call-type { font-size: 10px; letter-spacing: .14em; color: #7ed9c3; font-weight: 700; }
 .hc-call-card h2 { margin: 0; font-size: 22px; }
@@ -4553,7 +4553,7 @@ button, a, [role="button"] {
 .hc-settings-popup-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 120;
+  z-index: 9500 !important;
   background: rgba(15, 23, 42, 0.52);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
@@ -4939,6 +4939,26 @@ button, a, [role="button"] {
     width: 100%;
   }
 
+  /* Keep call history & contact rows horizontal without crushing text on mobile */
+  .call-history-row .call-history-actions,
+  .hc-row-actions.call-history-actions {
+    width: auto !important;
+    flex: 0 0 auto !important;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .call-history-row .call-history-main,
+  .call-history-row .call-history-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .call-history-row .call-history-meta {
+    line-height: 1.3;
+    word-break: break-word;
+  }
+
   .hc-btn-primary,
   .hc-btn-small {
     max-width: 100%;
@@ -5085,5 +5105,66 @@ button, a, [role="button"] {
     width: 46px;
     height: 46px;
     font-size: 15px;
+  }
+}
+
+
+/* ============================================================================
+   MOBILE-POPUP-FIX: Hide bottom nav when any popup/modal is open & ensure
+   every action/submit button in wallet/settings/admin popups is fully visible
+   ============================================================================ */
+body:has(.hc-settings-popup-backdrop) .mobile-bottom-nav,
+body:has(.hc-modal-backdrop) .mobile-bottom-nav,
+.hc-shell:has(.hc-settings-popup-backdrop) .mobile-bottom-nav,
+.hc-shell:has(.hc-modal-backdrop) .mobile-bottom-nav {
+  display: none !important;
+}
+
+body:has(.hc-settings-popup-backdrop),
+body:has(.hc-modal-backdrop) {
+  overflow: hidden;
+}
+
+.hc-main-area:has(.hc-settings-popup-backdrop),
+.hc-main-area:has(.hc-modal-backdrop) {
+  overflow: visible !important;
+}
+
+.hc-modal-backdrop {
+  z-index: 9600;
+}
+
+@media (max-width: 720px) {
+  .hc-settings-popup-backdrop {
+    z-index: 9500 !important;
+    padding: 0;
+    align-items: end;
+    justify-items: stretch;
+  }
+
+  .hc-settings-popup,
+  .hc-settings-popup.is-wide {
+    max-height: 92vh;
+    max-height: 92dvh;
+    margin-bottom: 0;
+  }
+
+  .hc-settings-popup-body {
+    padding: 14px 14px calc(32px + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .hc-settings-popup-body button[type='submit'],
+  .hc-settings-popup-body .hc-btn-primary.hc-self-start {
+    width: 100%;
+    align-self: stretch;
+    min-height: 44px;
+    justify-content: center;
+    margin-top: 4px;
+  }
+
+  .hc-settings-popup-footer {
+    padding: 12px 14px calc(18px + env(safe-area-inset-bottom, 0px));
   }
 }

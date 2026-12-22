@@ -377,7 +377,7 @@ export function EntityProfileModal({
       {showMembers && kind === 'group' && (
         <div
           className="hc-settings-popup-backdrop"
-          style={{ zIndex: 135 }}
+          style={{ zIndex: 9600 }}
           role="dialog"
           aria-modal="true"
           aria-label="Daftar anggota grup"

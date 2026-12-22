@@ -1481,9 +1481,10 @@ export async function sendGiftByUserId(input: {
 > {
   try {
     const user = await requireUser()
+    const minGiftCoins = Math.max(1, await getNumericSetting('min_gift_coins', 2))
     const amount = Math.floor(Number(input.amount))
-    if (!Number.isFinite(amount) || amount < 100) {
-      return { ok: false, error: 'Minimal nominal gift Rp100.' }
+    if (!Number.isFinite(amount) || amount < minGiftCoins) {
+      return { ok: false, error: `Minimal kirim gift ${minGiftCoins.toLocaleString('id-ID')} Koin.` }
     }
     const recipientId = (input.recipientId ?? '').trim()
     if (!recipientId) return { ok: false, error: 'Penerima gift wajib dipilih.' }

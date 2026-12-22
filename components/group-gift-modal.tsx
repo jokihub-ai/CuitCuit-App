@@ -81,6 +81,7 @@ export function GroupGiftModal({
 
   return (
     <div
+      className="hc-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label={`Kirim gift koin ke ${targetKind} ${targetName}`}
@@ -91,7 +92,7 @@ export function GroupGiftModal({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        zIndex: 80,
+        zIndex: 9650,
         padding: 16,
       }}
       onClick={onClose}

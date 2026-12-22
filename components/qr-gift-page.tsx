@@ -2,21 +2,17 @@
 
 import { type FormEvent, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Gift, Send, Wallet } from 'lucide-react'
+import { ArrowLeft, Coins, Gift, Send } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
-import { sendGiftByUserId } from '@/app/actions/features'
+import { sendCoinGiftByUserId } from '@/app/actions/coins'
 import { formatActionError } from '@/lib/action-error'
 
 const GIFT_PRESETS = [
-  { label: 'Kopi', amount: 5000, emoji: '☕' },
-  { label: 'Bunga', amount: 10000, emoji: '🌸' },
-  { label: 'Bintang', amount: 25000, emoji: '⭐' },
-  { label: 'Mahkota', amount: 50000, emoji: '👑' },
+  { label: 'Kopi', amount: 100, emoji: '☕' },
+  { label: 'Bunga', amount: 500, emoji: '🌸' },
+  { label: 'Bintang', amount: 1000, emoji: '⭐' },
+  { label: 'Mahkota', amount: 2500, emoji: '👑' },
 ]
-
-function rupiah(n: number) {
-  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
-}
 
 function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || 'U'
@@ -25,15 +21,17 @@ function initials(name: string) {
 export function QrGiftPage({
   recipient,
   currentUserId,
-  initialBalance,
+  initialCoinBalance,
+  minGiftCoins = 2,
 }: {
   recipient: { id: string; name: string; image: string | null; about: string }
   currentUserId: string
-  initialBalance: number
+  initialCoinBalance: number
+  minGiftCoins?: number
 }) {
-  const [balance, setBalance] = useState(initialBalance)
+  const [coinBalance, setCoinBalance] = useState(initialCoinBalance)
   const [giftLabel, setGiftLabel] = useState('Kopi')
-  const [amount, setAmount] = useState('5000')
+  const [amount, setAmount] = useState('100')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
@@ -41,7 +39,7 @@ export function QrGiftPage({
 
   const isSelf = recipient.id === currentUserId
   const numericAmount = Math.floor(Number(amount) || 0)
-  const insufficient = numericAmount > 0 && balance < numericAmount
+  const insufficient = numericAmount > 0 && coinBalance < numericAmount
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -50,9 +48,9 @@ export function QrGiftPage({
     setMsg('')
     setError('')
     try {
-      const res = await sendGiftByUserId({
+      const res = await sendCoinGiftByUserId({
         recipientId: recipient.id,
-        amount: numericAmount,
+        coins: numericAmount,
         giftLabel,
         note: note.trim() || undefined,
       })
@@ -60,11 +58,11 @@ export function QrGiftPage({
         setError(res.error)
         return
       }
-      setBalance((prev) => Math.max(0, prev - numericAmount))
+      setCoinBalance(res.newCoinBalance)
       setNote('')
-      setMsg(`Gift ${giftLabel} sebesar ${rupiah(numericAmount)} berhasil dikirim ke ${recipient.name}!`)
+      setMsg(`Gift ${res.giftLabel} sebesar ${res.coins.toLocaleString('id-ID')} Koin berhasil dikirim ke ${res.recipientName}!`)
     } catch (err) {
-      setError(formatActionError(err, 'Gagal mengirim gift. Silakan periksa saldo Anda dan coba lagi.'))
+      setError(formatActionError(err, 'Gagal mengirim gift koin. Silakan periksa saldo koin Anda dan coba lagi.'))
     } finally {
       setBusy(false)
     }
@@ -80,11 +78,11 @@ export function QrGiftPage({
               <Gift size={20} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />
               Kirim Gift via QR
             </h1>
-            <p>Kirim dukungan atau hadiah saldo langsung dari dompet Anda.</p>
+            <p>Kirim dukungan atau hadiah koin langsung dari dompet Anda.</p>
           </div>
           <div className="hc-balance-pill">
-            <Wallet size={18} />
-            <span>{rupiah(balance)}</span>
+            <Coins size={18} />
+            <span>{coinBalance.toLocaleString('id-ID')} Koin</span>
           </div>
         </header>
 
@@ -134,7 +132,7 @@ export function QrGiftPage({
                       }}
                     >
                       <strong>{preset.emoji} {preset.label}</strong>
-                      <div className="hc-muted" style={{ fontSize: 12 }}>{rupiah(preset.amount)}</div>
+                      <div className="hc-muted" style={{ fontSize: 12 }}>{preset.amount.toLocaleString('id-ID')} Koin</div>
                     </button>
                   )
                 })}
@@ -144,22 +142,22 @@ export function QrGiftPage({
                 <input value={giftLabel} onChange={(e) => setGiftLabel(e.target.value)} maxLength={40} required />
               </label>
 
-              <label>Nominal Gift (Rp, min. 100)
-                <input type="number" min={100} value={amount} onChange={(e) => setAmount(e.target.value)} required />
+              <label>Jumlah Koin (min. {minGiftCoins.toLocaleString('id-ID')} Koin)
+                <input type="number" min={minGiftCoins} value={amount} onChange={(e) => setAmount(e.target.value)} required />
               </label>
 
               <label>Pesan (opsional)
-                <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={160} placeholder="Terima kasih atas karyanya!" />
+                <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder="Terima kasih atas karyanya!" />
               </label>
 
               {insufficient && (
                 <p className="hc-muted" style={{ margin: 0, fontSize: 13 }}>
-                  Saldo tidak cukup. <Link href="/wallet" style={{ textDecoration: 'underline' }}>Isi saldo di Dompet</Link>
+                  Saldo koin tidak cukup. <Link href="/wallet" style={{ textDecoration: 'underline' }}>Isi / konversi koin di Dompet</Link>
                 </p>
               )}
 
-              <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy || insufficient || numericAmount < 100}>
-                <Send size={15} /> {busy ? 'Mengirim…' : `Kirim Gift (${rupiah(Math.max(0, numericAmount))})`}
+              <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy || insufficient || numericAmount < minGiftCoins}>
+                <Send size={15} /> {busy ? 'Mengirim…' : `Kirim Gift (${Math.max(0, numericAmount).toLocaleString('id-ID')} Koin)`}
               </button>
             </form>
           )}

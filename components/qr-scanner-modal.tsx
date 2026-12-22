@@ -320,7 +320,7 @@ export function QrScannerModal({ onClose }: { onClose: () => void }) {
         display: 'grid',
         placeItems: 'center',
         padding: 16,
-        zIndex: 70,
+        zIndex: 9700,
       }}
       onClick={() => onCloseRef.current()}
     >

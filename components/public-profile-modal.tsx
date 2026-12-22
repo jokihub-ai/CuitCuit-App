@@ -106,7 +106,7 @@ export function PublicProfileModal({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          zIndex: 70,
+          zIndex: 9600,
           padding: 16,
         }}
         onClick={onClose}

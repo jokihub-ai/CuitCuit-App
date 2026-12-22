@@ -1036,7 +1036,7 @@ export function WalletHub({
           {submittedDeposit && (
             <div
               className="hc-modal-backdrop"
-              style={{ zIndex: 135 }}
+              style={{ zIndex: 9600 }}
               role="dialog"
               aria-modal="true"
               aria-label="Informasi rekening admin untuk deposit"
