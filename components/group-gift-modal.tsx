@@ -42,7 +42,7 @@ export function GroupGiftModal({
   useEffect(() => {
     if (isOwner) return
     void getMyCoinOverview()
-      .then((res) => setCoinBalance(res.coinBalance); setMinGiftCoins(res.minGiftCoins))
+      .then((res) => { setCoinBalance(res.coinBalance); setMinGiftCoins(res.minGiftCoins) })
       .catch(() => setCoinBalance(0))
   }, [isOwner])
 

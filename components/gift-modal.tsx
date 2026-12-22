@@ -37,7 +37,7 @@ export function GiftModal({
 
   useEffect(() => {
     void getMyCoinOverview()
-      .then((res) => setCoinBalance(res.coinBalance); setMinGiftCoins(res.minGiftCoins))
+      .then((res) => { setCoinBalance(res.coinBalance); setMinGiftCoins(res.minGiftCoins) })
       .catch(() => setCoinBalance(0))
   }, [])
 
