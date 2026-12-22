@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  ImagePlus, Maximize2, Mic, MicOff, Minimize2, Palette, PhoneOff, RefreshCw, RotateCcw, SwitchCamera,
+  ImagePlus, Maximize2, Mic, MicOff, Minimize2, Music, Palette, PhoneOff, RefreshCw, RotateCcw, SwitchCamera,
   Video, VideoOff, Volume2, VolumeX, X,
 } from 'lucide-react'
 import {
@@ -15,6 +15,7 @@ import {
 import { SwipeUpButton } from '@/components/swipe-up-button'
 import { describeMediaError } from '@/lib/media-permissions'
 import { startRingbackTone, stopRingbackTone } from '@/lib/sound-alerts'
+import { getPeerRbt } from '@/app/actions/rbt'
 
 type CallModalProps = {
   peerId: string
@@ -159,20 +160,86 @@ export function CallModal({
     mode === 'incoming' ? 'Menghubungkan…' : 'Menunggu • •',
   )
 
+  const rbtAudioRef = useRef<HTMLAudioElement>(null)
+  const [peerRbt, setPeerRbt] = useState<{ title: string; audioDataUrl: string } | null>(null)
+  const [peerRbtLoaded, setPeerRbtLoaded] = useState(mode !== 'outgoing')
+  const [rbtPlaying, setRbtPlaying] = useState(false)
+
+  useEffect(() => {
+    if (mode !== 'outgoing' || !peerId) {
+      setPeerRbtLoaded(true)
+      return
+    }
+    let active = true
+    setPeerRbtLoaded(false)
+    getPeerRbt(peerId)
+      .then((res) => {
+        if (active) setPeerRbt(res)
+      })
+      .catch(() => {
+        if (active) setPeerRbt(null)
+      })
+      .finally(() => {
+        if (active) setPeerRbtLoaded(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [mode, peerId])
+
   useEffect(() => {
     const isCalling =
       mode === 'outgoing' &&
       !connected &&
       (status === 'Menunggu • •' || status === 'Memanggil…' || status === 'Berdering…')
-    if (isCalling) {
-      startRingbackTone()
-    } else {
+
+    const audioEl = rbtAudioRef.current
+
+    if (!isCalling) {
       stopRingbackTone()
+      setRbtPlaying(false)
+      if (audioEl) {
+        audioEl.pause()
+        audioEl.currentTime = 0
+      }
+      return
     }
+
+    if (!peerRbtLoaded) {
+      return
+    }
+
+    if (peerRbt?.audioDataUrl && audioEl) {
+      stopRingbackTone()
+      audioEl.loop = true
+      audioEl.volume = 0.75
+      if (audioEl.src !== peerRbt.audioDataUrl) {
+        audioEl.src = peerRbt.audioDataUrl
+      }
+      const p = audioEl.play()
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          setRbtPlaying(true)
+        }).catch(() => {
+          setRbtPlaying(false)
+          startRingbackTone()
+        })
+      } else {
+        setRbtPlaying(true)
+      }
+    } else {
+      setRbtPlaying(false)
+      startRingbackTone()
+    }
+
     return () => {
       stopRingbackTone()
+      setRbtPlaying(false)
+      if (audioEl) {
+        audioEl.pause()
+      }
     }
-  }, [mode, connected, status])
+  }, [mode, connected, status, peerRbt, peerRbtLoaded])
   const [mediaWarning, setMediaWarning] = useState('')
   const [retrying, setRetrying] = useState(false)
   const [minimized, setMinimized] = useState(false)
@@ -252,6 +319,12 @@ export function CallModal({
   }, [connected])
 
   const isVideo = currentType === 'video'
+  const isDefaultVoiceTheme =
+    !isVideo &&
+    voiceWallpaper.mode === 'preset' &&
+    voiceWallpaper.colorA === VOICE_WP_PRESETS[0].colorA &&
+    voiceWallpaper.colorB === VOICE_WP_PRESETS[0].colorB
+
   const voiceCardStyle = !isVideo
     ? voiceWallpaper.mode === 'image' && voiceWallpaper.imageDataUrl
       ? {
@@ -1019,6 +1092,17 @@ export function CallModal({
     >
       <div className={`hc-ref-card ${isVideo ? 'is-video' : 'is-voice'}`} style={voiceCardStyle}>
         <audio ref={remoteAudioRef} autoPlay playsInline />
+        <audio ref={rbtAudioRef} loop preload="auto" style={{ display: 'none' }} />
+
+        {isDefaultVoiceTheme && (
+          <div className="hc-voice-bubbles" aria-hidden="true">
+            <span className="hc-voice-bubble b1"><img src="/celoteh-logo.png" alt="" /></span>
+            <span className="hc-voice-bubble b2"><img src="/celoteh-logo.png" alt="" /></span>
+            <span className="hc-voice-bubble b3"><img src="/celoteh-logo.png" alt="" /></span>
+            <span className="hc-voice-bubble b4"><img src="/celoteh-logo.png" alt="" /></span>
+            <span className="hc-voice-bubble b5"><img src="/celoteh-logo.png" alt="" /></span>
+          </div>
+        )}
 
         {isVideo && (
           <div className="hc-ref-video-stage">

@@ -4704,3 +4704,122 @@ button, a, [role="button"] {
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* ============================================================================
+   Default Voice Call Floating Icon Bubbles (5 Celoteh Logo Bubbles)
+   ============================================================================ */
+.hc-voice-bubbles {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.hc-ref-card.is-voice > *:not(.hc-voice-bubbles):not(audio) {
+  position: relative;
+  z-index: 2;
+}
+
+.hc-voice-bubble {
+  position: absolute;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  padding: 14%;
+  background: radial-gradient(
+    circle at 30% 28%,
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.14) 55%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+  box-shadow:
+    inset 0 6px 14px rgba(255, 255, 255, 0.25),
+    0 10px 26px rgba(15, 23, 42, 0.16);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  will-change: transform, opacity;
+}
+
+.hc-voice-bubble img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0.88;
+  filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.18));
+  user-select: none;
+}
+
+.hc-voice-bubble.b1 {
+  width: 82px;
+  height: 82px;
+  left: 6%;
+  bottom: 18%;
+  opacity: 0.72;
+  animation: hc-bubble-float-1 11s ease-in-out infinite;
+}
+
+.hc-voice-bubble.b2 {
+  width: 60px;
+  height: 60px;
+  right: 8%;
+  top: 15%;
+  opacity: 0.68;
+  animation: hc-bubble-float-2 13s ease-in-out infinite;
+}
+
+.hc-voice-bubble.b3 {
+  width: 96px;
+  height: 96px;
+  right: 5%;
+  bottom: 24%;
+  opacity: 0.56;
+  animation: hc-bubble-float-3 15s ease-in-out infinite;
+}
+
+.hc-voice-bubble.b4 {
+  width: 52px;
+  height: 52px;
+  left: 14%;
+  top: 19%;
+  opacity: 0.65;
+  animation: hc-bubble-float-2 10.5s ease-in-out infinite reverse;
+}
+
+.hc-voice-bubble.b5 {
+  width: 68px;
+  height: 68px;
+  left: 44%;
+  bottom: 14%;
+  opacity: 0.5;
+  animation: hc-bubble-float-1 14s ease-in-out infinite reverse;
+}
+
+@keyframes hc-bubble-float-1 {
+  0%   { transform: translate3d(0, 0, 0) rotate(-6deg) scale(1); }
+  25%  { transform: translate3d(18px, -34px, 0) rotate(6deg) scale(1.05); }
+  50%  { transform: translate3d(-12px, -68px, 0) rotate(-4deg) scale(0.96); }
+  75%  { transform: translate3d(14px, -28px, 0) rotate(8deg) scale(1.03); }
+  100% { transform: translate3d(0, 0, 0) rotate(-6deg) scale(1); }
+}
+
+@keyframes hc-bubble-float-2 {
+  0%   { transform: translate3d(0, 0, 0) rotate(5deg) scale(1); }
+  30%  { transform: translate3d(-22px, 28px, 0) rotate(-8deg) scale(1.06); }
+  65%  { transform: translate3d(16px, 54px, 0) rotate(7deg) scale(0.95); }
+  100% { transform: translate3d(0, 0, 0) rotate(5deg) scale(1); }
+}
+
+@keyframes hc-bubble-float-3 {
+  0%   { transform: translate3d(0, 0, 0) rotate(-4deg) scale(1); }
+  35%  { transform: translate3d(-26px, -42px, 0) rotate(9deg) scale(1.07); }
+  70%  { transform: translate3d(10px, -84px, 0) rotate(-7deg) scale(0.94); }
+  100% { transform: translate3d(0, 0, 0) rotate(-4deg) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hc-voice-bubble {
+    animation: none;
+  }
+}

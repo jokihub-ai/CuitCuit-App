@@ -8,6 +8,7 @@ import {
   Copy,
   HardDrive,
   MessageSquare,
+  Music,
   Palette,
   Save,
   ShieldCheck,
@@ -19,11 +20,12 @@ import { AppRail } from '@/components/app-rail'
 import { LocalBackupPanel } from '@/components/local-backup-panel'
 import { ChatThemePanel } from '@/components/chat-theme-panel'
 import { SecuritySettingsPanel } from '@/components/security-settings-panel'
+import { RbtSettingsPanel } from '@/components/rbt-settings-panel'
 import { updateUserSettings, type UserSettingsData } from '@/app/actions/features'
 import { updateUserAvatar } from '@/app/actions/upgrades'
 import { playChirpReceiveSound, playCommentNotificationSound, playGroupNotificationSound } from '@/lib/sound-alerts'
 
-type SettingsSectionId = 'profile' | 'notifications' | 'chat' | 'security' | 'theme' | 'backup'
+type SettingsSectionId = 'profile' | 'notifications' | 'rbt' | 'chat' | 'security' | 'theme' | 'backup'
 
 type SettingsMenuItem = {
   id: SettingsSectionId
@@ -37,6 +39,7 @@ type SettingsMenuItem = {
 const VALID_SECTIONS: SettingsSectionId[] = [
   'profile',
   'notifications',
+  'rbt',
   'chat',
   'security',
   'theme',
@@ -155,6 +158,14 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
       icon: <Bell size={19} />,
       iconBg: '#eff6ff',
       iconColor: '#2563eb',
+    },
+    {
+      id: 'rbt',
+      title: 'Nada Dering Pribadi (RBT)',
+      description: 'Upload musik/nada dering yang didengar penelepon saat menghubungimu.',
+      icon: <Music size={19} />,
+      iconBg: '#fff1f2',
+      iconColor: '#e11d48',
     },
     {
       id: 'chat',
@@ -491,6 +502,11 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
             ) : (
               <div className="hc-settings-popup-body hc-settings-popup-embed">
                 {activeSection === 'security' && <SecuritySettingsPanel />}
+                {activeSection === 'rbt' && (
+                  <div className="hc-settings-popup-flat">
+                    <RbtSettingsPanel />
+                  </div>
+                )}
                 {activeSection === 'theme' && (
                   <div className="hc-settings-popup-flat">
                     <ChatThemePanel />
