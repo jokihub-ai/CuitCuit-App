@@ -549,7 +549,7 @@ export function WalletHub({
                 >
                   <div
                     className={`hc-settings-popup halo-anim-modal-in${
-                      tab === 'commission' || tab === 'banks' || tab === 'convert' || tab === 'history' ? ' is-wide' : ''
+                      tab === 'commission' || tab === 'banks' || tab === 'convert' || tab === 'history' || tab === 'deposit' || tab === 'withdraw' ? ' is-wide' : ''
                     }`}
                   >
                     <div className="hc-settings-popup-header">
@@ -773,6 +773,119 @@ export function WalletHub({
               Deposit
             </button>
           </form>
+
+          {(() => {
+            const depCoins = coinTransactions.filter((t) => t.type === 'deposit_coin')
+            const depWallet = data.transactions.filter((t) => t.type === 'deposit')
+            return (
+              <>
+                {depCoins.length > 0 && (
+                  <div className="hc-card">
+                    <h3>Riwayat Deposit Koin</h3>
+                    <ul className="hc-list">
+                      {depCoins.map((t) => {
+                        const sm = getTxStatusMeta(t.status)
+                        return (
+                          <li key={t.id} className="hc-list-row">
+                            <div>
+                              <strong>{`Top Up ${t.packageName || 'Koin'}`}</strong>
+                              <div className="hc-muted" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                                <span>{rupiah(t.amountIdr)} · {t.method}</span>
+                                {t.createdAt ? <span style={{ fontSize: 11 }}>{formatTxTime(t.createdAt)}</span> : null}
+                                <span
+                                  style={{
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    padding: '2px 8px',
+                                    borderRadius: 999,
+                                    background: sm.bg,
+                                    color: sm.color,
+                                    border: `1px solid ${sm.border}`,
+                                  }}
+                                >
+                                  {sm.label}
+                                </span>
+                              </div>
+                            </div>
+                            <span className={t.coins >= 0 ? 'hc-amt-pos' : 'hc-amt-neg'}>
+                              {t.coins >= 0 ? '+' : ''}{t.coins.toLocaleString('id-ID')} Koin
+                            </span>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="hc-card">
+                  <h3>Riwayat Deposit Saldo</h3>
+                  {depWallet.length === 0 ? (
+                    <p className="hc-muted">Belum ada riwayat deposit.</p>
+                  ) : (
+                    <ul className="hc-list">
+                      {depWallet.map((t) => {
+                        const sm = getTxStatusMeta(t.status)
+                        return (
+                          <li key={t.id} className="hc-list-row">
+                            <div>
+                              <strong>{t.note || 'Deposit Saldo'}</strong>
+                              <div className="hc-muted" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                                {t.method ? <span>{t.method}</span> : null}
+                                {t.createdAt ? <span style={{ fontSize: 11 }}>{formatTxTime(t.createdAt)}</span> : null}
+                                <span
+                                  style={{
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    padding: '2px 8px',
+                                    borderRadius: 999,
+                                    background: sm.bg,
+                                    color: sm.color,
+                                    border: `1px solid ${sm.border}`,
+                                  }}
+                                >
+                                  {sm.label}
+                                </span>
+                                {t.status === 'awaiting_payment' && (() => {
+                                  const rem = Math.max(0, new Date(t.createdAt).getTime() + DEPOSIT_PAYMENT_TIMEOUT_MS - nowMs)
+                                  return (
+                                    <>
+                                      <span style={{ fontSize: 11, fontWeight: 700, color: '#1e40af' }}>
+                                        {formatCountdown(rem)}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        className="hc-btn-small"
+                                        style={{ padding: '2px 8px', fontSize: 11 }}
+                                        onClick={() => openDepositPopupForTx(t)}
+                                      >
+                                        Bayar
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="hc-btn-small"
+                                        style={{ padding: '2px 8px', fontSize: 11, color: '#991b1b', borderColor: '#fca5a5' }}
+                                        disabled={busy}
+                                        onClick={() => handleCancelDeposit(t.id)}
+                                      >
+                                        Batal
+                                      </button>
+                                    </>
+                                  )
+                                })()}
+                              </div>
+                            </div>
+                            <span className={t.amount >= 0 ? 'hc-amt-pos' : 'hc-amt-neg'}>
+                              {t.amount >= 0 ? '+' : ''}{rupiah(t.amount)}
+                            </span>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </>
+            )
+          })()}
           </div>
         )}
 
@@ -863,6 +976,7 @@ export function WalletHub({
         )}
 
         {tab === 'withdraw' && (
+          <div className="hc-stack">
           <form className="hc-card hc-field-stack" onSubmit={handleWithdraw}>
             <h3><ArrowUpRight size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Penarikan Saldo (Rupiah)</h3>
             {banks.length === 0 ? (
@@ -897,6 +1011,93 @@ export function WalletHub({
               </>
             )}
           </form>
+
+          {(() => {
+            const wdCoins = coinTransactions.filter((t) => t.type === 'withdraw_coin')
+            const wdWallet = data.transactions.filter((t) => t.type === 'withdraw')
+            return (
+              <>
+                {wdCoins.length > 0 && (
+                  <div className="hc-card">
+                    <h3>Riwayat Penarikan Koin</h3>
+                    <ul className="hc-list">
+                      {wdCoins.map((t) => {
+                        const sm = getTxStatusMeta(t.status)
+                        return (
+                          <li key={t.id} className="hc-list-row">
+                            <div>
+                              <strong>Penarikan Koin</strong>
+                              <div className="hc-muted" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                                <span>{rupiah(t.amountIdr)} · {t.method}</span>
+                                {t.createdAt ? <span style={{ fontSize: 11 }}>{formatTxTime(t.createdAt)}</span> : null}
+                                <span
+                                  style={{
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    padding: '2px 8px',
+                                    borderRadius: 999,
+                                    background: sm.bg,
+                                    color: sm.color,
+                                    border: `1px solid ${sm.border}`,
+                                  }}
+                                >
+                                  {sm.label}
+                                </span>
+                              </div>
+                            </div>
+                            <span className={t.coins >= 0 ? 'hc-amt-pos' : 'hc-amt-neg'}>
+                              {t.coins >= 0 ? '+' : ''}{t.coins.toLocaleString('id-ID')} Koin
+                            </span>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="hc-card">
+                  <h3>Riwayat Penarikan Saldo</h3>
+                  {wdWallet.length === 0 ? (
+                    <p className="hc-muted">Belum ada riwayat penarikan.</p>
+                  ) : (
+                    <ul className="hc-list">
+                      {wdWallet.map((t) => {
+                        const sm = getTxStatusMeta(t.status)
+                        return (
+                          <li key={t.id} className="hc-list-row">
+                            <div>
+                              <strong>{t.note || 'Penarikan Saldo'}</strong>
+                              <div className="hc-muted" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                                {t.method ? <span>{t.method}</span> : null}
+                                {t.createdAt ? <span style={{ fontSize: 11 }}>{formatTxTime(t.createdAt)}</span> : null}
+                                <span
+                                  style={{
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    padding: '2px 8px',
+                                    borderRadius: 999,
+                                    background: sm.bg,
+                                    color: sm.color,
+                                    border: `1px solid ${sm.border}`,
+                                  }}
+                                >
+                                  {sm.label}
+                                </span>
+                              </div>
+                            </div>
+                            <span className={t.amount >= 0 ? 'hc-amt-pos' : 'hc-amt-neg'}>
+                              {t.amount >= 0 ? '+' : ''}{rupiah(t.amount)}
+                            </span>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </>
+            )
+          })()}
+          </div>
         )}
 
         {tab === 'transfer' && (
@@ -929,13 +1130,16 @@ export function WalletHub({
           <MyGiftQrCard userId={userId} userName={userName} />
         )}
 
-        {tab === 'history' && (
+        {tab === 'history' && (() => {
+          const otherCoinTx = coinTransactions.filter((t) => t.type !== 'deposit_coin' && t.type !== 'withdraw_coin')
+          const otherWalletTx = data.transactions.filter((t) => t.type !== 'deposit' && t.type !== 'withdraw')
+          return (
           <div className="hc-stack">
-        {coinTransactions.length > 0 && (
+        {otherCoinTx.length > 0 && (
           <div className="hc-card">
             <h3>Riwayat Transaksi Koin</h3>
             <ul className="hc-list">
-              {coinTransactions.map((t) => (
+              {otherCoinTx.map((t) => (
                 <li key={t.id} className="hc-list-row">
                   <div>
                     <strong>{t.type === 'daily_login_coin' ? 'Bonus Login Harian' : t.type === 'group_commission_coin' ? (t.packageName || 'Komisi Grup') : t.type === 'page_commission_coin' ? (t.packageName || 'Komisi Halaman / FP') : t.type === 'deposit_coin' ? `Top Up ${t.packageName || 'Koin'}` : t.type === 'gift_coin_out' ? `Kirim ${t.packageName || 'Gift Koin'}` : t.type === 'gift_coin_in' ? `Terima ${t.packageName || 'Gift Koin'}` : t.type === 'convert_to_idr' ? 'Konversi Koin → Rupiah' : t.type === 'convert_to_coin' ? 'Konversi Rupiah → Koin' : 'Penarikan Koin'}</strong>
@@ -973,11 +1177,11 @@ export function WalletHub({
 
         <div className="hc-card">
           <h3>Riwayat Transaksi Terbaru</h3>
-          {data.transactions.length === 0 ? (
-            <p className="hc-muted">Belum ada transaksi.</p>
+          {otherWalletTx.length === 0 ? (
+            <p className="hc-muted">Belum ada transaksi lainnya. Riwayat deposit & penarikan dapat dilihat di menu masing-masing.</p>
           ) : (
             <ul className="hc-list">
-              {data.transactions.map((t) => (
+              {otherWalletTx.map((t) => (
                 <li key={t.id} className="hc-list-row">
                   <div>
                     <strong>{t.note || t.type}</strong>
@@ -1040,7 +1244,8 @@ export function WalletHub({
           )}
         </div>
           </div>
-        )}
+          )
+        })()}
                     </div>
                   </div>
                 </div>
