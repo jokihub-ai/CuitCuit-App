@@ -17,6 +17,7 @@ export type PostInteractionMap = Record<
     likeCount: number
     likedByMe: boolean
     shareCount: number
+    commentCount: number
     reactions: PostReactionSummary[]
   }
 >
@@ -159,10 +160,10 @@ export async function loadPostInteractions(
   await ensurePostInteractionTables()
 
   for (const id of postIds) {
-    map[id] = { likeCount: 0, likedByMe: false, shareCount: 0, reactions: [] }
+    map[id] = { likeCount: 0, likedByMe: false, shareCount: 0, commentCount: 0, reactions: [] }
   }
 
-  const [reactRes, shareRes] = await Promise.all([
+  const [reactRes, shareRes, commentRes] = await Promise.all([
     pool.query<{ postId: string; emoji: string; userId: string }>(
       `SELECT "postId", "emoji", "userId"
        FROM "post_reactions"
@@ -172,6 +173,13 @@ export async function loadPostInteractions(
     pool.query<{ postId: string; cnt: string }>(
       `SELECT "postId", COUNT(*)::text AS cnt
        FROM "post_shares"
+       WHERE "postId" = ANY($1::text[])
+       GROUP BY "postId"`,
+      [postIds],
+    ),
+    pool.query<{ postId: string; cnt: string }>(
+      `SELECT "postId", COUNT(*)::text AS cnt
+       FROM "post_comments"
        WHERE "postId" = ANY($1::text[])
        GROUP BY "postId"`,
       [postIds],
@@ -209,6 +217,12 @@ export async function loadPostInteractions(
   for (const row of shareRes.rows) {
     if (map[row.postId]) {
       map[row.postId].shareCount = Number(row.cnt) || 0
+    }
+  }
+
+  for (const row of commentRes.rows) {
+    if (map[row.postId]) {
+      map[row.postId].commentCount = Number(row.cnt) || 0
     }
   }
 

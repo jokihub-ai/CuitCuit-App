@@ -101,6 +101,7 @@ function PostCard({
         setComments((prev) => [...prev, res.comment])
         setCommentsLoaded(true)
         setCommentDraft('')
+        onRefresh()
       }
     } catch {
       onNotify('Gagal mengirim komentar.')
@@ -114,6 +115,7 @@ function PostCard({
       await deletePostComment(commentId)
       setComments((prev) => prev.filter((c) => c.id !== commentId))
       onNotify('Komentar dihapus.')
+      onRefresh()
     } catch {
       onNotify('Gagal menghapus komentar.')
     }
@@ -313,7 +315,7 @@ ${shareUrl}`).catch(() => undefined)
           onClick={() => void toggleComments()}
         >
           <MessageCircle size={15} />
-          <span>Komentar{commentsLoaded && comments.length > 0 ? ` (${comments.length})` : ''}</span>
+          <span>Komentar{(commentsLoaded ? comments.length : (post.commentCount ?? 0)) > 0 ? ` (${commentsLoaded ? comments.length : (post.commentCount ?? 0)})` : ''}</span>
         </button>
 
         <button
