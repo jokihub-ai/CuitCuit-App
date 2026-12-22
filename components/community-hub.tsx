@@ -968,10 +968,6 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
                 <X size={15} />
               </button>
             )}
-            <select className="community-post-as" aria-label="Posting sebagai" value={selectedPageId} onChange={(event) => setSelectedPageId(event.target.value)}>
-              <option value="">Pribadi</option>
-              {myPages.map((page) => <option key={page.id} value={page.id}>{page.name}</option>)}
-            </select>
             <button type="submit" className="send-button" aria-label="Terbitkan postingan" disabled={busy || (!draft.trim() && !pendingFile)}>
               <Send size={17} />
             </button>
