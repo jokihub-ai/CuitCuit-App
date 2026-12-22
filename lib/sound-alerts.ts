@@ -47,33 +47,39 @@ export function unlockAudioAlerts() {
   window.addEventListener('keydown', unlock, { passive: true })
 }
 
-function playTone(freq: number, startOffset: number, duration: number, volume: number) {
+function runWithAudioContext(fn: (ctx: AudioContext) => void) {
   const ctx = getAudioContext()
   if (!ctx) return
   if (ctx.state === 'suspended') {
-    void ctx.resume().catch(() => undefined)
+    void ctx.resume().then(() => fn(ctx)).catch(() => undefined)
+    return
   }
+  fn(ctx)
+}
 
-  const now = ctx.currentTime + startOffset
-  const osc = ctx.createOscillator()
-  const gain = ctx.createGain()
+function playTone(freq: number, startOffset: number, duration: number, volume: number) {
+  runWithAudioContext((ctx) => {
+    const now = ctx.currentTime + startOffset
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
 
-  osc.type = 'sine'
-  osc.frequency.setValueAtTime(freq, now)
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(freq, now)
 
-  gain.gain.setValueAtTime(0.0001, now)
-  gain.gain.exponentialRampToValueAtTime(volume, now + 0.025)
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.exponentialRampToValueAtTime(volume, now + 0.025)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
 
-  osc.connect(gain)
-  gain.connect(ctx.destination)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
 
-  osc.start(now)
-  osc.stop(now + duration + 0.02)
-  activeNodes.push(osc)
-  osc.onended = () => {
-    activeNodes = activeNodes.filter((n) => n !== osc)
-  }
+    osc.start(now)
+    osc.stop(now + duration + 0.02)
+    activeNodes.push(osc)
+    osc.onended = () => {
+      activeNodes = activeNodes.filter((n) => n !== osc)
+    }
+  })
 }
 
 function playSweepTone(
@@ -83,12 +89,7 @@ function playSweepTone(
   volume: number,
   type: OscillatorType = 'sine',
 ) {
-  const ctx = getAudioContext()
-  if (!ctx) return
-  if (ctx.state === 'suspended') {
-    void ctx.resume().catch(() => undefined)
-  }
-
+  runWithAudioContext((ctx) => {
   const now = ctx.currentTime + startOffset
   const osc = ctx.createOscillator()
   const gain = ctx.createGain()
@@ -110,6 +111,7 @@ function playSweepTone(
 
   osc.start(now)
   osc.stop(now + duration + 0.02)
+  })
 }
 
 function playRingBurst() {
@@ -151,12 +153,7 @@ export function stopRingtone() {
 }
 
 function playRingbackBurst() {
-  const ctx = getAudioContext()
-  if (!ctx) return
-  if (ctx.state === 'suspended') {
-    void ctx.resume().catch(() => undefined)
-  }
-
+  runWithAudioContext((ctx) => {
   // Nada panggil (ringback) "tut..." klasik: 425 Hz + harmonik lembut 450 Hz selama 1 detik
   const now = ctx.currentTime
   const duration = 1.0
@@ -187,6 +184,7 @@ function playRingbackBurst() {
       activeRingbackNodes = activeRingbackNodes.filter((n) => n !== osc)
     }
   }
+  })
 }
 
 export function startRingbackTone() {
@@ -277,6 +275,17 @@ export function playCommentNotificationSound() {
   playTone(880.0, 0.0, 0.12, 0.14)   // A5
   playTone(1318.51, 0.09, 0.22, 0.12) // E6
   safeVibrate([60])
+}
+
+/**
+ * Suara notifikasi menerima gift (melodi ceria naik).
+ */
+export function playGiftNotificationSound() {
+  playTone(523.25, 0.0, 0.14, 0.18)   // C5
+  playTone(659.25, 0.09, 0.14, 0.18)  // E5
+  playTone(783.99, 0.18, 0.16, 0.18)  // G5
+  playTone(1046.5, 0.28, 0.34, 0.2)   // C6
+  safeVibrate([90, 40, 90, 40, 140])
 }
 
 /**

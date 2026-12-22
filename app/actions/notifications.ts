@@ -25,6 +25,16 @@ export type IncomingGroupAlert = {
   createdAt: string
 }
 
+export type IncomingGiftAlert = {
+  id: string
+  senderName: string
+  giftLabel: string
+  amount: number
+  note: string
+  source: 'wallet' | 'coin'
+  createdAt: string
+}
+
 export type IncomingCommentAlert = {
   id: string
   postId: string
@@ -249,6 +259,115 @@ export async function getLatestIncomingCommentAlert(): Promise<IncomingCommentAl
     }
 
     return null
+  } catch {
+    return null
+  }
+}
+
+function extractGiftLabel(note: string): string {
+  const cleaned = (note || '').trim()
+  if (!cleaned) return 'Gift'
+  const idx = cleaned.indexOf(' dari ')
+  if (idx > 0) return cleaned.slice(0, idx).trim()
+  return 'Gift'
+}
+
+export async function getLatestIncomingGiftAlert(): Promise<IncomingGiftAlert | null> {
+  try {
+    const session = await auth.api.getSession({ headers: await headers() })
+    const userId = session?.user?.id
+    if (!userId) return null
+
+    const candidates: IncomingGiftAlert[] = []
+
+    try {
+      const wRes = await pool.query<{
+        id: string
+        amount: number
+        note: string
+        senderName: string | null
+        createdAt: Date | string
+      }>(
+        `SELECT
+           wt."id",
+           wt."amount",
+           wt."note",
+           u."name" AS "senderName",
+           wt."createdAt"
+         FROM "wallet_transactions" wt
+         LEFT JOIN "user" u ON u."id" = wt."referenceId"
+         WHERE wt."userId" = $1
+           AND wt."type" = 'gift_in'
+           AND wt."status" = 'completed'
+         ORDER BY wt."createdAt" DESC
+         LIMIT 1`,
+        [userId],
+      )
+      const row = wRes.rows[0]
+      if (row) {
+        candidates.push({
+          id: `wtx:${row.id}`,
+          senderName: row.senderName?.trim() || 'Seseorang',
+          giftLabel: extractGiftLabel(row.note),
+          amount: Math.abs(Number(row.amount) || 0),
+          note: row.note || '',
+          source: 'wallet',
+          createdAt:
+            row.createdAt instanceof Date
+              ? row.createdAt.toISOString()
+              : String(row.createdAt),
+        })
+      }
+    } catch {
+      // Ignore if wallet_transactions table is unavailable
+    }
+
+    try {
+      const cRes = await pool.query<{
+        id: string
+        packageName: string
+        coins: number
+        destination: string
+        note: string
+        createdAt: Date | string
+      }>(
+        `SELECT
+           ct."id",
+           ct."packageName",
+           ct."coins",
+           ct."destination",
+           ct."note",
+           ct."createdAt"
+         FROM "coin_transactions" ct
+         WHERE ct."userId" = $1
+           AND ct."type" = 'gift_coin_in'
+           AND ct."status" = 'completed'
+         ORDER BY ct."createdAt" DESC
+         LIMIT 1`,
+        [userId],
+      )
+      const row = cRes.rows[0]
+      if (row) {
+        candidates.push({
+          id: `ctx:${row.id}`,
+          senderName: row.destination?.trim() || 'Seseorang',
+          giftLabel: row.packageName?.trim() || 'Gift Koin',
+          amount: Math.abs(Number(row.coins) || 0),
+          note: row.note || '',
+          source: 'coin',
+          createdAt:
+            row.createdAt instanceof Date
+              ? row.createdAt.toISOString()
+              : String(row.createdAt),
+        })
+      }
+    } catch {
+      // Ignore if coin_transactions table is unavailable
+    }
+
+    if (candidates.length === 0) return null
+    candidates.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    return candidates[0]
   } catch {
     return null
   }

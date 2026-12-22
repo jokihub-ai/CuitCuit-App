@@ -2,18 +2,21 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { MessageCircle, Send, VolumeX, X } from 'lucide-react'
+import { Gift, MessageCircle, Send, VolumeX, X } from 'lucide-react'
 import {
   getLatestIncomingCommentAlert,
+  getLatestIncomingGiftAlert,
   getLatestIncomingGroupAlert,
   getLatestIncomingMessageAlert,
   type IncomingCommentAlert,
+  type IncomingGiftAlert,
   type IncomingGroupAlert,
   type IncomingMessageAlert,
 } from '@/app/actions/notifications'
 import {
   playChirpReceiveSound,
   playCommentNotificationSound,
+  playGiftNotificationSound,
   playGroupNotificationSound,
   registerNotificationServiceWorker,
   showSystemNotification,
@@ -31,6 +34,10 @@ export function MessageAlertListener() {
   const lastSeenCommentIdRef = useRef<string | null>(null)
   const commentInitRef = useRef(false)
   const commentTimerRef = useRef<number | null>(null)
+  const [giftToast, setGiftToast] = useState<IncomingGiftAlert | null>(null)
+  const lastSeenGiftIdRef = useRef<string | null>(null)
+  const giftInitRef = useRef(false)
+  const giftTimerRef = useRef<number | null>(null)
   const [replyOpen, setReplyOpen] = useState(false)
   const [replyText, setReplyText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -64,12 +71,37 @@ export function MessageAlertListener() {
       if (inFlightRef.current) return
       inFlightRef.current = true
       try {
-        const [latest, latestGroup, latestComment] = await Promise.all([
+        const [latest, latestGroup, latestComment, latestGift] = await Promise.all([
           getLatestIncomingMessageAlert(),
           getLatestIncomingGroupAlert(),
           getLatestIncomingCommentAlert(),
+          getLatestIncomingGiftAlert(),
         ])
         if (!active) return
+
+        if (latestGift) {
+          if (!giftInitRef.current) {
+            giftInitRef.current = true
+            lastSeenGiftIdRef.current = latestGift.id
+          } else if (latestGift.id !== lastSeenGiftIdRef.current) {
+            lastSeenGiftIdRef.current = latestGift.id
+            const giftTitle = `Gift dari ${latestGift.senderName}`
+            const giftAmount = latestGift.amount > 0 ? ` (+${latestGift.amount.toLocaleString('id-ID')} koin)` : ''
+            const giftBody = `${latestGift.giftLabel}${giftAmount}`
+            playGiftNotificationSound()
+            if (document.hidden) {
+              void showSystemNotification({
+                title: giftTitle,
+                body: giftBody,
+                tag: latestGift.id,
+                url: '/wallet',
+              })
+            }
+            setGiftToast(latestGift)
+            if (giftTimerRef.current !== null) window.clearTimeout(giftTimerRef.current)
+            giftTimerRef.current = window.setTimeout(() => setGiftToast(null), 8000)
+          }
+        }
 
         if (latestGroup) {
           if (!groupInitRef.current) {
@@ -165,6 +197,9 @@ export function MessageAlertListener() {
       active = false
       window.clearInterval(timer)
       clearHideTimer()
+      if (giftTimerRef.current !== null) window.clearTimeout(giftTimerRef.current)
+      if (groupTimerRef.current !== null) window.clearTimeout(groupTimerRef.current)
+      if (commentTimerRef.current !== null) window.clearTimeout(commentTimerRef.current)
     }
   }, [])
 
@@ -194,7 +229,58 @@ export function MessageAlertListener() {
     void runAction('reply', replyText.trim())
   }
 
-  if (!toast && !groupToast && !commentToast) return null
+  if (!toast && !groupToast && !commentToast && !giftToast) return null
+
+  if (giftToast) {
+    const giftAmount = giftToast.amount > 0 ? ` (+${giftToast.amount.toLocaleString('id-ID')} koin)` : ''
+    const giftBody = `${giftToast.giftLabel}${giftAmount}`
+    return (
+      <div
+        className="hc-msg-toast hc-msg-toast-rich hc-msg-toast-gift"
+        role="status"
+        aria-live="polite"
+        onClick={() => {
+          if (giftTimerRef.current !== null) window.clearTimeout(giftTimerRef.current)
+          setGiftToast(null)
+          router.push('/wallet')
+        }}
+      >
+        <div className="hc-msg-toast-top">
+          <span className="hc-msg-toast-icon hc-msg-toast-icon-gift">
+            <Gift size={18} />
+          </span>
+          <div className="hc-msg-toast-copy">
+            <strong>{`🎁 Gift dari ${giftToast.senderName}`}</strong>
+            <span>{giftBody}</span>
+          </div>
+          <button
+            type="button"
+            className="hc-msg-toast-close"
+            aria-label="Tutup notifikasi gift"
+            onClick={(e) => {
+              e.stopPropagation()
+              if (giftTimerRef.current !== null) window.clearTimeout(giftTimerRef.current)
+              setGiftToast(null)
+            }}
+          >
+            <X size={15} />
+          </button>
+        </div>
+        <div className="hc-msg-toast-actions" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            onClick={() => {
+              if (giftTimerRef.current !== null) window.clearTimeout(giftTimerRef.current)
+              setGiftToast(null)
+              router.push('/wallet')
+            }}
+          >
+            Lihat Dompet
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   if (!toast && groupToast) {
     const grpTitle = groupToast.isMention

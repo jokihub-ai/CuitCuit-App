@@ -31,10 +31,19 @@ export function IncomingCallListener() {
     if (incoming) {
       startRingtone()
       if (document.hidden) {
-        showSystemNotification(
-          incoming.callType === 'video' ? 'Panggilan Video Masuk' : 'Panggilan Suara Masuk',
-          `${incoming.callerName} sedang memanggil Anda…`,
-        )
+        const callTitle = incoming.isMultiCall
+          ? incoming.callType === 'video'
+            ? 'Panggilan Video Grup Masuk'
+            : 'Panggilan Suara Grup Masuk'
+          : incoming.callType === 'video'
+            ? 'Panggilan Video Masuk'
+            : 'Panggilan Suara Masuk'
+        void showSystemNotification({
+          title: callTitle,
+          body: `${incoming.callerName} sedang memanggil Anda…`,
+          tag: incoming.callId,
+          url: '/calls',
+        })
       }
     } else {
       stopRingtone()
@@ -126,7 +135,7 @@ export function IncomingCallListener() {
       <div className="hc-incoming-card hc-wa-incoming-card">
         <div className="hc-wa-call-top">
           <span className="hc-call-type">
-            {incoming.callType === 'video' ? 'PANGGILAN VIDEO MASUK' : 'PANGGILAN SUARA MASUK'}
+            {incoming.isMultiCall ? (incoming.callType === 'video' ? 'PANGGILAN VIDEO GRUP MASUK' : 'PANGGILAN SUARA GRUP MASUK') : (incoming.callType === 'video' ? 'PANGGILAN VIDEO MASUK' : 'PANGGILAN SUARA MASUK')}
           </span>
           <h2>{incoming.callerName}</h2>
           <p className="hc-call-status">Berdering…</p>

@@ -12,6 +12,7 @@ import {
   type MultiCallParticipant,
 } from '@/app/actions/webrtc'
 import { describeMediaError } from '@/lib/media-permissions'
+import { startRingbackTone, stopRingbackTone, unlockAudioAlerts } from '@/lib/sound-alerts'
 
 type MultiCallModalProps = {
   currentUserId: string
@@ -141,7 +142,21 @@ export function MultiCallModal({
 
   const connectedCount = Object.values(peerConnected).filter(Boolean).length
 
+  useEffect(() => {
+    unlockAudioAlerts()
+    const isCalling = mode === 'outgoing' && connectedCount === 0 && !endedRef.current && status === 'Memanggil…'
+    if (isCalling) {
+      startRingbackTone()
+    } else {
+      stopRingbackTone()
+    }
+    return () => {
+      stopRingbackTone()
+    }
+  }, [mode, connectedCount, status])
+
   const cleanupAll = useCallback(() => {
+    stopRingbackTone()
     if (iceFlushTimerRef.current !== null) {
       window.clearTimeout(iceFlushTimerRef.current)
       iceFlushTimerRef.current = null

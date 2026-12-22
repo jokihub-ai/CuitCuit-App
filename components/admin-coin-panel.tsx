@@ -36,6 +36,20 @@ function getStatusBadge(status: string) {
   return { label: 'Pending', bg: '#fef3c7', color: '#92400e', border: '#fcd34d' }
 }
 
+function formatTxTime(value?: string | Date | null): string {
+  if (!value) return ''
+  const d = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(d.getTime())) return ''
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(d)
+}
+
 export function AdminCoinPanel() {
   const [pendingTx, setPendingTx] = useState<CoinTransaction[]>([])
   const [recentTx, setRecentTx] = useState<CoinTransaction[]>([])
@@ -328,6 +342,7 @@ export function AdminCoinPanel() {
                       >
                         {sm.label}
                       </span>
+                      {t.createdAt ? <span style={{ fontSize: 11 }}>{formatTxTime(t.createdAt)}</span> : null}
                     </div>
                   </div>
                   <span className={isPos ? 'hc-amt-pos' : 'hc-amt-neg'}>

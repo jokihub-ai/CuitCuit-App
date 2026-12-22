@@ -56,6 +56,20 @@ function koin(n: number) {
   return `${Math.round(n).toLocaleString('id-ID')} Koin`
 }
 
+function formatTxTime(value?: string | Date | null): string {
+  if (!value) return ''
+  const d = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(d.getTime())) return ''
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(d)
+}
+
 function getTxStatusMeta(status: string): { label: string; bg: string; color: string; border: string } {
   const s = status.toLowerCase()
   if (s === 'awaiting_payment') {
@@ -930,6 +944,7 @@ export function WalletHub({
                       return (
                         <div className="hc-muted" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 2 }}>
                           <span>{rupiah(t.amountIdr)} · {t.method}</span>
+                          {t.createdAt ? <span style={{ fontSize: 11 }}>{formatTxTime(t.createdAt)}</span> : null}
                           <span
                             style={{
                               fontSize: 11,
@@ -971,6 +986,7 @@ export function WalletHub({
                       return (
                         <div className="hc-muted" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 2 }}>
                           {t.method ? <span>{t.method}</span> : null}
+                          {t.createdAt ? <span style={{ fontSize: 11 }}>{formatTxTime(t.createdAt)}</span> : null}
                           <span
                             style={{
                               fontSize: 11,

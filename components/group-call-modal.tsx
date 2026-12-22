@@ -5,6 +5,7 @@ import { Mic, MicOff, PhoneOff, RefreshCw, Users, Video, VideoOff } from 'lucide
 import { endCallLog, startCallLog } from '@/app/actions/features'
 import { getGroupMembers } from '@/app/actions/groups'
 import { describeMediaError } from '@/lib/media-permissions'
+import { startRingbackTone, stopRingbackTone, unlockAudioAlerts } from '@/lib/sound-alerts'
 
 type GroupMemberItem = {
   id: string
@@ -113,6 +114,19 @@ export function GroupCallModal({
   }, [callType])
 
   useEffect(() => {
+    unlockAudioAlerts()
+    const isCalling = status === 'Menghubungkan…'
+    if (isCalling) {
+      startRingbackTone()
+    } else {
+      stopRingbackTone()
+    }
+    return () => {
+      stopRingbackTone()
+    }
+  }, [status])
+
+  useEffect(() => {
     mountedRef.current = true
 
     async function setup() {
@@ -163,6 +177,7 @@ export function GroupCallModal({
   }
 
   async function handleHangUp() {
+    stopRingbackTone()
     streamRef.current?.getTracks().forEach((t) => t.stop())
     if (callIdRef.current) {
       try {
