@@ -5,6 +5,7 @@ import { Bell, Check, Copy, MessageSquare, Save, User } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import { LocalBackupPanel } from '@/components/local-backup-panel'
 import { ChatThemePanel } from '@/components/chat-theme-panel'
+import { SecuritySettingsPanel } from '@/components/security-settings-panel'
 import { updateUserSettings, type UserSettingsData } from '@/app/actions/features'
 import { updateUserAvatar } from '@/app/actions/upgrades'
 
@@ -162,6 +163,7 @@ export function SettingsHub({ initial, initialAvatar = '' }: { initial: UserSett
             <Save size={16} /> {saving ? 'Menyimpan…' : 'Simpan Pengaturan'}
           </button>
         </form>
+        <SecuritySettingsPanel />
         <ChatThemePanel />
         <LocalBackupPanel />
       </section>

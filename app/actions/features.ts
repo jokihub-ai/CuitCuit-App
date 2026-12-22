@@ -727,8 +727,11 @@ export async function requestWithdraw(input: {
   method: string
   destination: string
   note?: string
+  pin?: string
 }) {
   const user = await requireUser()
+  const { assertWithdrawPinIfRequired } = await import('@/app/actions/security')
+  await assertWithdrawPinIfRequired(user.id, input.pin)
   const amount = Math.floor(Number(input.amount))
   if (!Number.isFinite(amount) || amount < 10000) {
     throw new Error('Minimal penarikan Rp10.000.')

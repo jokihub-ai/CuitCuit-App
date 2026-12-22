@@ -7,6 +7,7 @@ import { AutoBackupScheduler } from '@/components/auto-backup-scheduler'
 import { ChatThemeProvider } from '@/components/chat-theme-provider'
 import { IncomingCallListener } from '@/components/incoming-call-listener'
 import { MessageAlertListener } from '@/components/message-alert-listener'
+import { PinLockGate } from '@/components/pin-lock-gate'
 import { MotionProvider } from '@/components/motion-provider'
 import { HaloAnimationsProvider } from '@/components/halo-animations-provider'
 import { BackToDashboardGuard } from '@/components/back-to-dashboard-guard'
@@ -49,6 +50,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <AutoBackupScheduler />
           <IncomingCallListener />
         </ActiveCallProvider>
+        <PinLockGate />
         <MessageAlertListener />
         <MotionProvider />
         <HaloAnimationsProvider />

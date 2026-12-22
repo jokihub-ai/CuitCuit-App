@@ -6,6 +6,7 @@ import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Check, Coins, Copy, Gift, 
 import { BankPicker } from '@/components/bank-picker'
 import { MyGiftQrCard } from '@/components/my-gift-qr-card'
 import { formatActionError } from '@/lib/action-error'
+import { getSecurityPinStatus } from '@/app/actions/security'
 import { AppRail } from '@/components/app-rail'
 import {
   cancelDepositRequest,
@@ -88,6 +89,8 @@ export function WalletHub({
   const [tab, setTab] = useState<'commission' | 'deposit' | 'convert' | 'withdraw' | 'transfer' | 'banks' | 'qr'>('commission')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [requirePinWithdraw, setRequirePinWithdraw] = useState(false)
+  const [wdPin, setWdPin] = useState('')
 
   const [coinBalance, setCoinBalance] = useState(0)
   const [buyRate, setBuyRate] = useState(COIN_TO_IDR_RATE)
@@ -97,6 +100,17 @@ export function WalletHub({
   const [depAmount, setDepAmount] = useState('50000')
   const [depMethod, setDepMethod] = useState('Transfer Bank / QRIS')
   const [depNote, setDepNote] = useState('')
+  useEffect(() => {
+    let active = true
+    void getSecurityPinStatus()
+      .then((st) => {
+        if (active && st) setRequirePinWithdraw(Boolean(st.hasPin && st.requireOnWithdraw))
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
   const [depDest, setDepDest] = useState<DepositDestinationSettings>({
     bankName: '',
     accountNumber: '',
@@ -269,12 +283,17 @@ export function WalletHub({
       return
     }
     void run(async () => {
+      if (requirePinWithdraw && wdPin.length !== 6) {
+        throw new Error('Masukkan PIN keamanan 6 digit Anda untuk melanjutkan penarikan.')
+      }
       await requestWithdraw({
         amount: Number(wdAmount),
         method: bank.bankName,
         destination: `${bank.accountNumber} a.n. ${bank.accountHolder}`,
+        pin: requirePinWithdraw ? wdPin : undefined,
       })
       setWdAmount('')
+      setWdPin('')
       return 'Permintaan penarikan dikirim dan menunggu proses admin.'
     })
   }
@@ -669,7 +688,21 @@ export function WalletHub({
                   </select>
                 </label>
                 <label>Nominal (min. Rp10.000)<input type="number" min={10000} value={wdAmount} onChange={(e) => setWdAmount(e.target.value)} required /></label>
-                <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy}>Kirim Permintaan Penarikan</button>
+                {requirePinWithdraw && (
+                  <label>
+                    PIN Keamanan (6 digit)
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="••••••"
+                      value={wdPin}
+                      onChange={(e) => setWdPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      required
+                    />
+                  </label>
+                )}
+                <button type="submit" className="hc-btn-primary hc-self-start" disabled={busy || (requirePinWithdraw && wdPin.length !== 6)}>Kirim Permintaan Penarikan</button>
               </>
             )}
           </form>
