@@ -608,7 +608,7 @@ export function WalletHub({
                     <li key={g.id} className="hc-list-row">
                       <div>
                         <strong>{g.name}</strong>
-                        <div className="hc-muted">Umur {g.ageDays}/{elig.rates.groupMinAgeDays} hari · Anggota {g.memberCount.toLocaleString('id-ID')}/{elig.rates.groupMinMembers.toLocaleString('id-ID')} · Aktif/online {g.activeMembers}/{elig.rates.groupMinActiveMembers} · Estimasi {g.estimatedAmount.toLocaleString('id-ID')} Koin</div>
+                        <div className="hc-muted">Umur {g.ageDays}/{elig.rates.groupMinAgeDays} hari · Anggota {g.memberCount.toLocaleString('id-ID')}/{elig.rates.groupMinMembers.toLocaleString('id-ID')} · Aktif (≥{elig.rates.groupMinActiveDaysPerMember ?? 20} hari/bln) {g.activeMembers}/{elig.rates.groupMinActiveMembers} · Estimasi {g.estimatedAmount.toLocaleString('id-ID')} Koin</div>
                       </div>
                       <button
                         type="button"

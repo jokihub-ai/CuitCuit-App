@@ -846,7 +846,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                     {!mine && <button type="button" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, display: 'inline-flex', flexShrink: 0, alignSelf: 'flex-end' }} aria-label={`Lihat profil publik ${activeChat.peerName}`} title="Lihat profil publik"><Avatar name={activeChat.peerName} image={activeChat.peerImage} small /></button>}
                     <div
                       id={`msg-${message.id}`}
-                      className={`message-bubble ${mine ? 'bubble-mine' : 'bubble-theirs'} ${isActionOpen ? 'bubble-selected' : ''}`}
+                      className={`message-bubble ${mine ? 'bubble-mine' : 'bubble-theirs'} ${isActionOpen ? 'bubble-selected' : ''} ${(displayBody?.trim().startsWith('🎁') || /mengirim gift/i.test(displayBody || '')) ? 'message-bubble-gift' : ''}`}
                       onTouchStart={(e) => handleMessageTouchStart(message.id, e)}
                       onTouchEnd={handleMessageTouchEnd}
                       onTouchMove={clearLongPress}

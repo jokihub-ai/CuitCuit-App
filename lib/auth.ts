@@ -1,5 +1,10 @@
 import { betterAuth } from 'better-auth'
 import { pool } from '@/lib/db'
+import {
+  buildResetPasswordEmailContent,
+  buildVerificationEmailContent,
+  sendTransactionalEmail,
+} from '@/lib/mailer'
 
 function normalizeOrigin(raw?: string | null): string | null {
   if (!raw) return null
@@ -72,6 +77,29 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 8,
     autoSignIn: true,
+    requireEmailVerification: true,
+    async sendResetPassword({ user, url }) {
+      const content = buildResetPasswordEmailContent({ name: user.name, url })
+      await sendTransactionalEmail({
+        to: user.email,
+        subject: content.subject,
+        html: content.html,
+        text: content.text,
+      })
+    },
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    autoSignInAfterVerification: true,
+    async sendVerificationEmail({ user, url }) {
+      const content = buildVerificationEmailContent({ name: user.name, url })
+      await sendTransactionalEmail({
+        to: user.email,
+        subject: content.subject,
+        html: content.html,
+        text: content.text,
+      })
+    },
   },
   socialProviders: {
     google: {

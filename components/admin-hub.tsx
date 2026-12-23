@@ -43,6 +43,7 @@ export function AdminHub({
     groupMinAgeDays: number
     groupMinMembers?: number
     groupMinActiveMembers: number
+    groupMinActiveDaysPerMember?: number
     pageMinAgeDays: number
     pageMinFollowers?: number
   }
@@ -55,6 +56,7 @@ export function AdminHub({
   const [groupMinAgeDays, setGroupMinAgeDays] = useState(String(initialExtRates.groupMinAgeDays))
   const [groupMinMembers, setGroupMinMembers] = useState(String(initialExtRates.groupMinMembers ?? 5000))
   const [groupMinActiveMembers, setGroupMinActiveMembers] = useState(String(initialExtRates.groupMinActiveMembers))
+  const [groupMinActiveDaysPerMember, setGroupMinActiveDaysPerMember] = useState(String(initialExtRates.groupMinActiveDaysPerMember ?? 20))
   const [pageMinAgeDays, setPageMinAgeDays] = useState(String(initialExtRates.pageMinAgeDays))
   const [pageMinFollowers, setPageMinFollowers] = useState(String(initialExtRates.pageMinFollowers ?? 5000))
   const [adCost, setAdCost] = useState(String(initial.adCost))
@@ -170,6 +172,7 @@ export function AdminHub({
         groupMinAgeDays: Number(groupMinAgeDays),
         groupMinMembers: Number(groupMinMembers),
         groupMinActiveMembers: Number(groupMinActiveMembers),
+        groupMinActiveDaysPerMember: Number(groupMinActiveDaysPerMember),
         pageMinAgeDays: Number(pageMinAgeDays),
         pageMinFollowers: Number(pageMinFollowers),
       })
@@ -379,12 +382,13 @@ export function AdminHub({
         {adminTab === 'commission' && (
         <form className="hc-card hc-field-stack" onSubmit={(e) => void saveRates(e)}>
           <h3>Pengaturan Komisi & Syarat</h3>
-          <p className="hc-muted">Sesuaikan bonus koin login harian serta syarat klaim harian komisi grup &amp; FP (default umur 60 hari, 5.000 anggota/follower, dan 200 anggota aktif/online grup).</p>
+          <p className="hc-muted">Sesuaikan bonus koin login harian serta syarat klaim harian komisi grup &amp; FP (default umur 60 hari, 5.000 anggota/follower, 200 anggota aktif grup dengan minimal 20 hari aktif per bulan).</p>
           <label>Bonus Login Harian (Koin)<input type="number" min={0} value={dailyLogin} onChange={(e) => setDailyLogin(e.target.value)} /></label>
           <label>Komisi Grup per Anggota Aktif Harian (Koin, default 100)<input type="number" min={0} value={groupPerActiveMember} onChange={(e) => setGroupPerActiveMember(e.target.value)} /></label>
           <label>Syarat Umur Grup (hari, default 60)<input type="number" min={0} value={groupMinAgeDays} onChange={(e) => setGroupMinAgeDays(e.target.value)} /></label>
           <label>Syarat Minimal Total Anggota Grup (default 5000)<input type="number" min={0} value={groupMinMembers} onChange={(e) => setGroupMinMembers(e.target.value)} /></label>
           <label>Syarat Minimal Anggota Aktif/Online Grup (default 200)<input type="number" min={0} value={groupMinActiveMembers} onChange={(e) => setGroupMinActiveMembers(e.target.value)} /></label>
+          <label>Syarat Minimal Hari Aktif per Anggota / Bulan (1–30 hari, default 20)<input type="number" min={1} max={30} value={groupMinActiveDaysPerMember} onChange={(e) => setGroupMinActiveDaysPerMember(e.target.value)} /></label>
           <label>Komisi Halaman per 1.000 Views (Koin)<input type="number" min={0} value={pagePer1kViews} onChange={(e) => setPagePer1kViews(e.target.value)} /></label>
           <label>Syarat Umur Halaman / Fans Page (hari, default 60)<input type="number" min={0} value={pageMinAgeDays} onChange={(e) => setPageMinAgeDays(e.target.value)} /></label>
           <label>Syarat Minimal Follower Halaman / FP (default 5000)<input type="number" min={0} value={pageMinFollowers} onChange={(e) => setPageMinFollowers(e.target.value)} /></label>

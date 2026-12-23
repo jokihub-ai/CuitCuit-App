@@ -590,6 +590,7 @@ export async function getExtendedAdminRates() {
     groupMinAgeDays,
     groupMinMembers,
     groupMinActiveMembers,
+    groupMinActiveDaysPerMember,
     pageMinAgeDays,
     pageMinFollowers,
   ] = await Promise.all([
@@ -599,6 +600,7 @@ export async function getExtendedAdminRates() {
     getSettingInt('group_min_age_days', 60),
     getSettingInt('group_min_members', 5000),
     getSettingInt('group_min_active_members', 200),
+    getSettingInt('group_min_active_days_per_member', 20),
     getSettingInt('page_min_age_days', 60),
     getSettingInt('page_min_followers', 5000),
   ])
@@ -609,6 +611,7 @@ export async function getExtendedAdminRates() {
     groupMinAgeDays,
     groupMinMembers,
     groupMinActiveMembers,
+    groupMinActiveDaysPerMember,
     pageMinAgeDays,
     pageMinFollowers,
   }
@@ -621,6 +624,7 @@ export async function updateExtendedAdminRates(input: {
   groupMinAgeDays?: number
   groupMinMembers?: number
   groupMinActiveMembers?: number
+  groupMinActiveDaysPerMember?: number
   pageMinAgeDays?: number
   pageMinFollowers?: number
 }) {
@@ -638,6 +642,10 @@ export async function updateExtendedAdminRates(input: {
   }
   if (input.groupMinActiveMembers !== undefined) {
     pairs.push(['group_min_active_members', Math.max(0, Math.floor(Number(input.groupMinActiveMembers) || 0))])
+  }
+  if (input.groupMinActiveDaysPerMember !== undefined) {
+    const clampedDays = Math.min(30, Math.max(1, Math.floor(Number(input.groupMinActiveDaysPerMember) || 20)))
+    pairs.push(['group_min_active_days_per_member', clampedDays])
   }
   if (input.pageMinAgeDays !== undefined) {
     pairs.push(['page_min_age_days', Math.max(0, Math.floor(Number(input.pageMinAgeDays) || 0))])
@@ -673,13 +681,17 @@ export async function getCommissionEligibility() {
 
   const groupIds = myGroups.map((g) => g.id)
   const pageIds = myPages.map((p) => p.id)
-  const todayStart = startOfTodayUtc()
+  const monthStart = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
   const [msgs, groupMemberRows, pageFollowerRows] = await Promise.all([
     groupIds.length
       ? db
-          .select({ groupId: groupMessages.groupId, senderId: groupMessages.senderId })
+          .select({
+            groupId: groupMessages.groupId,
+            senderId: groupMessages.senderId,
+            createdAt: groupMessages.createdAt,
+          })
           .from(groupMessages)
-          .where(and(inArray(groupMessages.groupId, groupIds), gte(groupMessages.createdAt, todayStart)))
+          .where(and(inArray(groupMessages.groupId, groupIds), gte(groupMessages.createdAt, monthStart)))
       : Promise.resolve([]),
     groupIds.length
       ? db
@@ -695,10 +707,25 @@ export async function getCommissionEligibility() {
       : Promise.resolve([]),
   ])
 
-  const activeByGroup = new Map<string, Set<string>>()
+  // Hitung hari aktif unik per anggota dalam 30 hari terakhir.
+  // Anggota dihitung aktif bila aktif >= rates.groupMinActiveDaysPerMember (default 20 hari/bulan).
+  const activeDaysByGroupMember = new Map<string, Map<string, Set<string>>>()
   for (const m of msgs) {
-    if (!activeByGroup.has(m.groupId)) activeByGroup.set(m.groupId, new Set())
-    activeByGroup.get(m.groupId)!.add(m.senderId)
+    const dayKey = new Date(m.createdAt).toISOString().slice(0, 10)
+    if (!activeDaysByGroupMember.has(m.groupId)) activeDaysByGroupMember.set(m.groupId, new Map())
+    const membersMap = activeDaysByGroupMember.get(m.groupId)!
+    if (!membersMap.has(m.senderId)) membersMap.set(m.senderId, new Set())
+    membersMap.get(m.senderId)!.add(dayKey)
+  }
+
+  const activeByGroup = new Map<string, Set<string>>()
+  const minDaysRequired = Math.max(1, rates.groupMinActiveDaysPerMember || 20)
+  for (const [gId, membersMap] of activeDaysByGroupMember.entries()) {
+    const qualified = new Set<string>()
+    for (const [senderId, days] of membersMap.entries()) {
+      if (days.size >= minDaysRequired) qualified.add(senderId)
+    }
+    activeByGroup.set(gId, qualified)
   }
 
   const memberCountByGroup = new Map<string, number>()
@@ -763,18 +790,29 @@ export async function claimQualifiedGroupCommission(groupId: string) {
 
   const rates = await getExtendedAdminRates()
   const ageDays = daysSince(group.createdAt)
+  const monthStart = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+  const minDaysRequired = Math.max(1, rates.groupMinActiveDaysPerMember || 20)
   const [msgs, groupMembersRows] = await Promise.all([
     db
-      .select({ senderId: groupMessages.senderId })
+      .select({ senderId: groupMessages.senderId, createdAt: groupMessages.createdAt })
       .from(groupMessages)
-      .where(and(eq(groupMessages.groupId, groupId), gte(groupMessages.createdAt, startOfTodayUtc()))),
+      .where(and(eq(groupMessages.groupId, groupId), gte(groupMessages.createdAt, monthStart))),
     db
       .select({ id: chatGroupMembers.id })
       .from(chatGroupMembers)
       .where(eq(chatGroupMembers.groupId, groupId)),
   ])
   const memberCount = groupMembersRows.length
-  const activeMembers = new Set(msgs.map((m) => m.senderId)).size
+  const daysByMember = new Map<string, Set<string>>()
+  for (const m of msgs) {
+    const dayKey = new Date(m.createdAt).toISOString().slice(0, 10)
+    if (!daysByMember.has(m.senderId)) daysByMember.set(m.senderId, new Set())
+    daysByMember.get(m.senderId)!.add(dayKey)
+  }
+  let activeMembers = 0
+  for (const days of daysByMember.values()) {
+    if (days.size >= minDaysRequired) activeMembers += 1
+  }
 
   if (
     ageDays < rates.groupMinAgeDays ||
@@ -782,13 +820,13 @@ export async function claimQualifiedGroupCommission(groupId: string) {
     activeMembers < rates.groupMinActiveMembers
   ) {
     throw new Error(
-      `Belum memenuhi syarat: umur grup ${ageDays}/${rates.groupMinAgeDays} hari, total anggota ${memberCount.toLocaleString('id-ID')}/${rates.groupMinMembers.toLocaleString('id-ID')}, dan anggota aktif/online ${activeMembers}/${rates.groupMinActiveMembers}.`,
+      `Belum memenuhi syarat: umur grup ${ageDays}/${rates.groupMinAgeDays} hari, total anggota ${memberCount.toLocaleString('id-ID')}/${rates.groupMinMembers.toLocaleString('id-ID')}, dan anggota aktif (minimal ${minDaysRequired} hari/bulan) ${activeMembers}/${rates.groupMinActiveMembers}.`,
     )
   }
 
   const rate = rates.groupPerActiveMember
   const amount = activeMembers * rate
-  if (amount <= 0) throw new Error('Belum ada anggota aktif harian yang mengirim pesan hari ini untuk dihitung.')
+  if (amount <= 0) throw new Error(`Belum ada anggota yang aktif minimal ${minDaysRequired} hari dalam 30 hari terakhir.`)
 
   const date = todayKey()
   await ensureFeatureTables()
@@ -826,7 +864,7 @@ export async function claimQualifiedGroupCommission(groupId: string) {
       user.id,
       `Komisi Grup: ${group.name}`,
       amount,
-      `Komisi grup ${group.name} (${activeMembers} anggota aktif × ${rate} Koin)`,
+      `Komisi grup ${group.name} (${activeMembers} anggota aktif ≥${minDaysRequired} hari/bln × ${rate} Koin)`,
     ],
   )
   return { amount }

@@ -5190,3 +5190,169 @@ body:has(.hc-modal-backdrop) {
   background: linear-gradient(135deg, #14b8a6 0%, #0f766e 100%);
   color: #fff;
 }
+
+/* ============================================================================
+   Mobile Group Chat Header Responsive Layout & Gift Shimmering Gold Bubble
+   ============================================================================ */
+.chat-action-mobile-toggle {
+  display: none;
+}
+
+.chat-header-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 196px;
+  background: var(--card, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 60;
+}
+
+.chat-header-more-menu button,
+.chat-header-more-menu a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--foreground, #0f172a);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.chat-header-more-menu button:hover,
+.chat-header-more-menu a:hover {
+  background: var(--accent, #f1f5f9);
+}
+
+.chat-header-more-menu .is-danger {
+  color: #b91c1c;
+}
+
+@media (max-width: 760px) {
+  .chat-action-desktop {
+    display: none !important;
+  }
+
+  .chat-action-mobile-toggle {
+    display: grid !important;
+  }
+
+  .chat-header {
+    gap: 8px;
+    min-height: calc(62px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 8px 0;
+  }
+
+  .chat-header .group-avatar,
+  .chat-header .avatar {
+    width: 36px !important;
+    height: 36px !important;
+    flex-shrink: 0;
+  }
+
+  .chat-contact {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    gap: 2px;
+  }
+
+  .chat-contact h2 {
+    font-size: 14px;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chat-contact span {
+    display: block !important;
+    max-width: 100%;
+    font-size: 11px;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chat-header-actions {
+    flex: 0 0 auto;
+    gap: 0;
+  }
+
+  .chat-header-actions .icon-button {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+  }
+}
+
+/* Gift Chat Bubble - Blinking / Shimmering Gold */
+@keyframes giftGoldBgShimmer {
+  0% {
+    background-position: 0% 50%;
+    box-shadow: 0 4px 16px rgba(245, 158, 11, 0.35), 0 0 0 1px rgba(251, 191, 36, 0.65);
+  }
+  50% {
+    background-position: 100% 50%;
+    box-shadow: 0 6px 24px rgba(250, 204, 21, 0.65), 0 0 14px rgba(253, 224, 71, 0.55), 0 0 0 1.5px #f59e0b;
+  }
+  100% {
+    background-position: 0% 50%;
+    box-shadow: 0 4px 16px rgba(245, 158, 11, 0.35), 0 0 0 1px rgba(251, 191, 36, 0.65);
+  }
+}
+
+@keyframes giftGoldTextSparkle {
+  0%, 100% {
+    color: #451a03;
+    text-shadow: 0 0 6px rgba(254, 240, 138, 0.7);
+  }
+  50% {
+    color: #78350f;
+    text-shadow: 0 0 10px rgba(255, 255, 255, 0.95), 0 0 18px rgba(250, 204, 21, 0.9);
+  }
+}
+
+.message-bubble.message-bubble-gift,
+.message-bubble.bubble-mine.message-bubble-gift,
+.message-bubble.bubble-theirs.message-bubble-gift {
+  background: linear-gradient(120deg, #b45309 0%, #f59e0b 22%, #fef08a 45%, #fde047 55%, #f59e0b 78%, #d97706 100%) !important;
+  background-size: 260% 260% !important;
+  border: 1.5px solid #fbbf24 !important;
+  animation: giftGoldBgShimmer 2.4s ease-in-out infinite !important;
+}
+
+.message-bubble.message-bubble-gift p,
+.message-bubble.bubble-mine.message-bubble-gift p,
+.message-bubble.bubble-theirs.message-bubble-gift p {
+  font-weight: 700 !important;
+  animation: giftGoldTextSparkle 1.8s ease-in-out infinite !important;
+}
+
+.message-bubble.message-bubble-gift .message-meta,
+.message-bubble.message-bubble-gift .message-meta time {
+  color: #451a03 !important;
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-bubble.message-bubble-gift,
+  .message-bubble.message-bubble-gift p {
+    animation: none !important;
+  }
+}

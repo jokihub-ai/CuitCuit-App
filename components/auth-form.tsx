@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { type FormEvent, useEffect, useState } from 'react'
 import { authClient } from '@/lib/auth-client'
-import { ArrowRight, MessageCircle } from 'lucide-react'
+import { ArrowRight, MailCheck } from 'lucide-react'
 
 type AuthMode = 'sign-in' | 'sign-up'
 
@@ -19,6 +19,9 @@ function getAuthErrorMessage(
   const code = error?.code ?? ''
   if (code === 'INVALID_EMAIL_OR_PASSWORD') {
     return 'Email atau kata sandi salah. Silakan periksa kembali.'
+  }
+  if (code === 'EMAIL_NOT_VERIFIED') {
+    return 'Email Anda belum dikonfirmasi. Silakan cek kotak masuk email Anda atau kirim ulang tautan konfirmasi.'
   }
   if (code === 'USER_ALREADY_EXISTS' || code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') {
     return 'Email ini sudah terdaftar. Silakan masuk atau gunakan email lain.'
@@ -49,6 +52,10 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState('')
+  const [verificationSentTo, setVerificationSentTo] = useState('')
+  const [needsVerificationResend, setNeedsVerificationResend] = useState(false)
+  const [resending, setResending] = useState(false)
+  const [resendMessage, setResendMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [googleBusy, setGoogleBusy] = useState(false)
 
@@ -68,9 +75,38 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
     }
   }, [])
 
+  async function handleResendVerification() {
+    const trimmedEmail = email.trim().toLowerCase()
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setError('Masukkan alamat email Anda terlebih dahulu untuk mengirim ulang konfirmasi.')
+      return
+    }
+    setResending(true)
+    setResendMessage('')
+    setError('')
+    try {
+      const origin = typeof window !== 'undefined' ? window.location.origin : ''
+      const res = await authClient.sendVerificationEmail({
+        email: trimmedEmail,
+        callbackURL: origin ? `${origin}/` : '/',
+      })
+      if (res?.error) {
+        setError(res.error.message || 'Gagal mengirim ulang email konfirmasi.')
+        return
+      }
+      setResendMessage(`Tautan konfirmasi telah dikirim ulang ke ${trimmedEmail}.`)
+    } catch {
+      setError('Gagal mengirim ulang email konfirmasi. Silakan coba lagi.')
+    } finally {
+      setResending(false)
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
+    setResendMessage('')
+    setNeedsVerificationResend(false)
 
     const trimmedEmail = email.trim().toLowerCase()
     const trimmedName = name.trim()
@@ -95,16 +131,22 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
     setBusy(true)
     try {
       if (isSignUp) {
+        const origin = typeof window !== 'undefined' ? window.location.origin : ''
         const result = await authClient.signUp.email({
           name: trimmedName,
           email: trimmedEmail,
           password,
-          callbackURL: '/',
+          callbackURL: origin ? `${origin}/` : '/',
         })
         if (result.error) {
           setError(getAuthErrorMessage(result.error, 'sign-up'))
           return
         }
+        // Konfirmasi pendaftaran dikirim ke email sebelum bisa masuk.
+        setVerificationSentTo(trimmedEmail)
+        setPassword('')
+        setConfirmPassword('')
+        return
       } else {
         const result = await authClient.signIn.email({
           email: trimmedEmail,
@@ -112,6 +154,9 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
           callbackURL: '/',
         })
         if (result.error) {
+          if (result.error.code === 'EMAIL_NOT_VERIFIED') {
+            setNeedsVerificationResend(true)
+          }
           setError(getAuthErrorMessage(result.error, 'sign-in'))
           return
         }
@@ -151,7 +196,7 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
     }
   }
 
-  const disabled = busy || googleBusy
+  const disabled = busy || googleBusy || resending
 
   return (
     <main className="auth-page">
@@ -170,95 +215,180 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
         </h1>
         <p className="auth-description">
           {isSignUp
-            ? 'Daftar dengan email atau lanjutkan dengan Google.'
+            ? 'Daftar dengan email (perlu konfirmasi email) atau langsung masuk dengan Google.'
             : 'Masuk dengan email atau lanjutkan dengan Google.'}
         </p>
 
-        <form className="auth-form" onSubmit={(e) => void handleSubmit(e)} noValidate>
-          {isSignUp && (
-            <label className="form-field" htmlFor="auth-name">
-              Nama lengkap
-              <input
-                id="auth-name"
-                name="name"
-                type="text"
-                autoComplete="name"
-                placeholder="Nama Anda"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                disabled={disabled}
-                required
-              />
-            </label>
-          )}
-
-          <label className="form-field" htmlFor="auth-email">
-            Email
-            <input
-              id="auth-email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              placeholder="nama@email.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={disabled}
-              required
-            />
-          </label>
-
-          <label className="form-field" htmlFor="auth-password">
-            Kata sandi
-            <input
-              id="auth-password"
-              name="password"
-              type="password"
-              autoComplete={isSignUp ? 'new-password' : 'current-password'}
-              placeholder="Minimal 8 karakter"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={disabled}
-              required
-            />
-          </label>
-
-          {isSignUp && (
-            <>
-              <p className="auth-hint">Gunakan minimal 8 karakter.</p>
-              <label className="form-field" htmlFor="auth-confirm-password">
-                Konfirmasi kata sandi
+        {verificationSentTo ? (
+          <div
+            role="status"
+            style={{
+              background: '#dcfce7',
+              color: '#166534',
+              border: '1px solid #86efac',
+              borderRadius: 12,
+              padding: '14px 16px',
+              display: 'flex',
+              gap: 10,
+              alignItems: 'flex-start',
+              marginBottom: 16,
+              fontSize: 13,
+              lineHeight: 1.55,
+            }}
+          >
+            <MailCheck size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+            <div>
+              <strong>Konfirmasi pendaftaran telah dikirim!</strong>
+              <p style={{ margin: '4px 0 0' }}>
+                Kami telah mengirim tautan verifikasi ke <strong>{verificationSentTo}</strong>. Silakan buka kotak masuk (atau spam) untuk mengaktifkan akun Anda.
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleResendVerification()}
+                disabled={resending}
+                style={{
+                  marginTop: 10,
+                  background: 'none',
+                  border: 0,
+                  padding: 0,
+                  color: '#0b8473',
+                  fontWeight: 700,
+                  textDecoration: 'underline',
+                  cursor: 'pointer',
+                  fontSize: 13,
+                }}
+              >
+                {resending ? 'Mengirim ulang…' : 'Kirim ulang email konfirmasi'}
+              </button>
+              {resendMessage && (
+                <p style={{ margin: '6px 0 0', fontSize: 12, color: '#14532d' }}>{resendMessage}</p>
+              )}
+            </div>
+          </div>
+        ) : (
+          <form className="auth-form" onSubmit={(e) => void handleSubmit(e)} noValidate>
+            {isSignUp && (
+              <label className="form-field" htmlFor="auth-name">
+                Nama lengkap
                 <input
-                  id="auth-confirm-password"
-                  name="confirmPassword"
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder="Ulangi kata sandi"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  id="auth-name"
+                  name="name"
+                  type="text"
+                  autoComplete="name"
+                  placeholder="Nama Anda"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                   disabled={disabled}
                   required
                 />
               </label>
-            </>
-          )}
+            )}
 
-          {error && (
-            <p role="alert" className="auth-error">
-              {error}
-            </p>
-          )}
+            <label className="form-field" htmlFor="auth-email">
+              Email
+              <input
+                id="auth-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                placeholder="nama@email.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={disabled}
+                required
+              />
+            </label>
 
-          <button className="auth-submit" type="submit" disabled={disabled}>
-            {busy
-              ? isSignUp
-                ? 'Mendaftarkan…'
-                : 'Memeriksa…'
-              : isSignUp
-                ? 'Daftar dengan Email'
-                : 'Masuk dengan Email'}
-            <ArrowRight size={16} />
-          </button>
-        </form>
+            <label className="form-field" htmlFor="auth-password">
+              Kata sandi
+              <input
+                id="auth-password"
+                name="password"
+                type="password"
+                autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                placeholder="Minimal 8 karakter"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={disabled}
+                required
+              />
+            </label>
+
+            {!isSignUp && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -6 }}>
+                <Link
+                  href="/forgot-password"
+                  style={{ fontSize: 12, fontWeight: 600, color: 'var(--primary, #0b8473)', textDecoration: 'none' }}
+                >
+                  Lupa kata sandi?
+                </Link>
+              </div>
+            )}
+
+            {isSignUp && (
+              <>
+                <p className="auth-hint">Gunakan minimal 8 karakter.</p>
+                <label className="form-field" htmlFor="auth-confirm-password">
+                  Konfirmasi kata sandi
+                  <input
+                    id="auth-confirm-password"
+                    name="confirmPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Ulangi kata sandi"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    disabled={disabled}
+                    required
+                  />
+                </label>
+              </>
+            )}
+
+            {error && (
+              <div role="alert" className="auth-error">
+                <p style={{ margin: 0 }}>{error}</p>
+                {needsVerificationResend && (
+                  <button
+                    type="button"
+                    onClick={() => void handleResendVerification()}
+                    disabled={resending}
+                    style={{
+                      marginTop: 6,
+                      background: 'none',
+                      border: 0,
+                      padding: 0,
+                      color: '#0b8473',
+                      fontWeight: 700,
+                      textDecoration: 'underline',
+                      cursor: 'pointer',
+                      fontSize: 12,
+                    }}
+                  >
+                    {resending ? 'Mengirim ulang…' : 'Kirim ulang email konfirmasi'}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {resendMessage && !verificationSentTo && (
+              <p role="status" style={{ margin: 0, fontSize: 12, color: '#166534' }}>
+                {resendMessage}
+              </p>
+            )}
+
+            <button className="auth-submit" type="submit" disabled={disabled}>
+              {busy
+                ? isSignUp
+                  ? 'Mendaftarkan…'
+                  : 'Memeriksa…'
+                : isSignUp
+                  ? 'Daftar dengan Email'
+                  : 'Masuk dengan Email'}
+              <ArrowRight size={16} />
+            </button>
+          </form>
+        )}
 
         <div className="auth-divider">atau</div>
 
