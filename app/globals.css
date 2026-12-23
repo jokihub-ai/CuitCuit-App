@@ -4133,7 +4133,6 @@ button, a, [role="button"] {
 .message-list,
 .conversation-list,
 .inbox-scroll,
-.hc-main-area,
 .community-feed {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
@@ -4862,19 +4861,23 @@ button, a, [role="button"] {
   html,
   body {
     max-width: 100vw;
-    overflow-x: hidden;
+    overflow-x: clip;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .hc-shell {
     max-width: 100vw;
-    overflow-x: hidden;
+    overflow-x: clip;
+    overflow-y: visible;
   }
 
   .hc-main-area {
     width: 100%;
     max-width: 100vw;
     min-width: 0;
-    overflow-x: hidden;
+    overflow-x: clip;
+    overflow-y: visible;
     padding: calc(14px + env(safe-area-inset-top, 0px)) 12px calc(92px + env(safe-area-inset-bottom, 0px));
     box-sizing: border-box;
   }

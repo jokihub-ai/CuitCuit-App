@@ -99,7 +99,7 @@ export function PromoteEntityModal({
     >
       <form
         className="hc-card hc-field-stack"
-        style={{ width: '100%', maxWidth: 460, position: 'relative' }}
+        style={{ width: '100%', maxWidth: 460, maxHeight: '90dvh', overflowY: 'auto', position: 'relative' }}
         onSubmit={(e) => void handleSubmit(e)}
         onClick={(e) => e.stopPropagation()}
       >
