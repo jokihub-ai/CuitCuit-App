@@ -5,8 +5,9 @@ import { headers } from 'next/headers'
 import { auth } from '@/lib/auth'
 import { pool } from '@/lib/db'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
+import { assertWithdrawPinIfRequired } from '@/lib/security-pin'
 
-const DEFAULT_COIN_TO_IDR_RATE = 10 // Default jual 1 koin = Rp 10
+const DEFAULT_COIN_TO_IDR_RATE = 8 // Default jual 1 koin = Rp 8 (cegah arbitrase bonus)
 const DEFAULT_IDR_TO_COIN_RATE = 10 // Default beli 1 koin = Rp 10
 const DEFAULT_MIN_GIFT_COINS = 2 // Default minimal kirim gift 2 koin
 
@@ -120,6 +121,13 @@ export async function updateConversionConfig(input: {
     throw new Error('Kurs Koin → Rupiah harus antara Rp1 hingga Rp1.000.000 per 1 Koin.')
   }
   const cleanTiers = sanitizeBonusTiers(input.bonusTiers)
+  const maxBonusPercent = cleanTiers.reduce((max, t) => Math.max(max, t.bonusPercent), 0)
+  const effectiveReturnRatio = ((1 + maxBonusPercent / 100) * cleanSell) / cleanBuy
+  if (effectiveReturnRatio >= 1) {
+    throw new Error(
+      `Konfigurasi kurs berisiko arbitrase: pengembalian efektif mencapai ${(effectiveReturnRatio * 100).toFixed(1)}%. Turunkan kurs jual koin atau persentase bonus.`,
+    )
+  }
   const rawMinGift = input.minGiftCoins !== undefined ? Math.floor(Number(input.minGiftCoins)) : NaN
   const cleanMinGift = Number.isFinite(rawMinGift) && rawMinGift >= 1 ? Math.min(1_000_000, rawMinGift) : DEFAULT_MIN_GIFT_COINS
 
@@ -436,6 +444,11 @@ export async function convertBalance(input: {
         throw new Error(`Saldo Rupiah tidak mencukupi (tersedia Rp${currentIdr.toLocaleString('id-ID')}).`)
       }
       bonusPercent = calcBonusPercent(idrUsed, convCfg.bonusTiers)
+      // Pengaman runtime: pastikan nilai jual balik koin total tidak melebihi Rupiah yang dipakai
+      const potentialPayout = Math.floor((baseCoins * (100 + bonusPercent)) / 100) * coinRate
+      if (potentialPayout >= idrUsed) {
+        bonusPercent = 0
+      }
       bonusCoins = Math.floor((baseCoins * bonusPercent) / 100)
       const totalCoins = baseCoins + bonusCoins
       coinsDelta = totalCoins
@@ -483,8 +496,10 @@ export async function requestCoinWithdraw(input: {
   method: string
   destination: string
   note?: string
+  pin?: string
 }) {
   const user = await requireUser()
+  await assertWithdrawPinIfRequired(user.id, input.pin)
   const coins = Math.floor(Number(input.coins))
   if (!Number.isFinite(coins) || coins < 100) {
     throw new Error('Minimal penarikan 100 koin (Rp1.000).')
@@ -756,9 +771,33 @@ export async function createAdminVideoAd(input: {
   await ensureFeatureTables()
 
   const title = input.title.trim().slice(0, 120)
-  const videoUrl = input.videoUrl.trim()
-  if (!title || !videoUrl) {
+  const rawVideoUrl = input.videoUrl.trim()
+  if (!title || !rawVideoUrl) {
     throw new Error('Judul dan URL video wajib diisi.')
+  }
+  let safeVideoUrl = ''
+  try {
+    const parsedVideo = new URL(rawVideoUrl)
+    if (parsedVideo.protocol !== 'https:' && parsedVideo.protocol !== 'http:') {
+      throw new Error('URL video harus menggunakan http:// atau https://')
+    }
+    safeVideoUrl = parsedVideo.toString().slice(0, 500)
+  } catch {
+    throw new Error('URL video tidak valid. Gunakan http:// atau https://')
+  }
+
+  const rawTargetUrl = (input.targetUrl ?? '').trim()
+  let safeTargetUrl = ''
+  if (rawTargetUrl) {
+    try {
+      const parsedTarget = new URL(rawTargetUrl)
+      if (parsedTarget.protocol !== 'https:' && parsedTarget.protocol !== 'http:') {
+        throw new Error('Tautan tujuan harus menggunakan http:// atau https://')
+      }
+      safeTargetUrl = parsedTarget.toString().slice(0, 300)
+    } catch {
+      throw new Error('Tautan tujuan tidak valid. Gunakan http:// atau https://')
+    }
   }
 
   const id = makeId('vad')
@@ -770,8 +809,8 @@ export async function createAdminVideoAd(input: {
       admin.id,
       title,
       (input.description ?? '').trim().slice(0, 300),
-      videoUrl.slice(0, 500),
-      (input.targetUrl ?? '').trim().slice(0, 300),
+      safeVideoUrl,
+      safeTargetUrl,
       (input.placement ?? 'all').slice(0, 40),
       Math.max(1, Math.floor(Number(input.durationDays) || 7)),
       Math.max(0, Math.floor(Number(input.cost) || 0)),

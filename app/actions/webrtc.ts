@@ -109,6 +109,17 @@ export async function initiateWebRTCCall(params: {
   return { callId }
 }
 
+async function assertCallParticipant(callId: string, userId: string): Promise<boolean> {
+  const res = await pool.query<{ id: string }>(
+    `SELECT "id" FROM "call_logs"
+     WHERE ("id" = $1 OR "conversationId" = $1)
+       AND ("callerId" = $2 OR "calleeId" = $2)
+     LIMIT 1`,
+    [callId, userId],
+  )
+  return res.rows.length > 0
+}
+
 export async function sendCallSignal(params: {
   callId: string
   recipientId: string
@@ -117,6 +128,9 @@ export async function sendCallSignal(params: {
 }): Promise<void> {
   const user = await requireUser()
   await ensureCallSignalsTable()
+  if (!(await assertCallParticipant(params.callId, user.id))) {
+    throw new Error('Forbidden')
+  }
 
   await pool.query(
     `INSERT INTO "call_signals" ("id", "callId", "senderId", "recipientId", "signalType", "payload")
@@ -127,7 +141,7 @@ export async function sendCallSignal(params: {
       user.id,
       params.recipientId,
       params.signalType,
-      params.payload ?? '',
+      String(params.payload ?? '').slice(0, 65536),
     ],
   )
 }
@@ -140,13 +154,17 @@ export async function sendIceCandidatesBatch(params: {
   if (params.candidates.length === 0) return
   const user = await requireUser()
   await ensureCallSignalsTable()
+  if (!(await assertCallParticipant(params.callId, user.id))) {
+    throw new Error('Forbidden')
+  }
 
+  const safeCandidates = params.candidates.slice(0, 50)
   const valuesSql: string[] = []
   const args: string[] = []
   let idx = 1
-  for (const payload of params.candidates) {
+  for (const payload of safeCandidates) {
     valuesSql.push(`($${idx++}, $${idx++}, $${idx++}, $${idx++}, 'ice', $${idx++})`)
-    args.push(makeId('sig'), params.callId, user.id, params.recipientId, payload)
+    args.push(makeId('sig'), params.callId, user.id, params.recipientId, String(payload ?? '').slice(0, 4096))
   }
 
   await pool.query(
@@ -162,11 +180,16 @@ export async function pollCallState(params: {
 }): Promise<CallPollState> {
   const user = await requireUser()
   await ensureCallSignalsTable()
+  if (!(await assertCallParticipant(params.callId, user.id))) {
+    return { callStatus: 'ended', signals: [] }
+  }
 
   const [statusRes, signalRes] = await Promise.all([
     pool.query<{ status: string }>(
-      `SELECT "status" FROM "call_logs" WHERE "id" = $1 LIMIT 1`,
-      [params.callId],
+      `SELECT "status" FROM "call_logs"
+       WHERE "id" = $1 AND ("callerId" = $2 OR "calleeId" = $2)
+       LIMIT 1`,
+      [params.callId, user.id],
     ),
     pool.query<{
       id: string
@@ -368,7 +391,10 @@ export async function initiateMultiWebRTCCall(params: {
 }
 
 export async function getMultiCallParticipants(roomId: string): Promise<MultiCallParticipant[]> {
-  await requireUser()
+  const user = await requireUser()
+  if (!(await assertCallParticipant(roomId, user.id))) {
+    return []
+  }
   const rows = await pool.query<{ callerId: string; calleeId: string }>(
     `SELECT "callerId", "calleeId" FROM "call_logs" WHERE "conversationId" = $1`,
     [roomId],
@@ -396,6 +422,9 @@ export async function pollMultiCallSignals(params: {
 }): Promise<{ signals: CallSignalRecord[]; activeCount: number }> {
   const user = await requireUser()
   await ensureCallSignalsTable()
+  if (!(await assertCallParticipant(params.roomId, user.id))) {
+    return { signals: [], activeCount: 0 }
+  }
 
   const [signalRes, countRes] = await Promise.all([
     pool.query<{

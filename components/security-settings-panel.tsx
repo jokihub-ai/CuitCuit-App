@@ -150,9 +150,26 @@ export function SecuritySettingsPanel() {
   }
 
   async function handlePinOptionChange(nextLogin: boolean, nextWithdraw: boolean) {
+    if (!status?.hasPin) {
+      setRequireOnLogin(nextLogin)
+      setRequireOnWithdraw(nextWithdraw)
+      return
+    }
+    const isWeakening =
+      (status.requireOnLogin && !nextLogin) ||
+      (status.requireOnWithdraw && !nextWithdraw)
+    let pinForCheck = currentPin.trim()
+    if (isWeakening && !/^\d{6}$/.test(pinForCheck)) {
+      const entered = window.prompt('Masukkan PIN keamanan 6 digit saat ini untuk menonaktifkan proteksi:')
+      if (!entered) {
+        setRequireOnLogin(status.requireOnLogin)
+        setRequireOnWithdraw(status.requireOnWithdraw)
+        return
+      }
+      pinForCheck = entered.trim()
+    }
     setRequireOnLogin(nextLogin)
     setRequireOnWithdraw(nextWithdraw)
-    if (!status?.hasPin) return
     setMsg('')
     setErr('')
     setBusy(true)
@@ -160,6 +177,7 @@ export function SecuritySettingsPanel() {
       const res = await updateSecurityPinOptions({
         requireOnLogin: nextLogin,
         requireOnWithdraw: nextWithdraw,
+        currentPin: pinForCheck || undefined,
       })
       if (!res.ok) {
         setErr(res.error || 'Gagal memperbarui opsi PIN.')

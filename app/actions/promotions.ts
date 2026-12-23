@@ -2,7 +2,7 @@
 
 import crypto from 'node:crypto'
 import { headers } from 'next/headers'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, gte, sql } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db, pool } from '@/lib/db'
 import { wallets, walletTransactions } from '@/lib/db/schema'
@@ -321,26 +321,68 @@ export async function moderatePromotion(input: {
     }
 
     if (input.action === 'reject') {
-      await db.transaction(async (tx) => {
-        if (row.status !== 'rejected' && row.cost > 0) {
-          await tx.insert(wallets).values({ userId: row.ownerId, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
-          await tx
-            .update(wallets)
-            .set({ balance: sql`${wallets.balance} + ${row.cost}`, updatedAt: new Date() })
-            .where(eq(wallets.userId, row.ownerId))
-          await tx.insert(walletTransactions).values({
-            id: makeId('tx'),
-            userId: row.ownerId,
-            type: 'ad_refund',
-            amount: row.cost,
-            status: 'completed',
-            referenceId: row.id,
-            destination: row.title,
-            note: `Pengembalian dana iklan ${row.entityType === 'page' ? 'Halaman' : 'Grup'} "${row.title}" (ditolak admin)`,
-          })
+      const client = await pool.connect()
+      try {
+        await client.query('BEGIN')
+        const locked = await client.query<{
+          id: string
+          ownerId: string
+          title: string
+          entityType: string
+          cost: number
+          status: string
+        }>(
+          `SELECT "id", "ownerId", "title", "entityType", "cost", "status"
+           FROM "entity_promotions"
+           WHERE "id" = $1
+           FOR UPDATE`,
+          [row.id],
+        )
+        const current = locked.rows[0]
+        if (!current) {
+          await client.query('ROLLBACK')
+          return { ok: false, error: 'Iklan tidak ditemukan.' }
         }
-      })
-      await pool.query(`UPDATE "entity_promotions" SET "status" = 'rejected' WHERE "id" = $1`, [row.id])
+        if (current.status === 'rejected') {
+          await client.query('ROLLBACK')
+          return { ok: true }
+        }
+        await client.query(
+          `UPDATE "entity_promotions" SET "status" = 'rejected' WHERE "id" = $1`,
+          [current.id],
+        )
+        if (current.cost > 0) {
+          await client.query(
+            `INSERT INTO "wallets" ("userId", "balance", "lastLoginClaimDate")
+             VALUES ($1, 0, '')
+             ON CONFLICT ("userId") DO NOTHING`,
+            [current.ownerId],
+          )
+          await client.query(
+            `UPDATE "wallets" SET "balance" = "balance" + $2, "updatedAt" = NOW() WHERE "userId" = $1`,
+            [current.ownerId, current.cost],
+          )
+          await client.query(
+            `INSERT INTO "wallet_transactions"
+               ("id", "userId", "type", "amount", "status", "referenceId", "destination", "note")
+             VALUES ($1, $2, 'ad_refund', $3, 'completed', $4, $5, $6)`,
+            [
+              makeId('tx'),
+              current.ownerId,
+              current.cost,
+              current.id,
+              current.title,
+              `Pengembalian dana iklan ${current.entityType === 'page' ? 'Halaman' : 'Grup'} "${current.title}" (ditolak admin)`,
+            ],
+          )
+        }
+        await client.query('COMMIT')
+      } catch (e) {
+        await client.query('ROLLBACK')
+        throw e
+      } finally {
+        client.release()
+      }
       return { ok: true }
     }
 
@@ -434,8 +476,16 @@ export async function promoteEntity(input: {
         const [updated] = await tx
           .update(wallets)
           .set({ balance: sql`${wallets.balance} - ${plan.cost}`, updatedAt: new Date() })
-          .where(eq(wallets.userId, user.id))
+          .where(and(eq(wallets.userId, user.id), gte(wallets.balance, plan.cost)))
           .returning({ balance: wallets.balance })
+
+        if (!updated) {
+          const need = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(plan.cost)
+          return {
+            ok: false as const,
+            error: `Saldo tidak mencukupi (butuh ${need}). Silakan deposit Rupiah di menu Dompet.`,
+          }
+        }
 
         const labelType = entityType === 'page' ? 'Halaman' : 'Grup'
         await tx.insert(walletTransactions).values({
@@ -448,7 +498,7 @@ export async function promoteEntity(input: {
           destination: entityTitle,
           note: `Iklan ${labelType} "${entityTitle}" (${plan.label})`,
         })
-        return { ok: true as const, newBalance: updated?.balance ?? Math.max(0, balance - plan.cost) }
+        return { ok: true as const, newBalance: updated.balance }
       }
 
       return { ok: true as const, newBalance: balance }

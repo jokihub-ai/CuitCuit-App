@@ -4,8 +4,12 @@ import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { conversations, messages } from '@/lib/db/schema'
 import { toggleMuteThread } from '@/app/actions/features'
+import { isTrustedAppOrigin } from '@/lib/auth-origin'
 
 export async function POST(request: NextRequest) {
+  if (!(await isTrustedAppOrigin(request))) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
   const session = await auth.api.getSession({ headers: request.headers })
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })

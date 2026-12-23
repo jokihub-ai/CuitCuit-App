@@ -49,6 +49,7 @@ export async function GET(request: NextRequest) {
     const headers = new Headers({
       'Content-Type': file.contentType,
       'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
       'Cache-Control': 'private, no-cache',
       ETag: result.blob.etag,
     })

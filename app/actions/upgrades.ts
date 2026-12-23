@@ -47,7 +47,7 @@ function sanitizeImageUrl(raw: string | undefined): string {
   if (val.startsWith('https://') || val.startsWith('http://')) {
     return val.slice(0, 2000)
   }
-  if (val.startsWith('data:image/')) {
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(val)) {
     if (val.length > 3_500_000) {
       throw new Error('Ukuran foto/banner maksimal 2 MB.')
     }
@@ -565,13 +565,29 @@ export async function updatePageSettings(input: {
   return { ok: true }
 }
 
+const pageViewCooldown = new Map<string, number>()
+const PAGE_VIEW_COOLDOWN_MS = 10 * 60 * 1000 // 10 menit per user per halaman
+
 export async function recordPageView(pageId: string) {
   try {
+    const cleanId = typeof pageId === 'string' ? pageId.trim() : ''
+    if (!cleanId || cleanId.length > 100) return
+    const session = await auth.api.getSession({ headers: await headers() })
+    const userId = session?.user?.id
+    if (!userId) return
+
+    const key = `${userId}:${cleanId}`
+    const now = Date.now()
+    const last = pageViewCooldown.get(key) ?? 0
+    if (now - last < PAGE_VIEW_COOLDOWN_MS) return
+    if (pageViewCooldown.size > 5000) pageViewCooldown.clear()
+    pageViewCooldown.set(key, now)
+
     await ensureFeatureTables()
     await db
       .update(communityPages)
       .set({ viewCount: sql`${communityPages.viewCount} + 1` })
-      .where(eq(communityPages.id, pageId))
+      .where(eq(communityPages.id, cleanId))
   } catch {
     // Non-critical metric
   }

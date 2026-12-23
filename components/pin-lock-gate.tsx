@@ -52,7 +52,11 @@ export function PinLockGate() {
         const alreadyVerified = window.sessionStorage.getItem(verifiedKey(status.userId)) === '1'
         setLocked(!alreadyVerified)
       } catch {
-        // Biarkan terbuka bila gagal memuat status agar pengguna tidak terkunci akibat error jaringan
+        // Fail-closed: jangan diam-diam membuka kunci bila verifikasi status keamanan gagal
+        if (active) {
+          setError('Gagal memuat status keamanan. Periksa koneksi lalu coba lagi.')
+          setLocked(true)
+        }
       }
     })()
     return () => {

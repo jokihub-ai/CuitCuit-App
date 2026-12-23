@@ -2,7 +2,7 @@
 
 import crypto from 'node:crypto'
 import { headers } from 'next/headers'
-import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db, pool } from '@/lib/db'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
@@ -732,7 +732,7 @@ export async function requestWithdraw(input: {
   pin?: string
 }) {
   const user = await requireUser()
-  const { assertWithdrawPinIfRequired } = await import('@/app/actions/security')
+  const { assertWithdrawPinIfRequired } = await import('@/lib/security-pin')
   await assertWithdrawPinIfRequired(user.id, input.pin)
   const amount = Math.floor(Number(input.amount))
   if (!Number.isFinite(amount) || amount < 10000) {
@@ -757,14 +757,14 @@ export async function requestWithdraw(input: {
 
   await db.transaction(async (tx) => {
     await tx.insert(wallets).values({ userId: user.id, balance: 0, coinBalance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
-    const [wallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
-    if (!wallet || wallet.balance < amount) {
-      throw new Error('Saldo tidak mencukupi untuk penarikan.')
-    }
-    await tx
+    const [debited] = await tx
       .update(wallets)
       .set({ balance: sql`${wallets.balance} - ${amount}`, updatedAt: new Date() })
-      .where(eq(wallets.userId, user.id))
+      .where(and(eq(wallets.userId, user.id), gte(wallets.balance, amount)))
+      .returning({ balance: wallets.balance })
+    if (!debited) {
+      throw new Error('Saldo tidak mencukupi untuk penarikan.')
+    }
 
     await tx.insert(walletTransactions).values({
       id: makeId('wd'),
@@ -806,15 +806,14 @@ export async function sendTransferOrGift(input: {
     await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
     await tx.insert(wallets).values({ userId: recipient.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
 
-    const [senderWallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
-    if (!senderWallet || senderWallet.coinBalance < amount) {
-      throw new Error('Saldo tidak mencukupi.')
-    }
-
-    await tx
+    const [debited] = await tx
       .update(wallets)
       .set({ coinBalance: sql`${wallets.coinBalance} - ${amount}`, updatedAt: new Date() })
-      .where(eq(wallets.userId, user.id))
+      .where(and(eq(wallets.userId, user.id), gte(wallets.coinBalance, amount)))
+      .returning({ coinBalance: wallets.coinBalance })
+    if (!debited) {
+      throw new Error('Saldo tidak mencukupi.')
+    }
 
     await tx
       .update(wallets)
@@ -930,33 +929,33 @@ export async function getAdminOverview() {
 export async function reviewWalletTransaction(txId: string, decision: 'approve' | 'reject') {
   await requireAdmin()
   await db.transaction(async (tx) => {
-    const [row] = await tx.select().from(walletTransactions).where(eq(walletTransactions.id, txId))
+    const [row] = await tx
+      .select()
+      .from(walletTransactions)
+      .where(eq(walletTransactions.id, txId))
+      .for('update')
     if (!row || row.status !== 'pending') throw new Error('Transaksi sudah diproses.')
 
-    if (decision === 'approve') {
-      if (row.type === 'deposit') {
-        await tx.insert(wallets).values({ userId: row.userId, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
-        await tx
-          .update(wallets)
-          .set({ balance: sql`${wallets.balance} + ${row.amount}`, updatedAt: new Date() })
-          .where(eq(wallets.userId, row.userId))
-      }
+    const nextStatus = decision === 'approve' ? 'completed' : 'rejected'
+    const [updated] = await tx
+      .update(walletTransactions)
+      .set({ status: nextStatus })
+      .where(and(eq(walletTransactions.id, txId), eq(walletTransactions.status, 'pending')))
+      .returning({ id: walletTransactions.id })
+    if (!updated) throw new Error('Transaksi sudah diproses.')
+
+    if (decision === 'approve' && row.type === 'deposit') {
+      await tx.insert(wallets).values({ userId: row.userId, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
       await tx
-        .update(walletTransactions)
-        .set({ status: 'completed' })
-        .where(eq(walletTransactions.id, txId))
-    } else {
-      if (row.type === 'withdraw') {
-        const refund = Math.abs(row.amount)
-        await tx
-          .update(wallets)
-          .set({ balance: sql`${wallets.balance} + ${refund}`, updatedAt: new Date() })
-          .where(eq(wallets.userId, row.userId))
-      }
+        .update(wallets)
+        .set({ balance: sql`${wallets.balance} + ${Math.abs(row.amount)}`, updatedAt: new Date() })
+        .where(eq(wallets.userId, row.userId))
+    } else if (decision === 'reject' && row.type === 'withdraw') {
+      const refund = Math.abs(row.amount)
       await tx
-        .update(walletTransactions)
-        .set({ status: 'rejected' })
-        .where(eq(walletTransactions.id, txId))
+        .update(wallets)
+        .set({ balance: sql`${wallets.balance} + ${refund}`, updatedAt: new Date() })
+        .where(eq(wallets.userId, row.userId))
     }
   })
   return { ok: true }
@@ -1222,10 +1221,15 @@ export async function createTextAd(input: {
         throw new Error(`Saldo Rupiah tidak mencukupi untuk paket ${durationDays} hari (biaya ${formatted}). Silakan deposit di menu Dompet terlebih dahulu.`)
       }
 
-      await tx
+      const [debited] = await tx
         .update(wallets)
         .set({ balance: sql`${wallets.balance} - ${chargedCost}`, updatedAt: new Date() })
-        .where(eq(wallets.userId, user.id))
+        .where(and(eq(wallets.userId, user.id), gte(wallets.balance, chargedCost)))
+        .returning({ balance: wallets.balance })
+      if (!debited) {
+        const formatted = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(chargedCost)
+        throw new Error(`Saldo Rupiah tidak mencukupi untuk paket ${durationDays} hari (biaya ${formatted}). Silakan deposit di menu Dompet terlebih dahulu.`)
+      }
 
       await tx.insert(walletTransactions).values({
         id: makeId('adpay'),
@@ -1259,7 +1263,7 @@ export async function createTextAd(input: {
 export async function reviewTextAd(adId: string, decision: 'approve' | 'reject') {
   await requireAdmin()
   await db.transaction(async (tx) => {
-    const [ad] = await tx.select().from(textAds).where(eq(textAds.id, adId))
+    const [ad] = await tx.select().from(textAds).where(eq(textAds.id, adId)).for('update')
     if (!ad) throw new Error('Iklan tidak ditemukan.')
     if (ad.status !== 'pending') throw new Error('Iklan sudah diproses sebelumnya.')
 
@@ -1267,12 +1271,19 @@ export async function reviewTextAd(adId: string, decision: 'approve' | 'reject')
       const now = new Date()
       const durationMs = Math.max(1, ad.durationDays || 1) * 24 * 60 * 60 * 1000
       const expiresAt = new Date(now.getTime() + durationMs)
-      await tx
+      const [upd] = await tx
         .update(textAds)
         .set({ status: 'active', approvedAt: now, expiresAt })
-        .where(eq(textAds.id, adId))
+        .where(and(eq(textAds.id, adId), eq(textAds.status, 'pending')))
+        .returning({ id: textAds.id })
+      if (!upd) throw new Error('Iklan sudah diproses sebelumnya.')
     } else {
-      await tx.update(textAds).set({ status: 'rejected' }).where(eq(textAds.id, adId))
+      const [upd] = await tx
+        .update(textAds)
+        .set({ status: 'rejected' })
+        .where(and(eq(textAds.id, adId), eq(textAds.status, 'pending')))
+        .returning({ id: textAds.id })
+      if (!upd) throw new Error('Iklan sudah diproses sebelumnya.')
       if (ad.cost > 0) {
         await tx.insert(wallets).values({ userId: ad.ownerId, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
         await tx
@@ -1370,7 +1381,7 @@ export async function deleteTextAd(adId: string) {
   const isAdmin = admins.includes(user.email.toLowerCase())
 
   await db.transaction(async (tx) => {
-    const [ad] = await tx.select().from(textAds).where(eq(textAds.id, adId))
+    const [ad] = await tx.select().from(textAds).where(eq(textAds.id, adId)).for('update')
     if (!ad || (!isAdmin && ad.ownerId !== user.id)) return
 
     if (ad.status === 'pending' && ad.cost > 0) {
@@ -1504,15 +1515,14 @@ export async function sendGiftByUserId(input: {
       await tx.insert(wallets).values({ userId: user.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
       await tx.insert(wallets).values({ userId: recipient.id, balance: 0, lastLoginClaimDate: '' }).onConflictDoNothing()
 
-      const [senderWallet] = await tx.select().from(wallets).where(eq(wallets.userId, user.id))
-      if (!senderWallet || senderWallet.coinBalance < amount) {
-        return 'Saldo koin tidak mencukupi. Silakan top up koin di menu Dompet terlebih dahulu.'
-      }
-
-      await tx
+      const [debited] = await tx
         .update(wallets)
         .set({ coinBalance: sql`${wallets.coinBalance} - ${amount}`, updatedAt: new Date() })
-        .where(eq(wallets.userId, user.id))
+        .where(and(eq(wallets.userId, user.id), gte(wallets.coinBalance, amount)))
+        .returning({ coinBalance: wallets.coinBalance })
+      if (!debited) {
+        return 'Saldo koin tidak mencukupi. Silakan top up koin di menu Dompet terlebih dahulu.'
+      }
 
       await tx
         .update(wallets)

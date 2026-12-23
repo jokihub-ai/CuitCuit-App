@@ -225,9 +225,15 @@ export async function sendTransactionalEmail(
     }
   }
 
-  console.info(
-    `[mailer:fallback] Email gagal atau belum dikonfigurasi (lastError=${lastError || 'none'}).\nTo: ${input.to}\nSubject: ${input.subject}\nText:\n${input.text}`,
-  )
+  if (process.env.NODE_ENV === 'development') {
+    console.info(
+      `[mailer:fallback:dev] Email gagal atau belum dikonfigurasi (lastError=${lastError || 'none'}).\nTo: ${input.to}\nSubject: ${input.subject}\nText:\n${input.text}`,
+    )
+  } else {
+    console.warn(
+      `[mailer:fallback] Email gagal atau belum dikonfigurasi (lastError=${lastError || 'none'}).`,
+    )
+  }
   return { sent: false, provider: 'log', error: lastError || 'Provider email belum dikonfigurasi.' }
 }
 

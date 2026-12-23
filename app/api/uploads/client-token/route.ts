@@ -57,6 +57,11 @@ const ALLOWED_CONTENT_TYPES = [
   'application/octet-stream',
 ]
 
+const BLOCKED_EXTENSIONS = new Set([
+  'html', 'htm', 'xhtml', 'svg', 'svgz', 'js', 'mjs', 'cjs', 'php', 'phtml',
+  'asp', 'aspx', 'jsp', 'exe', 'bat', 'cmd', 'sh', 'ps1', 'dll', 'msi', 'jar',
+])
+
 function safeFilename(value: string) {
   return value.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100).replace(/^\.+/, '') || 'file'
 }
@@ -107,8 +112,12 @@ export async function POST(request: NextRequest) {
           ? pathname
           : `${expectedPrefix}${randomUUID()}-${cleanedName}`
 
-        if (!pathname.startsWith(expectedPrefix)) {
+        if (!pathname.startsWith(expectedPrefix) || pathname.includes('..')) {
           throw new Error('Pathname tidak valid.')
+        }
+        const ext = cleanedName.includes('.') ? cleanedName.split('.').pop()?.toLowerCase() ?? '' : ''
+        if (ext && BLOCKED_EXTENSIONS.has(ext)) {
+          throw new Error('Ekstensi file ini tidak diizinkan demi keamanan.')
         }
         return {
           allowedContentTypes: ALLOWED_CONTENT_TYPES,

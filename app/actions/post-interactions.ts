@@ -82,6 +82,10 @@ async function requireUser() {
 }
 
 export async function getEligibleFriendAndContactIds(userId: string): Promise<Set<string>> {
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session?.user?.id || session.user.id !== userId) {
+    return new Set<string>()
+  }
   const ids = new Set<string>([userId])
   try {
     const [convRes, savedRes, savedMeRes] = await Promise.all([
@@ -122,6 +126,8 @@ export async function getEligibleFriendAndContactIds(userId: string): Promise<Se
 }
 
 export async function canUserInteractWithPost(userId: string, postId: string): Promise<boolean> {
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session?.user?.id || session.user.id !== userId) return false
   const postRes = await pool.query<{ authorId: string; pageId: string | null }>(
     `SELECT "authorId", "pageId" FROM "posts" WHERE "id" = $1 LIMIT 1`,
     [postId],
@@ -167,6 +173,8 @@ export async function loadPostInteractions(
 ): Promise<PostInteractionMap> {
   const map: PostInteractionMap = {}
   if (postIds.length === 0) return map
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session?.user?.id || session.user.id !== currentUserId) return map
   await ensurePostInteractionTables()
 
   for (const id of postIds) {
@@ -350,10 +358,12 @@ export type PostCommentItem = {
 }
 
 export async function getPostComments(postId: string): Promise<PostCommentItem[]> {
-  await requireUser()
+  const user = await requireUser()
   await ensurePostInteractionTables()
   const cleanPostId = typeof postId === 'string' ? postId.trim() : ''
   if (!cleanPostId) return []
+  const allowed = await canUserInteractWithPost(user.id, cleanPostId)
+  if (!allowed) return []
   const res = await pool.query<{
     id: string
     postId: string
@@ -392,6 +402,10 @@ export async function addPostComment(
   const cleanBody = typeof body === 'string' ? body.trim().slice(0, 1000) : ''
   if (!cleanPostId || !cleanBody) {
     return { ok: false, error: 'Komentar tidak boleh kosong.' }
+  }
+  const allowed = await canUserInteractWithPost(user.id, cleanPostId)
+  if (!allowed) {
+    return { ok: false, error: 'Anda tidak memiliki akses untuk mengomentari postingan ini.' }
   }
   try {
     const id = `pcmt_${crypto.randomBytes(8).toString('hex')}`

@@ -56,7 +56,7 @@ const envOriginCandidates = [
     : []),
 ]
 
-const trustedOriginsSet = new Set<string>(['https://*.vercel.app'])
+const trustedOriginsSet = new Set<string>()
 for (const raw of envOriginCandidates) {
   const normalized = normalizeOrigin(raw)
   if (!normalized) continue
