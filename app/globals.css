@@ -5356,7 +5356,6 @@ body:has(.hc-modal-backdrop) {
     animation: none !important;
   }
 }
-<<<<<<< HEAD
 
 /* ============================================================================
    Incoming Call Pill Slider (Centered Thumb: Swipe Left Reject, Right Answer)
@@ -5551,5 +5550,3 @@ body:has(.hc-modal-backdrop) {
     animation: none !important;
   }
 }
-=======
->>>>>>> 7b653967b24f6e237a2144504ebf6d90e902cfc4
