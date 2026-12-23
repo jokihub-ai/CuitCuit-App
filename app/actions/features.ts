@@ -89,6 +89,103 @@ export type ContactItem = {
   email: string
   matchedUserId: string | null
   matchedUserName: string | null
+  matchedUserImage: string | null
+}
+
+function buildPhoneCandidates(raw: string): string[] {
+  const cleaned = raw.replace(/[^\d+]/g, '').slice(0, 30)
+  const digitsOnly = cleaned.replace(/\D/g, '')
+  if (digitsOnly.length < 6) return []
+
+  const candidates = new Set<string>([cleaned, digitsOnly])
+  if (cleaned.startsWith('+62')) {
+    const rest = cleaned.slice(3)
+    if (rest) {
+      candidates.add(`0${rest}`)
+      candidates.add(`62${rest}`)
+    }
+  } else if (cleaned.startsWith('62')) {
+    const rest = cleaned.slice(2)
+    if (rest) {
+      candidates.add(`0${rest}`)
+      candidates.add(`+62${rest}`)
+    }
+  } else if (cleaned.startsWith('0')) {
+    const rest = cleaned.slice(1)
+    if (rest) {
+      candidates.add(`62${rest}`)
+      candidates.add(`+62${rest}`)
+    }
+  }
+
+  return Array.from(candidates).filter(Boolean)
+}
+
+function canonicalPhoneKey(raw: string): string {
+  const digits = raw.replace(/\D/g, '')
+  if (!digits) return ''
+  if (digits.startsWith('62')) return `0${digits.slice(2)}`
+  return digits
+}
+
+async function resolveMatchedUsers(
+  currentUserId: string,
+  entries: Array<{ phone: string; email: string }>,
+): Promise<{ matchedByEmail: Map<string, string>; matchedByPhone: Map<string, string> }> {
+  const emailSet = new Set<string>()
+  const phoneCandidatesSet = new Set<string>()
+
+  for (const e of entries) {
+    if (e.email) emailSet.add(e.email.trim().toLowerCase())
+    if (e.phone) {
+      for (const c of buildPhoneCandidates(e.phone)) phoneCandidatesSet.add(c)
+    }
+  }
+
+  const matchedByEmail = new Map<string, string>()
+  const emails = Array.from(emailSet)
+  if (emails.length > 0) {
+    const found = await db
+      .select({ id: users.id, email: users.email })
+      .from(users)
+      .where(inArray(sql`lower(${users.email})`, emails))
+    for (const u of found) {
+      if (u.id !== currentUserId) matchedByEmail.set(u.email.toLowerCase(), u.id)
+    }
+  }
+
+  const matchedByPhone = new Map<string, string>()
+  const phoneCandidates = Array.from(phoneCandidatesSet)
+  if (phoneCandidates.length > 0) {
+    const foundSettings = await db
+      .select({ userId: userSettings.userId, phone: userSettings.phone })
+      .from(userSettings)
+      .where(inArray(userSettings.phone, phoneCandidates))
+    for (const s of foundSettings) {
+      if (s.userId !== currentUserId && s.phone) {
+        for (const variant of buildPhoneCandidates(s.phone)) {
+          matchedByPhone.set(variant, s.userId)
+        }
+        const canon = canonicalPhoneKey(s.phone)
+        if (canon) matchedByPhone.set(canon, s.userId)
+      }
+    }
+  }
+
+  return { matchedByEmail, matchedByPhone }
+}
+
+function findPhoneMatch(phone: string, matchedByPhone: Map<string, string>): string | undefined {
+  if (!phone) return undefined
+  const direct = matchedByPhone.get(phone)
+  if (direct) return direct
+  const canon = canonicalPhoneKey(phone)
+  if (canon && matchedByPhone.has(canon)) return matchedByPhone.get(canon)
+  for (const variant of buildPhoneCandidates(phone)) {
+    const hit = matchedByPhone.get(variant)
+    if (hit) return hit
+  }
+  return undefined
 }
 
 export async function getContacts(): Promise<ContactItem[]> {
@@ -100,20 +197,51 @@ export async function getContacts(): Promise<ContactItem[]> {
     .orderBy(desc(userContacts.createdAt))
     .limit(500)
 
-  const matchedIds = rows.map((r) => r.matchedUserId).filter((v): v is string => Boolean(v))
-  const matchedUsers = matchedIds.length
-    ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, matchedIds))
-    : []
-  const userMap = new Map(matchedUsers.map((u) => [u.id, u.name]))
+  // Re-match kontak yang sebelumnya belum terdaftar (bila pengguna baru saja mendaftar)
+  const unmatched = rows.filter((r) => !r.matchedUserId && (r.phone || r.email))
+  if (unmatched.length > 0) {
+    const { matchedByEmail, matchedByPhone } = await resolveMatchedUsers(
+      user.id,
+      unmatched.map((r) => ({ phone: r.phone, email: r.email })),
+    )
+    for (const row of unmatched) {
+      const hit =
+        (row.email ? matchedByEmail.get(row.email.toLowerCase()) : undefined) ??
+        findPhoneMatch(row.phone, matchedByPhone) ??
+        null
+      if (hit) {
+        row.matchedUserId = hit
+        await db
+          .update(userContacts)
+          .set({ matchedUserId: hit })
+          .where(and(eq(userContacts.id, row.id), eq(userContacts.ownerId, user.id)))
+      }
+    }
+  }
 
-  return rows.map((r) => ({
-    id: r.id,
-    displayName: r.displayName,
-    phone: r.phone,
-    email: r.email,
-    matchedUserId: r.matchedUserId,
-    matchedUserName: r.matchedUserId ? (userMap.get(r.matchedUserId) ?? null) : null,
-  }))
+  const matchedIds = Array.from(
+    new Set(rows.map((r) => r.matchedUserId).filter((v): v is string => Boolean(v))),
+  )
+  const matchedUsers = matchedIds.length
+    ? await db
+        .select({ id: users.id, name: users.name, image: users.image })
+        .from(users)
+        .where(inArray(users.id, matchedIds))
+    : []
+  const userMap = new Map(matchedUsers.map((u) => [u.id, { name: u.name, image: u.image ?? null }]))
+
+  return rows.map((r) => {
+    const matchedUser = r.matchedUserId ? userMap.get(r.matchedUserId) : undefined
+    return {
+      id: r.id,
+      displayName: r.displayName,
+      phone: r.phone,
+      email: r.email,
+      matchedUserId: r.matchedUserId,
+      matchedUserName: matchedUser?.name ?? null,
+      matchedUserImage: matchedUser?.image ?? null,
+    }
+  })
 }
 
 export async function syncContacts(
@@ -123,7 +251,7 @@ export async function syncContacts(
   if (!Array.isArray(entries) || entries.length === 0) return { added: 0, matched: 0 }
 
   const clean = entries
-    .slice(0, 200)
+    .slice(0, 500)
     .map((e) => ({
       name: (e.name ?? '').trim().slice(0, 120),
       phone: (e.phone ?? '').replace(/[^\d+]/g, '').slice(0, 30),
@@ -131,28 +259,29 @@ export async function syncContacts(
     }))
     .filter((e) => e.name || e.phone || e.email)
 
-  const emails = clean.map((e) => e.email).filter(Boolean)
-  const phones = clean.map((e) => e.phone).filter(Boolean)
+  const [{ matchedByEmail, matchedByPhone }, existingRows] = await Promise.all([
+    resolveMatchedUsers(user.id, clean),
+    db
+      .select({
+        id: userContacts.id,
+        phone: userContacts.phone,
+        email: userContacts.email,
+        displayName: userContacts.displayName,
+        matchedUserId: userContacts.matchedUserId,
+      })
+      .from(userContacts)
+      .where(eq(userContacts.ownerId, user.id)),
+  ])
 
-  const matchedByEmail = new Map<string, string>()
-  if (emails.length > 0) {
-    const found = await db
-      .select({ id: users.id, email: users.email })
-      .from(users)
-      .where(inArray(users.email, emails))
-    for (const u of found) {
-      if (u.id !== user.id) matchedByEmail.set(u.email.toLowerCase(), u.id)
+  const existingByPhone = new Map<string, (typeof existingRows)[number]>()
+  const existingByEmail = new Map<string, (typeof existingRows)[number]>()
+  for (const row of existingRows) {
+    if (row.phone) {
+      const key = canonicalPhoneKey(row.phone)
+      if (key) existingByPhone.set(key, row)
     }
-  }
-
-  const matchedByPhone = new Map<string, string>()
-  if (phones.length > 0) {
-    const foundSettings = await db
-      .select({ userId: userSettings.userId, phone: userSettings.phone })
-      .from(userSettings)
-      .where(inArray(userSettings.phone, phones))
-    for (const s of foundSettings) {
-      if (s.userId !== user.id && s.phone) matchedByPhone.set(s.phone, s.userId)
+    if (row.email) {
+      existingByEmail.set(row.email.toLowerCase(), row)
     }
   }
 
@@ -162,19 +291,39 @@ export async function syncContacts(
   for (const item of clean) {
     const matchedUserId =
       (item.email ? matchedByEmail.get(item.email) : undefined) ??
-      (item.phone ? matchedByPhone.get(item.phone) : undefined) ??
+      findPhoneMatch(item.phone, matchedByPhone) ??
       null
 
     if (matchedUserId) matched += 1
 
-    await db.insert(userContacts).values({
+    const phoneKey = canonicalPhoneKey(item.phone)
+    const existing =
+      (phoneKey ? existingByPhone.get(phoneKey) : undefined) ??
+      (item.email ? existingByEmail.get(item.email) : undefined)
+
+    if (existing) {
+      const nextName = item.name || existing.displayName || item.email || item.phone
+      const nextMatched = matchedUserId ?? existing.matchedUserId
+      if (nextName !== existing.displayName || nextMatched !== existing.matchedUserId) {
+        await db
+          .update(userContacts)
+          .set({ displayName: nextName, matchedUserId: nextMatched })
+          .where(and(eq(userContacts.id, existing.id), eq(userContacts.ownerId, user.id)))
+      }
+      continue
+    }
+
+    const newRow = {
       id: makeId('cnt'),
       ownerId: user.id,
       displayName: item.name || item.email || item.phone,
       phone: item.phone,
       email: item.email,
       matchedUserId,
-    })
+    }
+    await db.insert(userContacts).values(newRow)
+    if (phoneKey) existingByPhone.set(phoneKey, newRow)
+    if (item.email) existingByEmail.set(item.email, newRow)
     added += 1
   }
 

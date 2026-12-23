@@ -4,7 +4,7 @@ import { type FormEvent, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Check, ContactRound, MessageCircle, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing,
-  Search, Smartphone, Trash2, UserPlus, Users, Video, X,
+  Search, Smartphone, Trash2, User, UserPlus, Users, Video, X,
 } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import { useActiveCall } from '@/components/active-call-provider'
@@ -207,11 +207,22 @@ export function CallsHub({
     setBusy(true)
     try {
       const picked = await nav.contacts.select(['name', 'tel', 'email'], { multiple: true })
-      const entries = picked.map((c) => ({
-        name: c.name?.[0] ?? '',
-        phone: c.tel?.[0] ?? '',
-        email: c.email?.[0] ?? '',
-      }))
+      const entries = picked.flatMap((c) => {
+        const displayName = c.name?.[0] ?? ''
+        const tels = (c.tel ?? []).filter(Boolean)
+        const emails = (c.email ?? []).filter(Boolean)
+        if (tels.length === 0 && emails.length === 0) {
+          return displayName ? [{ name: displayName, phone: '', email: '' }] : []
+        }
+        if (tels.length > 0) {
+          return tels.map((tel, idx) => ({
+            name: displayName,
+            phone: tel,
+            email: idx === 0 ? (emails[0] ?? '') : '',
+          }))
+        }
+        return emails.map((em) => ({ name: displayName, phone: '', email: em }))
+      })
       const res = await syncContacts(entries)
       await refreshContacts()
       setStatus(`Berhasil menyinkronkan ${res.added} kontak (${res.matched} terhubung ke akun Cuit Cuit).`)
@@ -430,10 +441,26 @@ export function CallsHub({
                               title="Lihat profil publik"
                               style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex', flexShrink: 0 }}
                             >
-                              <span className="avatar avatar-small">{initials(c.displayName)}</span>
+                              <span className="avatar avatar-small" style={{ overflow: 'hidden' }}>
+                                {c.matchedUserImage ? (
+                                  <img
+                                    src={c.matchedUserImage}
+                                    alt={c.displayName}
+                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                  />
+                                ) : (
+                                  initials(c.matchedUserName || c.displayName)
+                                )}
+                              </span>
                             </button>
                           ) : (
-                            <span className="avatar avatar-small">{initials(c.displayName)}</span>
+                            <span
+                              className="avatar avatar-small"
+                              style={{ background: '#e5e7eb', color: '#6b7280' }}
+                              aria-hidden="true"
+                            >
+                              <User size={18} />
+                            </span>
                           )}
                           <div className="call-history-copy">
                             <strong>{c.displayName}</strong>
@@ -485,13 +512,13 @@ export function CallsHub({
                             </>
                           ) : c.phone ? (
                             <a
-                              className="hc-btn-small"
                               href={`sms:${encodeURIComponent(c.phone)}?body=${encodeURIComponent(`Halo ${c.displayName}, yuk gabung ngobrol bareng saya di Cuit Cuit!`)}`}
+                              style={{ color: '#0b8473', fontWeight: 650, fontSize: 13, textDecoration: 'none', padding: '6px 8px' }}
                             >
                               Undang
                             </a>
                           ) : (
-                            <span className="hc-pill">Belum terdaftar</span>
+                            <span style={{ color: '#0b8473', fontWeight: 650, fontSize: 13, padding: '6px 8px' }}>Undang</span>
                           )}
                           <button
                             className="hc-icon-danger"

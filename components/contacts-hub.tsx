@@ -2,7 +2,7 @@
 
 import { type FormEvent, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ContactRound, MessageCircle, Smartphone, Trash2, UserPlus } from 'lucide-react'
+import { ContactRound, MessageCircle, Smartphone, Trash2, User, UserPlus } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import { deleteContact, getContacts, syncContacts, type ContactItem } from '@/app/actions/features'
 import { startConversation } from '@/app/actions/chat'
@@ -37,11 +37,22 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
     setBusy(true)
     try {
       const picked = await nav.contacts.select(['name', 'tel', 'email'], { multiple: true })
-      const entries = picked.map((c) => ({
-        name: c.name?.[0] ?? '',
-        phone: c.tel?.[0] ?? '',
-        email: c.email?.[0] ?? '',
-      }))
+      const entries = picked.flatMap((c) => {
+        const displayName = c.name?.[0] ?? ''
+        const tels = (c.tel ?? []).filter(Boolean)
+        const emails = (c.email ?? []).filter(Boolean)
+        if (tels.length === 0 && emails.length === 0) {
+          return displayName ? [{ name: displayName, phone: '', email: '' }] : []
+        }
+        if (tels.length > 0) {
+          return tels.map((tel, idx) => ({
+            name: displayName,
+            phone: tel,
+            email: idx === 0 ? (emails[0] ?? '') : '',
+          }))
+        }
+        return emails.map((em) => ({ name: displayName, phone: '', email: em }))
+      })
       const res = await syncContacts(entries)
       await refresh()
       setStatus(`Berhasil menyinkronkan ${res.added} kontak (${res.matched} terhubung ke akun Cuit Cuit).`)
@@ -115,10 +126,36 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
             <ul className="hc-list">
               {contacts.map((c) => (
                 <li key={c.id} className="hc-list-row">
-                  <div>
-                    <strong>{c.displayName}</strong>
-                    <div className="hc-muted">
-                      {[c.phone, c.email].filter(Boolean).join(' · ') || 'Tanpa nomor/email'}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                    {c.matchedUserId ? (
+                      <span
+                        className="avatar avatar-small"
+                        style={{ overflow: 'hidden', flexShrink: 0 }}
+                      >
+                        {c.matchedUserImage ? (
+                          <img
+                            src={c.matchedUserImage}
+                            alt={c.displayName}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                        ) : (
+                          (c.matchedUserName || c.displayName || 'U').trim().slice(0, 2).toUpperCase()
+                        )}
+                      </span>
+                    ) : (
+                      <span
+                        className="avatar avatar-small"
+                        style={{ background: '#e5e7eb', color: '#6b7280', flexShrink: 0 }}
+                        aria-hidden="true"
+                      >
+                        <User size={18} />
+                      </span>
+                    )}
+                    <div style={{ minWidth: 0 }}>
+                      <strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.displayName}</strong>
+                      <div className="hc-muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {[c.phone, c.email].filter(Boolean).join(' · ') || 'Tanpa nomor/email'}
+                      </div>
                     </div>
                   </div>
                   <div className="hc-row-actions">
@@ -127,11 +164,14 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
                         <MessageCircle size={14} /> Chat
                       </button>
                     ) : c.phone ? (
-                      <a className="hc-btn-small" href={`sms:${encodeURIComponent(c.phone)}?body=${encodeURIComponent(`Halo ${c.displayName}, yuk gabung ngobrol bareng saya di Cuit Cuit!`)}`}>
-                        Undang Teman
+                      <a
+                        href={`sms:${encodeURIComponent(c.phone)}?body=${encodeURIComponent(`Halo ${c.displayName}, yuk gabung ngobrol bareng saya di Cuit Cuit!`)}`}
+                        style={{ color: '#0b8473', fontWeight: 650, fontSize: 13, textDecoration: 'none', padding: '6px 8px' }}
+                      >
+                        Undang
                       </a>
                     ) : (
-                      <span className="hc-pill">Belum terdaftar</span>
+                      <span style={{ color: '#0b8473', fontWeight: 650, fontSize: 13, padding: '6px 8px' }}>Undang</span>
                     )}
                     <button className="hc-icon-danger" type="button" onClick={() => void handleDelete(c.id)} aria-label="Hapus kontak">
                       <Trash2 size={15} />
