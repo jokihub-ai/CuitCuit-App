@@ -5576,3 +5576,28 @@ body:has(.hc-modal-backdrop) {
     animation: none !important;
   }
 }
+
+/* ============================================================================
+   Fix: Chat Header 3-Dot Dropdown Always Above Ad Banner & Message Area
+   ============================================================================ */
+.chat-header,
+.chat-panel > .chat-header {
+  position: relative;
+  z-index: 40 !important;
+  overflow: visible !important;
+}
+
+.chat-header-actions {
+  position: relative;
+  z-index: 45;
+}
+
+.chat-header-more-menu {
+  z-index: 120 !important;
+}
+
+.hc-ad-banner,
+.chat-panel > .hc-ad-banner {
+  position: relative;
+  z-index: 1 !important;
+}
