@@ -1,9 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Phone, PhoneOff, Video } from 'lucide-react'
 import { useActiveCall } from '@/components/active-call-provider'
-import { SwipeUpButton } from '@/components/swipe-up-button'
+import { SwipeCallSlider } from '@/components/swipe-call-slider'
 import { showSystemNotification, startRingtone, stopRingtone, unlockAudioAlerts } from '@/lib/sound-alerts'
 import {
   getIncomingCall,
@@ -150,26 +149,11 @@ export function IncomingCallListener() {
           </div>
         </div>
         <div className="hc-wa-call-bottom">
-          <div className="hc-incoming-actions hc-wa-incoming-actions">
-            <SwipeUpButton
-              label="Geser tolak"
-              ariaLabel="Tolak panggilan"
-              variant="hangup"
-              size="lg"
-              hintText="Geser ke atas untuk menolak"
-              icon={<PhoneOff size={24} />}
-              onTrigger={() => void handleReject()}
-            />
-            <SwipeUpButton
-              label="Geser angkat"
-              ariaLabel="Terima panggilan"
-              variant="answer"
-              size="lg"
-              hintText="Geser ke atas untuk mengangkat"
-              icon={incoming.callType === 'video' ? <Video size={24} /> : <Phone size={24} />}
-              onTrigger={handleAccept}
-            />
-          </div>
+          <SwipeCallSlider
+            callType={incoming.callType}
+            onAccept={handleAccept}
+            onReject={() => void handleReject()}
+          />
         </div>
       </div>
     </div>

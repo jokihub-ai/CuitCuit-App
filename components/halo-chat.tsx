@@ -821,7 +821,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
               <button type="button" className="icon-button" aria-label="Panggilan suara" title="Panggilan suara" onClick={() => { if (activeChat) startSingleCall({ peerId: activeChat.peerId, peerName: activeChat.peerName, conversationId: activeChat.id, callType: 'voice' }) }}><Phone size={18} /></button>
               <button type="button" className="icon-button" aria-label="Panggilan video" title="Panggilan video" onClick={() => { if (activeChat) startSingleCall({ peerId: activeChat.peerId, peerName: activeChat.peerName, conversationId: activeChat.id, callType: 'video' }) }}><Video size={18} /></button>
               <button className="icon-button" aria-label={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} title={activeMuted ? 'Aktifkan notifikasi' : 'Mode silent'} onClick={async () => { const res = await toggleMuteThread('conversation', activeChat.id); await mutateMuted(); setNotice(res.muted ? 'Percakapan disenyapkan.' : 'Notifikasi percakapan diaktifkan.') }}>{activeMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
-              <button type="button" className="icon-button" onClick={() => setShowGiftModal(true)} aria-label="Kirim gift" title="Kirim Gift"><Gift size={18} /></button>
+              <button type="button" className="icon-button gift-gold-btn" onClick={() => setShowGiftModal(true)} aria-label="Kirim gift" title="Kirim Gift"><Gift size={18} /></button>
               <button type="button" className="icon-button" onClick={() => void handleClearAllMessages()} aria-label="Hapus riwayat pesan (hanya untuk saya)" title="Hapus riwayat pesan (hanya untuk saya)"><Trash2 size={17} /></button>
             </div>
           </header>
@@ -846,7 +846,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                     {!mine && <button type="button" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, display: 'inline-flex', flexShrink: 0, alignSelf: 'flex-end' }} aria-label={`Lihat profil publik ${activeChat.peerName}`} title="Lihat profil publik"><Avatar name={activeChat.peerName} image={activeChat.peerImage} small /></button>}
                     <div
                       id={`msg-${message.id}`}
-                      className={`message-bubble ${mine ? 'bubble-mine' : 'bubble-theirs'} ${isActionOpen ? 'bubble-selected' : ''}`}
+                      className={`message-bubble ${mine ? 'bubble-mine' : 'bubble-theirs'} ${isActionOpen ? 'bubble-selected' : ''} ${(displayBody?.trim().startsWith('🎁') || /mengirim gift/i.test(displayBody || '')) ? 'message-bubble-gift' : ''}`}
                       onTouchStart={(e) => handleMessageTouchStart(message.id, e)}
                       onTouchEnd={handleMessageTouchEnd}
                       onTouchMove={clearLongPress}
@@ -1050,7 +1050,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
                 )}
               </div>
               <EmojiPickerButton onSelect={(emoji) => setDraft((value) => `${value}${emoji}`)} />
-              <button type="button" className="composer-tool" aria-label="Kirim Gift" title="Kirim Gift" onClick={() => setShowGiftModal(true)}><Gift size={19} /></button>
+              <button type="button" className="composer-tool gift-gold-btn" aria-label="Kirim Gift" title="Kirim Gift" onClick={() => setShowGiftModal(true)}><Gift size={19} /></button>
             </div>
             <textarea ref={composerInputRef} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKey} rows={1} maxLength={4000} style={composerHeight ? { height: composerHeight, maxHeight: '55vh' } : undefined} aria-label="Tulis pesan" placeholder={pendingFile ? `Tambah keterangan untuk ${pendingFile.name}…` : 'Tulis pesan…'} />
             <VoiceRecordButton

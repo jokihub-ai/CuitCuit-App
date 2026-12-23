@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import useSWR from 'swr'
 import {
-  ArrowLeft, Check, CheckCheck, Gift, Globe2, MessageCircle, Paperclip, Plus,
+  ArrowLeft, Check, CheckCheck, Gift, Globe2, MessageCircle, MoreVertical, Paperclip, Plus,
   Copy, Download, ExternalLink, Maximize2, Pencil, Phone, Pin, Reply, Trash2, Search, Send, Settings, Share2, UserPlus, Users, Video, Volume2, VolumeX, X,
 } from 'lucide-react'
 import {
@@ -75,6 +75,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
   const [profileUserId, setProfileUserId] = useState<string | null>(null)
   const [activeCall, setActiveCall] = useState<'voice' | 'video' | null>(null)
   const [showGiftModal, setShowGiftModal] = useState(false)
+  const [showHeaderMore, setShowHeaderMore] = useState(false)
   const [groupProfileId, setGroupProfileId] = useState<string | null>(null)
   const [replyTo, setReplyTo] = useState<GroupMessage | null>(null)
   const [actionMsgId, setActionMsgId] = useState<string | null>(null)
@@ -440,13 +441,13 @@ export function GroupsHub({ user, initialGroups }: Props) {
               <h2>{activeGroup.name}{activeGroupMuted && <VolumeX size={14} style={{ marginLeft: 6, verticalAlign: '-2px', opacity: .65 }} />}</h2>
               <span>{activeGroup.memberCount} anggota · {activeGroup.privacy === 'private' ? 'Privat' : 'Publik'} · {activeGroup.description || 'Ruang obrolan bersama'}</span>
             </button>
-            <div className="chat-header-actions">
-              <button type="button" className="icon-button" aria-label="Panggilan suara grup" title="Panggilan suara grup" onClick={async () => { setActiveCall('voice'); try { await sendGroupMessage(activeGroup.id, '📞 Memulai panggilan suara grup'); await mutateMessages() } catch {} }}><Phone size={18} /></button>
-              <button type="button" className="icon-button" aria-label="Panggilan video grup" title="Panggilan video grup" onClick={async () => { setActiveCall('video'); try { await sendGroupMessage(activeGroup.id, '🎥 Memulai panggilan video grup'); await mutateMessages() } catch {} }}><Video size={18} /></button>
+            <div className="chat-header-actions" style={{ position: 'relative' }}>
+              <button type="button" className="icon-button" aria-label="Panggilan suara grup" title="Panggilan suara grup" onClick={async () => { setShowHeaderMore(false); setActiveCall('voice'); try { await sendGroupMessage(activeGroup.id, '📞 Memulai panggilan suara grup'); await mutateMessages() } catch {} }}><Phone size={18} /></button>
+              <button type="button" className="icon-button" aria-label="Panggilan video grup" title="Panggilan video grup" onClick={async () => { setShowHeaderMore(false); setActiveCall('video'); try { await sendGroupMessage(activeGroup.id, '🎥 Memulai panggilan video grup'); await mutateMessages() } catch {} }}><Video size={18} /></button>
               {pinnedState.canPin && activeGroup && (
                 <button
                   type="button"
-                  className="icon-button"
+                  className="icon-button chat-action-desktop"
                   aria-label="Hapus riwayat pesan grup (hanya untuk saya)"
                   title="Hapus riwayat pesan grup (hanya untuk saya)"
                   onClick={async () => {
@@ -464,14 +465,75 @@ export function GroupsHub({ user, initialGroups }: Props) {
                   <Trash2 size={17} />
                 </button>
               )}
-              <button className="icon-button" aria-label="Bagikan link grup" title="Bagikan link grup" onClick={() => void handleShareGroup()}><Share2 size={18} /></button>
+              <button type="button" className="icon-button chat-action-desktop" aria-label="Bagikan link grup" title="Bagikan link grup" onClick={() => void handleShareGroup()}><Share2 size={18} /></button>
               {activeGroup.ownerId === user.id && (
                 <>
-                  <button className="icon-button" aria-label="Undang anggota" title="Undang anggota (email/HP)" onClick={() => setShowInvite((v) => !v)}><UserPlus size={18} /></button>
-                  <Link className="icon-button" href="/groups/manage" aria-label="Pengaturan grup" title="Pengaturan grup (logo, banner, dll)"><Settings size={18} /></Link>
+                  <button type="button" className="icon-button chat-action-desktop" aria-label="Undang anggota" title="Undang anggota (email/HP)" onClick={() => setShowInvite((v) => !v)}><UserPlus size={18} /></button>
+                  <Link className="icon-button chat-action-desktop" href="/groups/manage" aria-label="Pengaturan grup" title="Pengaturan grup (logo, banner, dll)"><Settings size={18} /></Link>
                 </>
               )}
-              <button className="icon-button" aria-label={activeGroupMuted ? 'Aktifkan notifikasi grup' : 'Mode silent grup'} title={activeGroupMuted ? 'Aktifkan notifikasi grup' : 'Mode silent grup'} onClick={async () => { const res = await toggleMuteThread('group', activeGroup.id); await mutateMutedGroups(); setNotice(res.muted ? 'Grup disenyapkan.' : 'Notifikasi grup diaktifkan.') }}>{activeGroupMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
+              <button type="button" className="icon-button chat-action-desktop" aria-label={activeGroupMuted ? 'Aktifkan notifikasi grup' : 'Mode silent grup'} title={activeGroupMuted ? 'Aktifkan notifikasi grup' : 'Mode silent grup'} onClick={async () => { const res = await toggleMuteThread('group', activeGroup.id); await mutateMutedGroups(); setNotice(res.muted ? 'Grup disenyapkan.' : 'Notifikasi grup diaktifkan.') }}>{activeGroupMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
+              <button
+                type="button"
+                className="icon-button chat-action-mobile-toggle"
+                aria-label="Menu opsi grup"
+                aria-expanded={showHeaderMore}
+                title="Opsi grup lainnya"
+                onClick={() => setShowHeaderMore((v) => !v)}
+              >
+                <MoreVertical size={18} />
+              </button>
+              {showHeaderMore && (
+                <div className="chat-header-more-menu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => { setShowHeaderMore(false); void handleShareGroup() }}>
+                    <Share2 size={16} /> <span>Bagikan grup</span>
+                  </button>
+                  {activeGroup.ownerId === user.id && (
+                    <>
+                      <button type="button" role="menuitem" onClick={() => { setShowHeaderMore(false); setShowInvite((v) => !v) }}>
+                        <UserPlus size={16} /> <span>Undang anggota</span>
+                      </button>
+                      <Link href="/groups/manage" role="menuitem" onClick={() => setShowHeaderMore(false)}>
+                        <Settings size={16} /> <span>Pengaturan grup</span>
+                      </Link>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={async () => {
+                      setShowHeaderMore(false)
+                      const res = await toggleMuteThread('group', activeGroup.id)
+                      await mutateMutedGroups()
+                      setNotice(res.muted ? 'Grup disenyapkan.' : 'Notifikasi grup diaktifkan.')
+                    }}
+                  >
+                    {activeGroupMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                    <span>{activeGroupMuted ? 'Aktifkan notifikasi' : 'Senyapkan grup'}</span>
+                  </button>
+                  {pinnedState.canPin && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="is-danger"
+                      onClick={async () => {
+                        setShowHeaderMore(false)
+                        if (!window.confirm(`Hapus semua riwayat pesan di grup ${activeGroup.name}?`)) return
+                        try {
+                          await clearGroupMessages(activeGroup.id)
+                          await setPinnedItem('group', activeGroup.id, null)
+                          await Promise.all([mutateMessages(), mutateGroups(), mutatePin()])
+                          setNotice('Semua riwayat pesan grup telah dihapus.')
+                        } catch (err) {
+                          setNotice(err instanceof Error ? err.message : 'Gagal menghapus riwayat pesan.')
+                        }
+                      }}
+                    >
+                      <Trash2 size={16} /> <span>Hapus riwayat</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </header>
           {showInvite && activeGroup.ownerId === user.id && (
@@ -570,7 +632,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
                     </button>
                   )}
                 </div>
-                <div id={`gmsg-${message.id}`} className={`message-bubble ${message.senderId === user.id ? 'bubble-mine' : 'bubble-theirs'}`} style={{ userSelect: 'none', WebkitUserSelect: 'none' }}>
+                <div id={`gmsg-${message.id}`} className={`message-bubble ${message.senderId === user.id ? 'bubble-mine' : 'bubble-theirs'} ${(message.body?.trim().startsWith('🎁') || /mengirim gift/i.test(message.body || '')) ? 'message-bubble-gift' : ''}`} style={{ userSelect: 'none', WebkitUserSelect: 'none' }}>
                   {message.replyTo && (
                     <button
                       type="button"
@@ -656,7 +718,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
             /><input ref={fileRef} className="file-input-hidden" type="file" accept={ATTACHMENT_ACCEPT} aria-label="Pilih lampiran" onChange={(event) => setPendingFile(event.target.files?.[0] ?? null)} /><div className="composer-tools">
               <button type="button" className="composer-tool" aria-label="Lampirkan file" onClick={() => fileRef.current?.click()}><Paperclip size={19} /></button>
               <EmojiPickerButton onSelect={(emoji) => setDraft((value) => `${value}${emoji}`)} />
-              <button type="button" className="composer-tool" aria-label="Kirim gift ke grup" title="Kirim gift ke grup (masuk ke admin grup)" onClick={() => setShowGiftModal(true)}><Gift size={19} /></button>
+              <button type="button" className="composer-tool gift-gold-btn" aria-label="Kirim gift ke grup" title="Kirim gift ke grup (masuk ke admin grup)" onClick={() => setShowGiftModal(true)}><Gift size={19} /></button>
             </div><textarea ref={composerRef} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleKey} rows={1} maxLength={4000} style={composerHeight ? { height: composerHeight, maxHeight: '55vh' } : undefined} aria-label="Tulis pesan grup" placeholder={pendingFile ? `Lampiran: ${pendingFile.name}` : 'Tulis pesan grup…'} /><VoiceRecordButton
               disabled={busy}
               onError={(m) => setNotice(m)}

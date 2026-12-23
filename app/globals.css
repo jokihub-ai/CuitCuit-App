@@ -5190,3 +5190,363 @@ body:has(.hc-modal-backdrop) {
   background: linear-gradient(135deg, #14b8a6 0%, #0f766e 100%);
   color: #fff;
 }
+
+/* ============================================================================
+   Mobile Group Chat Header Responsive Layout & Gift Shimmering Gold Bubble
+   ============================================================================ */
+.chat-action-mobile-toggle {
+  display: none;
+}
+
+.chat-header-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 196px;
+  background: var(--card, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 60;
+}
+
+.chat-header-more-menu button,
+.chat-header-more-menu a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--foreground, #0f172a);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.chat-header-more-menu button:hover,
+.chat-header-more-menu a:hover {
+  background: var(--accent, #f1f5f9);
+}
+
+.chat-header-more-menu .is-danger {
+  color: #b91c1c;
+}
+
+@media (max-width: 760px) {
+  .chat-action-desktop {
+    display: none !important;
+  }
+
+  .chat-action-mobile-toggle {
+    display: grid !important;
+  }
+
+  .chat-header {
+    gap: 8px;
+    min-height: calc(62px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 8px 0;
+  }
+
+  .chat-header .group-avatar,
+  .chat-header .avatar {
+    width: 36px !important;
+    height: 36px !important;
+    flex-shrink: 0;
+  }
+
+  .chat-contact {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    gap: 2px;
+  }
+
+  .chat-contact h2 {
+    font-size: 14px;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chat-contact span {
+    display: block !important;
+    max-width: 100%;
+    font-size: 11px;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chat-header-actions {
+    flex: 0 0 auto;
+    gap: 0;
+  }
+
+  .chat-header-actions .icon-button {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+  }
+}
+
+/* Gift Chat Bubble - Blinking / Shimmering Gold */
+@keyframes giftGoldBgShimmer {
+  0% {
+    background-position: 0% 50%;
+    box-shadow: 0 4px 16px rgba(245, 158, 11, 0.35), 0 0 0 1px rgba(251, 191, 36, 0.65);
+  }
+  50% {
+    background-position: 100% 50%;
+    box-shadow: 0 6px 24px rgba(250, 204, 21, 0.65), 0 0 14px rgba(253, 224, 71, 0.55), 0 0 0 1.5px #f59e0b;
+  }
+  100% {
+    background-position: 0% 50%;
+    box-shadow: 0 4px 16px rgba(245, 158, 11, 0.35), 0 0 0 1px rgba(251, 191, 36, 0.65);
+  }
+}
+
+@keyframes giftGoldTextSparkle {
+  0%, 100% {
+    color: #451a03;
+    text-shadow: 0 0 6px rgba(254, 240, 138, 0.7);
+  }
+  50% {
+    color: #78350f;
+    text-shadow: 0 0 10px rgba(255, 255, 255, 0.95), 0 0 18px rgba(250, 204, 21, 0.9);
+  }
+}
+
+.message-bubble.message-bubble-gift,
+.message-bubble.bubble-mine.message-bubble-gift,
+.message-bubble.bubble-theirs.message-bubble-gift {
+  background: linear-gradient(120deg, #b45309 0%, #f59e0b 22%, #fef08a 45%, #fde047 55%, #f59e0b 78%, #d97706 100%) !important;
+  background-size: 260% 260% !important;
+  border: 1.5px solid #fbbf24 !important;
+  animation: giftGoldBgShimmer 2.4s ease-in-out infinite !important;
+}
+
+.message-bubble.message-bubble-gift p,
+.message-bubble.bubble-mine.message-bubble-gift p,
+.message-bubble.bubble-theirs.message-bubble-gift p {
+  font-weight: 700 !important;
+  animation: giftGoldTextSparkle 1.8s ease-in-out infinite !important;
+}
+
+.message-bubble.message-bubble-gift .message-meta,
+.message-bubble.message-bubble-gift .message-meta time {
+  color: #451a03 !important;
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-bubble.message-bubble-gift,
+  .message-bubble.message-bubble-gift p {
+    animation: none !important;
+  }
+}
+
+/* ============================================================================
+   Incoming Call Pill Slider (Centered Thumb: Swipe Left Reject, Right Answer)
+   ============================================================================ */
+@keyframes hcSliderShimmerRight {
+  0% { background-position: -120% 0; }
+  100% { background-position: 220% 0; }
+}
+
+@keyframes hcSliderShimmerLeft {
+  0% { background-position: 220% 0; }
+  100% { background-position: -120% 0; }
+}
+
+@keyframes hcSliderChevronRight {
+  0%, 100% { transform: translateX(0); opacity: 0.45; }
+  50% { transform: translateX(4px); opacity: 1; }
+}
+
+@keyframes hcSliderChevronLeft {
+  0%, 100% { transform: translateX(0); opacity: 0.45; }
+  50% { transform: translateX(-4px); opacity: 1; }
+}
+
+.hc-call-slider-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hc-call-slider-track {
+  position: relative;
+  width: min(100%, 310px);
+  height: 64px;
+  border-radius: 999px;
+  padding: 5px;
+  background: linear-gradient(90deg, rgba(168, 85, 247, 0.56) 0%, rgba(192, 132, 252, 0.64) 50%, rgba(196, 132, 252, 0.56) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 12px 32px rgba(24, 10, 42, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.hc-call-slider-track.is-accepting {
+  background: linear-gradient(90deg, rgba(168, 85, 247, 0.45) 0%, rgba(34, 197, 94, 0.62) 100%);
+  border-color: rgba(134, 239, 172, 0.72);
+  box-shadow: 0 12px 34px rgba(22, 163, 74, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.hc-call-slider-track.is-rejecting {
+  background: linear-gradient(90deg, rgba(239, 68, 68, 0.62) 0%, rgba(168, 85, 247, 0.45) 100%);
+  border-color: rgba(252, 165, 165, 0.72);
+  box-shadow: 0 12px 34px rgba(220, 38, 38, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.hc-call-slider-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 14px;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+  z-index: 1;
+}
+
+.hc-call-slider-text {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+  color: rgba(30, 12, 46, 0.85);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.hc-call-slider-text.is-shimmer-right {
+  background-image: linear-gradient(90deg, rgba(29, 11, 46, 0.82) 0%, rgba(255, 255, 255, 0.98) 50%, rgba(29, 11, 46, 0.82) 100%);
+  animation: hcSliderShimmerRight 2.4s linear infinite;
+}
+
+.hc-call-slider-text.is-shimmer-left {
+  background-image: linear-gradient(90deg, rgba(29, 11, 46, 0.82) 0%, rgba(255, 255, 255, 0.98) 50%, rgba(29, 11, 46, 0.82) 100%);
+  animation: hcSliderShimmerLeft 2.4s linear infinite;
+}
+
+.hc-call-slider-chevron {
+  color: rgba(255, 255, 255, 0.92);
+  flex-shrink: 0;
+}
+
+.hc-call-slider-chevron.is-right {
+  animation: hcSliderChevronRight 1.4s ease-in-out infinite;
+}
+
+.hc-call-slider-chevron.is-left {
+  animation: hcSliderChevronLeft 1.4s ease-in-out infinite;
+}
+
+.hc-call-slider-thumb {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 0;
+  background: #ffffff;
+  color: #22c55e;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  z-index: 2;
+  box-shadow: 0 6px 20px rgba(24, 10, 42, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.65);
+  will-change: transform;
+  touch-action: none;
+}
+
+.hc-call-slider-thumb.is-accepting {
+  color: #16a34a;
+  box-shadow: 0 8px 24px rgba(22, 163, 74, 0.45), 0 0 0 3px rgba(134, 239, 172, 0.55);
+}
+
+.hc-call-slider-thumb.is-rejecting {
+  color: #ef4444;
+  box-shadow: 0 8px 24px rgba(220, 38, 38, 0.45), 0 0 0 3px rgba(252, 165, 165, 0.55);
+}
+
+.hc-call-slider-thumb.is-dragging {
+  cursor: grabbing;
+}
+
+.hc-call-slider-thumb:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.hc-call-slider-hint {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(241, 245, 249, 0.86);
+  letter-spacing: 0.01em;
+}
+
+/* ============================================================================
+   Gift Box Button - Shimmering Gold (Matches .message-bubble-gift)
+   ============================================================================ */
+.icon-button.gift-gold-btn,
+.composer-tool.gift-gold-btn {
+  background: linear-gradient(120deg, #b45309 0%, #f59e0b 22%, #fef08a 45%, #fde047 55%, #f59e0b 78%, #d97706 100%) !important;
+  background-size: 260% 260% !important;
+  border: 1.5px solid #fbbf24 !important;
+  border-radius: 10px;
+  color: #451a03 !important;
+  animation: giftGoldBgShimmer 2.4s ease-in-out infinite !important;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.icon-button.gift-gold-btn:hover,
+.composer-tool.gift-gold-btn:hover {
+  transform: scale(1.06);
+  filter: brightness(1.06);
+  color: #451a03 !important;
+}
+
+.icon-button.gift-gold-btn svg,
+.composer-tool.gift-gold-btn svg {
+  color: #451a03 !important;
+  stroke: #451a03 !important;
+  filter: drop-shadow(0 0 3px rgba(254, 240, 138, 0.85));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hc-call-slider-text.is-shimmer-right,
+  .hc-call-slider-text.is-shimmer-left,
+  .hc-call-slider-chevron.is-right,
+  .hc-call-slider-chevron.is-left,
+  .icon-button.gift-gold-btn,
+  .composer-tool.gift-gold-btn {
+    animation: none !important;
+  }
+}

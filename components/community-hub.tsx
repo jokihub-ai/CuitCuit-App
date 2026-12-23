@@ -856,7 +856,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
                       <Check size={18} />
                     </button>
                   )}
-                  <button type="button" className="icon-button" aria-label="Kirim gift ke halaman" title="Kirim Gift ke Halaman" onClick={() => setShowPageGift(true)}>
+                  <button type="button" className="icon-button gift-gold-btn" aria-label="Kirim gift ke halaman" title="Kirim Gift ke Halaman" onClick={() => setShowPageGift(true)}>
                     <Gift size={18} />
                   </button>
                 </>
