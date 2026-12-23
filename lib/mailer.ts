@@ -1,11 +1,20 @@
+import nodemailer from 'nodemailer'
+
 /**
  * Helper pengiriman email transaksional (verifikasi pendaftaran & reset password).
  *
- * Konfigurasi yang didukung melalui Environment Variables:
- * - RESEND_API_KEY (+ optional EMAIL_FROM, default: "Cuit Cuit <onboarding@resend.dev>")
- * - EMAIL_WEBHOOK_URL (+ optional EMAIL_WEBHOOK_SECRET) untuk relay SMTP/API kustom
+ * Prioritas provider yang didukung melalui Environment Variables:
+ * 1. Resend API (direkomendasikan):
+ *    - RESEND_API_KEY (wajib, diawali "re_...")
+ *    - EMAIL_FROM (atau alias RESEND_FROM / RESEND_FROM_EMAIL)
+ *      Contoh: "Cuit Cuit <noreply@domainanda.com>" (domain harus Verified di Resend)
  *
- * Bila belum dikonfigurasi, email dicatat ke server log agar alur aplikasi tetap berjalan.
+ * 2. SMTP (opsional: Gmail App Password / cPanel / Brevo / Mailgun):
+ *    - SMTP_SERVICE (contoh: "gmail") atau SMTP_HOST + SMTP_PORT
+ *    - SMTP_USER, SMTP_PASS, EMAIL_FROM
+ *
+ * 3. Webhook relay kustom (opsional):
+ *    - EMAIL_WEBHOOK_URL (+ optional EMAIL_WEBHOOK_SECRET)
  */
 
 export type SendEmailInput = {
@@ -15,11 +24,112 @@ export type SendEmailInput = {
   text: string
 }
 
-export async function sendTransactionalEmail(input: SendEmailInput): Promise<{ sent: boolean; provider: string }> {
-  const from = (process.env.EMAIL_FROM || 'Cuit Cuit <onboarding@resend.dev>').trim()
-  const resendKey = (process.env.RESEND_API_KEY || '').trim()
-  const webhookUrl = (process.env.EMAIL_WEBHOOK_URL || '').trim()
+export type MailerDiagnostics = {
+  activeProvider: 'resend' | 'smtp' | 'webhook' | 'none'
+  resendConfigured: boolean
+  resendKeyLooksValid: boolean
+  emailFrom: string
+  usingDefaultResendFrom: boolean
+  smtpConfigured: boolean
+  webhookConfigured: boolean
+}
 
+function cleanEnv(raw?: string | null): string {
+  if (!raw) return ''
+  let val = raw.trim()
+  if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+    val = val.slice(1, -1).trim()
+  }
+  return val
+}
+
+function getConfiguredFrom(): { value: string; isDefaultResend: boolean } {
+  const from =
+    cleanEnv(process.env.EMAIL_FROM) ||
+    cleanEnv(process.env.RESEND_FROM) ||
+    cleanEnv(process.env.RESEND_FROM_EMAIL)
+  if (from) return { value: from, isDefaultResend: /@resend\.dev\b/i.test(from) }
+  return { value: 'Cuit Cuit <onboarding@resend.dev>', isDefaultResend: true }
+}
+
+export function getMailerDiagnostics(): MailerDiagnostics {
+  const resendKey = cleanEnv(process.env.RESEND_API_KEY)
+  const smtpService = cleanEnv(process.env.SMTP_SERVICE)
+  const smtpHost = cleanEnv(process.env.SMTP_HOST)
+  const smtpUser = cleanEnv(process.env.SMTP_USER)
+  const smtpPass = cleanEnv(process.env.SMTP_PASS)
+  const webhookUrl = cleanEnv(process.env.EMAIL_WEBHOOK_URL)
+  const fromInfo = getConfiguredFrom()
+
+  const resendConfigured = Boolean(resendKey)
+  const smtpConfigured = Boolean(smtpUser && smtpPass && (smtpHost || smtpService))
+  const webhookConfigured = Boolean(webhookUrl)
+
+  const activeProvider = resendConfigured
+    ? 'resend'
+    : smtpConfigured
+      ? 'smtp'
+      : webhookConfigured
+        ? 'webhook'
+        : 'none'
+
+  return {
+    activeProvider,
+    resendConfigured,
+    resendKeyLooksValid: resendKey.startsWith('re_'),
+    emailFrom: fromInfo.value,
+    usingDefaultResendFrom: fromInfo.isDefaultResend,
+    smtpConfigured,
+    webhookConfigured,
+  }
+}
+
+let smtpTransport: nodemailer.Transporter | null = null
+let smtpTransportKey = ''
+
+function getSmtpTransport(): { transporter: nodemailer.Transporter; defaultFrom: string } | null {
+  const service = cleanEnv(process.env.SMTP_SERVICE)
+  const host = cleanEnv(process.env.SMTP_HOST)
+  const user = cleanEnv(process.env.SMTP_USER)
+  const pass = cleanEnv(process.env.SMTP_PASS)
+  const portRaw = cleanEnv(process.env.SMTP_PORT)
+  const secureRaw = cleanEnv(process.env.SMTP_SECURE).toLowerCase()
+
+  if (!user || !pass || (!host && !service)) {
+    return null
+  }
+
+  const port = portRaw ? Number(portRaw) : secureRaw === 'false' ? 587 : 465
+  const secure = secureRaw ? secureRaw === 'true' : port === 465
+  const key = `${service}|${host}|${port}|${secure}|${user}|${pass.length}`
+
+  if (!smtpTransport || smtpTransportKey !== key) {
+    smtpTransport = service
+      ? nodemailer.createTransport({
+          service,
+          auth: { user, pass },
+        })
+      : nodemailer.createTransport({
+          host,
+          port,
+          secure,
+          auth: { user, pass },
+        })
+    smtpTransportKey = key
+  }
+
+  const defaultFrom = user.includes('@') ? `Cuit Cuit <${user}>` : 'Cuit Cuit <no-reply@localhost>'
+  return { transporter: smtpTransport, defaultFrom }
+}
+
+export async function sendTransactionalEmail(
+  input: SendEmailInput,
+): Promise<{ sent: boolean; provider: string; id?: string; error?: string }> {
+  const { value: configuredFrom, isDefaultResend } = getConfiguredFrom()
+  let lastError = ''
+
+  // 1. Resend API (prioritas utama)
+  const resendKey = cleanEnv(process.env.RESEND_API_KEY)
   if (resendKey) {
     try {
       const res = await fetch('https://api.resend.com/emails', {
@@ -29,26 +139,66 @@ export async function sendTransactionalEmail(input: SendEmailInput): Promise<{ s
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from,
+          from: configuredFrom,
           to: [input.to],
           subject: input.subject,
           html: input.html,
           text: input.text,
         }),
       })
+      const rawBody = await res.text().catch(() => '')
       if (res.ok) {
-        return { sent: true, provider: 'resend' }
+        let emailId: string | undefined
+        try {
+          const parsed = JSON.parse(rawBody) as { id?: string }
+          emailId = parsed?.id
+        } catch {
+          // abaikan error parse
+        }
+        console.info(`[mailer] Resend OK -> ${input.to} (id=${emailId ?? 'n/a'}, from=${configuredFrom})`)
+        return { sent: true, provider: 'resend', id: emailId }
       }
-      const errText = await res.text().catch(() => '')
-      console.error('[mailer] Resend error:', res.status, errText)
+
+      lastError = `Resend HTTP ${res.status}: ${rawBody}`
+      if (res.status === 403 && isDefaultResend) {
+        lastError += ' — Hint: onboarding@resend.dev hanya bisa kirim ke email akun Resend Anda. Verifikasi domain di Resend lalu isi EMAIL_FROM.'
+      }
+      console.error('[mailer] Resend error:', lastError)
     } catch (err) {
-      console.error('[mailer] Resend fetch failed:', err)
+      lastError = err instanceof Error ? err.message : String(err)
+      console.error('[mailer] Resend fetch failed:', lastError)
     }
   }
 
+  // 2. SMTP (Gmail App Password / cPanel / Brevo / dll)
+  const smtp = getSmtpTransport()
+  if (smtp) {
+    const customFrom =
+      cleanEnv(process.env.EMAIL_FROM) ||
+      cleanEnv(process.env.RESEND_FROM) ||
+      cleanEnv(process.env.RESEND_FROM_EMAIL)
+    const from = customFrom || smtp.defaultFrom
+    try {
+      const info = await smtp.transporter.sendMail({
+        from,
+        to: input.to,
+        subject: input.subject,
+        html: input.html,
+        text: input.text,
+      })
+      console.info(`[mailer] SMTP OK -> ${input.to} (id=${info.messageId ?? 'n/a'})`)
+      return { sent: true, provider: 'smtp', id: info.messageId }
+    } catch (err) {
+      lastError = `SMTP error: ${err instanceof Error ? err.message : String(err)}`
+      console.error('[mailer]', lastError)
+    }
+  }
+
+  // 3. Generic Webhook Relay
+  const webhookUrl = cleanEnv(process.env.EMAIL_WEBHOOK_URL)
   if (webhookUrl) {
     try {
-      const secret = (process.env.EMAIL_WEBHOOK_SECRET || '').trim()
+      const secret = cleanEnv(process.env.EMAIL_WEBHOOK_SECRET)
       const res = await fetch(webhookUrl, {
         method: 'POST',
         headers: {
@@ -56,7 +206,7 @@ export async function sendTransactionalEmail(input: SendEmailInput): Promise<{ s
           ...(secret ? { Authorization: `Bearer ${secret}` } : {}),
         },
         body: JSON.stringify({
-          from,
+          from: configuredFrom,
           to: input.to,
           subject: input.subject,
           html: input.html,
@@ -67,16 +217,18 @@ export async function sendTransactionalEmail(input: SendEmailInput): Promise<{ s
         return { sent: true, provider: 'webhook' }
       }
       const errText = await res.text().catch(() => '')
-      console.error('[mailer] Webhook error:', res.status, errText)
+      lastError = `Webhook HTTP ${res.status}: ${errText}`
+      console.error('[mailer]', lastError)
     } catch (err) {
-      console.error('[mailer] Webhook fetch failed:', err)
+      lastError = `Webhook error: ${err instanceof Error ? err.message : String(err)}`
+      console.error('[mailer]', lastError)
     }
   }
 
   console.info(
-    `[mailer:fallback] Email belum dikonfigurasi (set RESEND_API_KEY atau EMAIL_WEBHOOK_URL).\nTo: ${input.to}\nSubject: ${input.subject}\nText:\n${input.text}`,
+    `[mailer:fallback] Email gagal atau belum dikonfigurasi (lastError=${lastError || 'none'}).\nTo: ${input.to}\nSubject: ${input.subject}\nText:\n${input.text}`,
   )
-  return { sent: false, provider: 'log' }
+  return { sent: false, provider: 'log', error: lastError || 'Provider email belum dikonfigurasi.' }
 }
 
 export function buildVerificationEmailContent(params: { name?: string | null; url: string }) {
