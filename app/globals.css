@@ -5358,26 +5358,50 @@ body:has(.hc-modal-backdrop) {
 }
 
 /* ============================================================================
-   Incoming Call Pill Slider (Centered Thumb: Swipe Left Reject, Right Answer)
+   Incoming Call Pill Slider (Centered Thumb: Red <<< Left, Green >>> Right + Vibrate)
    ============================================================================ */
-@keyframes hcSliderShimmerRight {
-  0% { background-position: -120% 0; }
-  100% { background-position: 220% 0; }
+@keyframes hcChevSweepLeft {
+  0%, 100% { opacity: 0.28; transform: translateX(0); }
+  50% { opacity: 1; transform: translateX(-3px); }
 }
 
-@keyframes hcSliderShimmerLeft {
-  0% { background-position: 220% 0; }
-  100% { background-position: -120% 0; }
+@keyframes hcChevSweepRight {
+  0%, 100% { opacity: 0.28; transform: translateX(0); }
+  50% { opacity: 1; transform: translateX(3px); }
 }
 
-@keyframes hcSliderChevronRight {
-  0%, 100% { transform: translateX(0); opacity: 0.45; }
-  50% { transform: translateX(4px); opacity: 1; }
+@keyframes hcThumbVibrate {
+  0%, 58%, 100% {
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.36), 0 0 0 0 rgba(34, 197, 94, 0.48);
+  }
+  62% {
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4), 0 0 0 8px rgba(34, 197, 94, 0.22);
+  }
+  72% {
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.36), 0 0 0 14px rgba(34, 197, 94, 0);
+  }
 }
 
-@keyframes hcSliderChevronLeft {
-  0%, 100% { transform: translateX(0); opacity: 0.45; }
-  50% { transform: translateX(-4px); opacity: 1; }
+@keyframes hcPhoneIconBuzz {
+  0%, 52%, 100% { transform: rotate(0deg) translateX(0); }
+  56% { transform: rotate(-16deg) translateX(-1.5px); }
+  60% { transform: rotate(16deg) translateX(1.5px); }
+  64% { transform: rotate(-14deg) translateX(-1.5px); }
+  68% { transform: rotate(14deg) translateX(1.5px); }
+  72% { transform: rotate(-10deg) translateX(-1px); }
+  76% { transform: rotate(10deg) translateX(1px); }
+  80% { transform: rotate(-5deg) translateX(0); }
+  84% { transform: rotate(0deg) translateX(0); }
+}
+
+.hc-wa-incoming-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.hc-wa-incoming-card > *:not(.hc-voice-bubbles) {
+  position: relative;
+  z-index: 2;
 }
 
 .hc-call-slider-wrap {
@@ -5393,13 +5417,13 @@ body:has(.hc-modal-backdrop) {
 
 .hc-call-slider-track {
   position: relative;
-  width: min(100%, 310px);
-  height: 64px;
+  width: min(100%, 316px);
+  height: 66px;
   border-radius: 999px;
   padding: 5px;
-  background: linear-gradient(90deg, rgba(168, 85, 247, 0.56) 0%, rgba(192, 132, 252, 0.64) 50%, rgba(196, 132, 252, 0.56) 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.34);
-  box-shadow: 0 12px 32px rgba(24, 10, 42, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  background: rgba(148, 163, 184, 0.28);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   display: flex;
@@ -5410,68 +5434,57 @@ body:has(.hc-modal-backdrop) {
 }
 
 .hc-call-slider-track.is-accepting {
-  background: linear-gradient(90deg, rgba(168, 85, 247, 0.45) 0%, rgba(34, 197, 94, 0.62) 100%);
-  border-color: rgba(134, 239, 172, 0.72);
-  box-shadow: 0 12px 34px rgba(22, 163, 74, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.22) 0%, rgba(132, 204, 22, 0.42) 55%, rgba(34, 197, 94, 0.58) 100%);
+  border-color: rgba(163, 230, 53, 0.72);
+  box-shadow: 0 12px 34px rgba(22, 163, 74, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .hc-call-slider-track.is-rejecting {
-  background: linear-gradient(90deg, rgba(239, 68, 68, 0.62) 0%, rgba(168, 85, 247, 0.45) 100%);
-  border-color: rgba(252, 165, 165, 0.72);
-  box-shadow: 0 12px 34px rgba(220, 38, 38, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0.62) 0%, rgba(239, 68, 68, 0.4) 45%, rgba(148, 163, 184, 0.22) 100%);
+  border-color: rgba(248, 113, 113, 0.75);
+  box-shadow: 0 12px 34px rgba(220, 38, 38, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .hc-call-slider-side {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
   padding: 0 14px;
   pointer-events: none;
   transition: opacity 0.18s ease;
   z-index: 1;
 }
 
-.hc-call-slider-text {
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: lowercase;
-  color: rgba(30, 12, 46, 0.85);
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+.hc-call-slider-chevrons {
+  display: inline-flex;
+  align-items: center;
 }
 
-.hc-call-slider-text.is-shimmer-right {
-  background-image: linear-gradient(90deg, rgba(29, 11, 46, 0.82) 0%, rgba(255, 255, 255, 0.98) 50%, rgba(29, 11, 46, 0.82) 100%);
-  animation: hcSliderShimmerRight 2.4s linear infinite;
+.hc-call-slider-chevrons .hc-chev {
+  margin: 0 -6px;
 }
 
-.hc-call-slider-text.is-shimmer-left {
-  background-image: linear-gradient(90deg, rgba(29, 11, 46, 0.82) 0%, rgba(255, 255, 255, 0.98) 50%, rgba(29, 11, 46, 0.82) 100%);
-  animation: hcSliderShimmerLeft 2.4s linear infinite;
+.hc-call-slider-chevrons.is-left .hc-chev {
+  color: #dc2626;
+  filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.45));
+  animation: hcChevSweepLeft 1.25s ease-in-out infinite;
 }
 
-.hc-call-slider-chevron {
-  color: rgba(255, 255, 255, 0.92);
-  flex-shrink: 0;
+.hc-call-slider-chevrons.is-right .hc-chev {
+  color: #a3e635;
+  filter: drop-shadow(0 0 6px rgba(163, 230, 53, 0.5));
+  animation: hcChevSweepRight 1.25s ease-in-out infinite;
 }
 
-.hc-call-slider-chevron.is-right {
-  animation: hcSliderChevronRight 1.4s ease-in-out infinite;
-}
-
-.hc-call-slider-chevron.is-left {
-  animation: hcSliderChevronLeft 1.4s ease-in-out infinite;
-}
+.hc-call-slider-chevrons .c1 { animation-delay: 0s; }
+.hc-call-slider-chevrons .c2 { animation-delay: 0.18s; }
+.hc-call-slider-chevrons .c3 { animation-delay: 0.36s; }
 
 .hc-call-slider-thumb {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 54px;
-  height: 54px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   border: 0;
   background: #ffffff;
@@ -5480,19 +5493,32 @@ body:has(.hc-modal-backdrop) {
   place-items: center;
   cursor: grab;
   z-index: 2;
-  box-shadow: 0 6px 20px rgba(24, 10, 42, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.65);
-  will-change: transform;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.36), 0 0 0 1px rgba(255, 255, 255, 0.72);
+  will-change: transform, box-shadow;
   touch-action: none;
+}
+
+.hc-call-slider-thumb.is-ringing-vibrate {
+  animation: hcThumbVibrate 1.5s ease-in-out infinite;
+}
+
+.hc-call-slider-thumb-icon {
+  display: grid;
+  place-items: center;
+}
+
+.hc-call-slider-thumb.is-ringing-vibrate .hc-call-slider-thumb-icon {
+  animation: hcPhoneIconBuzz 1.5s ease-in-out infinite;
 }
 
 .hc-call-slider-thumb.is-accepting {
   color: #16a34a;
-  box-shadow: 0 8px 24px rgba(22, 163, 74, 0.45), 0 0 0 3px rgba(134, 239, 172, 0.55);
+  box-shadow: 0 8px 24px rgba(22, 163, 74, 0.48), 0 0 0 3px rgba(163, 230, 53, 0.65);
 }
 
 .hc-call-slider-thumb.is-rejecting {
-  color: #ef4444;
-  box-shadow: 0 8px 24px rgba(220, 38, 38, 0.45), 0 0 0 3px rgba(252, 165, 165, 0.55);
+  color: #dc2626;
+  box-shadow: 0 8px 24px rgba(220, 38, 38, 0.48), 0 0 0 3px rgba(248, 113, 113, 0.65);
 }
 
 .hc-call-slider-thumb.is-dragging {
@@ -5508,7 +5534,7 @@ body:has(.hc-modal-backdrop) {
   margin: 0;
   font-size: 12px;
   font-weight: 500;
-  color: rgba(241, 245, 249, 0.86);
+  color: rgba(241, 245, 249, 0.88);
   letter-spacing: 0.01em;
 }
 
@@ -5541,10 +5567,10 @@ body:has(.hc-modal-backdrop) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hc-call-slider-text.is-shimmer-right,
-  .hc-call-slider-text.is-shimmer-left,
-  .hc-call-slider-chevron.is-right,
-  .hc-call-slider-chevron.is-left,
+  .hc-call-slider-chevrons.is-left .hc-chev,
+  .hc-call-slider-chevrons.is-right .hc-chev,
+  .hc-call-slider-thumb.is-ringing-vibrate,
+  .hc-call-slider-thumb.is-ringing-vibrate .hc-call-slider-thumb-icon,
   .icon-button.gift-gold-btn,
   .composer-tool.gift-gold-btn {
     animation: none !important;

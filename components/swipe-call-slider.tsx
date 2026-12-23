@@ -9,8 +9,8 @@ type SwipeCallSliderProps = {
   onReject: () => void
 }
 
-const TRACK_MAX_PX = 310
-const THUMB_SIZE = 54
+const TRACK_MAX_PX = 316
+const THUMB_SIZE = 56
 const TRACK_PADDING = 5
 
 export function SwipeCallSlider({ callType, onAccept, onReject }: SwipeCallSliderProps) {
@@ -18,13 +18,13 @@ export function SwipeCallSlider({ callType, onAccept, onReject }: SwipeCallSlide
   const [dragX, setDragX] = useState(0)
   const [dragging, setDragging] = useState(false)
   const startXRef = useRef<number | null>(null)
-  const maxDragRef = useRef<number>(96)
+  const maxDragRef = useRef<number>(100)
   const triggeredRef = useRef(false)
   const pointerIdRef = useRef<number | null>(null)
 
   function getMaxDrag() {
     const width = trackRef.current?.clientWidth ?? TRACK_MAX_PX
-    return Math.max(56, (width - THUMB_SIZE - TRACK_PADDING * 2) / 2)
+    return Math.max(58, (width - THUMB_SIZE - TRACK_PADDING * 2) / 2)
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLButtonElement>) {
@@ -86,7 +86,7 @@ export function SwipeCallSlider({ callType, onAccept, onReject }: SwipeCallSlide
     pointerIdRef.current = null
   }
 
-  const maxDrag = maxDragRef.current || 96
+  const maxDrag = maxDragRef.current || 100
   const ratio = Math.max(-1, Math.min(1, dragX / maxDrag))
   const isRejecting = ratio < -0.18
   const isAccepting = ratio > 0.18
@@ -108,15 +108,18 @@ export function SwipeCallSlider({ callType, onAccept, onReject }: SwipeCallSlide
         <div
           className="hc-call-slider-side is-left"
           aria-hidden="true"
-          style={{ opacity: isAccepting ? 0.18 : Math.min(1, 0.78 + Math.max(0, -ratio) * 0.22) }}
+          style={{ opacity: isAccepting ? 0.18 : Math.min(1, 0.85 + Math.max(0, -ratio) * 0.15) }}
         >
-          <ChevronLeft size={15} className="hc-call-slider-chevron is-left" />
-          <span className="hc-call-slider-text is-shimmer-left">tolak</span>
+          <span className="hc-call-slider-chevrons is-left">
+            <ChevronLeft size={24} strokeWidth={2.8} className="hc-chev c3" />
+            <ChevronLeft size={24} strokeWidth={2.8} className="hc-chev c2" />
+            <ChevronLeft size={24} strokeWidth={2.8} className="hc-chev c1" />
+          </span>
         </div>
 
         <button
           type="button"
-          className={`hc-call-slider-thumb ${isRejecting ? 'is-rejecting' : isAccepting ? 'is-accepting' : ''} ${dragging ? 'is-dragging' : ''}`}
+          className={`hc-call-slider-thumb ${!dragging && !triggeredRef.current ? 'is-ringing-vibrate' : ''} ${isRejecting ? 'is-rejecting' : isAccepting ? 'is-accepting' : ''} ${dragging ? 'is-dragging' : ''}`}
           style={{
             transform: `translate(-50%, -50%) translateX(${dragX}px) scale(${dragging ? 1.06 : 1})`,
             transition: dragging ? 'none' : 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease, box-shadow 0.18s ease',
@@ -137,22 +140,27 @@ export function SwipeCallSlider({ callType, onAccept, onReject }: SwipeCallSlide
             }
           }}
         >
-          {isRejecting ? (
-            <PhoneOff size={24} strokeWidth={2.3} />
-          ) : callType === 'video' ? (
-            <Video size={24} strokeWidth={2.3} />
-          ) : (
-            <Phone size={24} strokeWidth={2.3} />
-          )}
+          <span className="hc-call-slider-thumb-icon">
+            {isRejecting ? (
+              <PhoneOff size={25} strokeWidth={2.4} />
+            ) : callType === 'video' ? (
+              <Video size={25} strokeWidth={2.4} />
+            ) : (
+              <Phone size={25} strokeWidth={2.4} />
+            )}
+          </span>
         </button>
 
         <div
           className="hc-call-slider-side is-right"
           aria-hidden="true"
-          style={{ opacity: isRejecting ? 0.18 : Math.min(1, 0.78 + Math.max(0, ratio) * 0.22) }}
+          style={{ opacity: isRejecting ? 0.18 : Math.min(1, 0.85 + Math.max(0, ratio) * 0.15) }}
         >
-          <span className="hc-call-slider-text is-shimmer-right">angkat</span>
-          <ChevronRight size={15} className="hc-call-slider-chevron is-right" />
+          <span className="hc-call-slider-chevrons is-right">
+            <ChevronRight size={24} strokeWidth={2.8} className="hc-chev c1" />
+            <ChevronRight size={24} strokeWidth={2.8} className="hc-chev c2" />
+            <ChevronRight size={24} strokeWidth={2.8} className="hc-chev c3" />
+          </span>
         </div>
       </div>
 
@@ -161,7 +169,7 @@ export function SwipeCallSlider({ callType, onAccept, onReject }: SwipeCallSlide
           ? 'Lepas untuk mengangkat'
           : isRejecting
             ? 'Lepas untuk menutup'
-            : 'Geser kiri tolak · Geser kanan angkat'}
+            : '← Tolak · Angkat →'}
       </p>
     </div>
   )

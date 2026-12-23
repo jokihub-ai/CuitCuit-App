@@ -132,6 +132,13 @@ export function IncomingCallListener() {
   return (
     <div className="hc-incoming-backdrop hc-wa-incoming" role="alertdialog" aria-modal="true" aria-label={`Panggilan masuk dari ${incoming.callerName}`}>
       <div className="hc-incoming-card hc-wa-incoming-card">
+        <div className="hc-voice-bubbles" aria-hidden="true">
+          <span className="hc-voice-bubble b1"><img src="/celoteh-logo.png" alt="" /></span>
+          <span className="hc-voice-bubble b2"><img src="/celoteh-logo.png" alt="" /></span>
+          <span className="hc-voice-bubble b3"><img src="/celoteh-logo.png" alt="" /></span>
+          <span className="hc-voice-bubble b4"><img src="/celoteh-logo.png" alt="" /></span>
+          <span className="hc-voice-bubble b5"><img src="/celoteh-logo.png" alt="" /></span>
+        </div>
         <div className="hc-wa-call-top">
           <span className="hc-call-type">
             {incoming.isMultiCall ? (incoming.callType === 'video' ? 'PANGGILAN VIDEO GRUP MASUK' : 'PANGGILAN SUARA GRUP MASUK') : (incoming.callType === 'video' ? 'PANGGILAN VIDEO MASUK' : 'PANGGILAN SUARA MASUK')}

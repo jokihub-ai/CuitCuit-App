@@ -1094,7 +1094,7 @@ export function CallModal({
         <audio ref={remoteAudioRef} autoPlay playsInline />
         <audio ref={rbtAudioRef} loop preload="auto" style={{ display: 'none' }} />
 
-        {isDefaultVoiceTheme && (
+        {!isVideo && (
           <div className="hc-voice-bubbles" aria-hidden="true">
             <span className="hc-voice-bubble b1"><img src="/celoteh-logo.png" alt="" /></span>
             <span className="hc-voice-bubble b2"><img src="/celoteh-logo.png" alt="" /></span>
