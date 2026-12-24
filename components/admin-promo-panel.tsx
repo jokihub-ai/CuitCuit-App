@@ -28,6 +28,7 @@ const STATUS_LABELS: Record<AdminPromotionItem['status'], string> = {
   active: 'Aktif Tayang',
   paused: 'Dijeda',
   rejected: 'Ditolak (Saldo Kembali)',
+  expired: 'Selesai / Kedaluwarsa',
 }
 
 export function AdminPromoPanel() {
@@ -216,6 +217,7 @@ export function AdminPromoPanel() {
                   </strong>
                   <div className="hc-muted">
                     {item.durationDays} hari · {rupiah(item.cost)} · <strong>{STATUS_LABELS[item.status]}</strong>
+                    {item.status !== 'pending' && item.expiresAt ? ` · Berakhir: ${new Date(item.expiresAt).toLocaleString('id-ID')}` : ''}
                   </div>
                 </div>
                 <div className="hc-row-actions">

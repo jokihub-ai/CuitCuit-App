@@ -193,6 +193,8 @@ export type VideoAdItem = {
   cost: number
   status: 'pending' | 'active' | 'paused' | 'rejected' | 'completed'
   impressions: number
+  approvedAt?: string | null
+  expiresAt?: string | null
   createdAt: string
 }
 
@@ -322,6 +324,14 @@ export async function requestCoinDeposit(input: {
 }) {
   const user = await requireUser()
   await ensureFeatureTables()
+
+  const depToggleRes = await pool.query<{ value: string }>(
+    `SELECT "value" FROM "app_settings" WHERE "key" = 'deposit_enabled' LIMIT 1`,
+  )
+  const rawEnabled = depToggleRes.rows[0]?.value?.trim().toLowerCase()
+  if (rawEnabled === 'false' || rawEnabled === '0') {
+    throw new Error('Fitur deposit sedang dinonaktifkan sementara oleh admin.')
+  }
 
   const pkgRes = await pool.query(
     `SELECT "id", "name", "coins", "priceIdr", "discountPercent", "isActive", "sortOrder"
@@ -734,14 +744,31 @@ export async function reviewCoinTransaction(txId: string, decision: 'approve' | 
    ADMIN: IKLAN VIDEO (MENU TERPISAH)
    ============================================================ */
 
+async function expireOverdueVideoAds() {
+  await ensureFeatureTables()
+  await pool.query(
+    `UPDATE "video_ads"
+     SET "status" = 'completed'
+     WHERE "status" IN ('active', 'paused')
+       AND (
+         ("expiresAt" IS NOT NULL AND "expiresAt" <= NOW())
+         OR (
+           "expiresAt" IS NULL
+           AND COALESCE("approvedAt", "createdAt") + (GREATEST(1, "durationDays") * INTERVAL '1 day') <= NOW()
+         )
+       )`,
+  )
+}
+
 export async function getAdminVideoAds(): Promise<VideoAdItem[]> {
   await requireAdmin()
-  await ensureFeatureTables()
+  await expireOverdueVideoAds()
 
   const res = await pool.query(
     `SELECT va."id", va."ownerId", u."name" AS "ownerName", u."email" AS "ownerEmail",
             va."title", va."description", va."videoUrl", va."targetUrl", va."placement",
-            va."durationDays", va."cost", va."status", va."impressions", va."createdAt"
+            va."durationDays", va."cost", va."status", va."impressions",
+            va."approvedAt", va."expiresAt", va."createdAt"
      FROM "video_ads" va
      LEFT JOIN "user" u ON u."id" = va."ownerId"
      ORDER BY CASE WHEN va."status" = 'pending' THEN 0 ELSE 1 END, va."createdAt" DESC
@@ -754,6 +781,8 @@ export async function getAdminVideoAds(): Promise<VideoAdItem[]> {
     durationDays: Number(r.durationDays) || 1,
     cost: Number(r.cost) || 0,
     impressions: Number(r.impressions) || 0,
+    approvedAt: r.approvedAt ? new Date(r.approvedAt).toISOString() : null,
+    expiresAt: r.expiresAt ? new Date(r.expiresAt).toISOString() : null,
     createdAt: new Date(r.createdAt).toISOString(),
   }))
 }
@@ -801,9 +830,12 @@ export async function createAdminVideoAd(input: {
   }
 
   const id = makeId('vad')
+  const durationDays = Math.max(1, Math.floor(Number(input.durationDays) || 7))
+  const now = new Date()
+  const expiresAt = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000)
   await pool.query(
-    `INSERT INTO "video_ads" ("id", "ownerId", "title", "description", "videoUrl", "targetUrl", "placement", "durationDays", "cost", "status")
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active')`,
+    `INSERT INTO "video_ads" ("id", "ownerId", "title", "description", "videoUrl", "targetUrl", "placement", "durationDays", "cost", "status", "approvedAt", "expiresAt")
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active', $10, $11)`,
     [
       id,
       admin.id,
@@ -812,8 +844,10 @@ export async function createAdminVideoAd(input: {
       safeVideoUrl,
       safeTargetUrl,
       (input.placement ?? 'all').slice(0, 40),
-      Math.max(1, Math.floor(Number(input.durationDays) || 7)),
+      durationDays,
       Math.max(0, Math.floor(Number(input.cost) || 0)),
+      now,
+      expiresAt,
     ],
   )
   return { ok: true, id }
@@ -824,7 +858,39 @@ export async function setAdminVideoAdStatus(
   status: 'active' | 'paused' | 'rejected' | 'completed',
 ) {
   await requireAdmin()
-  await ensureFeatureTables()
+  await expireOverdueVideoAds()
+
+  if (status === 'active') {
+    const res = await pool.query<{
+      status: string
+      durationDays: number
+      approvedAt: Date | null
+      expiresAt: Date | null
+    }>(
+      `SELECT "status", "durationDays", "approvedAt", "expiresAt" FROM "video_ads" WHERE "id" = $1 LIMIT 1`,
+      [id],
+    )
+    const row = res.rows[0]
+    if (!row) throw new Error('Iklan video tidak ditemukan.')
+    if (row.status === 'completed') {
+      throw new Error('Masa tayang iklan video sudah berakhir dan tidak dapat diaktifkan kembali.')
+    }
+    const now = new Date()
+    if (row.expiresAt && new Date(row.expiresAt).getTime() <= now.getTime()) {
+      await pool.query(`UPDATE "video_ads" SET "status" = 'completed' WHERE "id" = $1`, [id])
+      throw new Error('Masa tayang iklan video sudah berakhir dan tidak dapat diaktifkan kembali.')
+    }
+    if (!row.expiresAt) {
+      const durationMs = Math.max(1, Number(row.durationDays) || 1) * 24 * 60 * 60 * 1000
+      const expiresAt = new Date(now.getTime() + durationMs)
+      await pool.query(
+        `UPDATE "video_ads" SET "status" = 'active', "approvedAt" = COALESCE("approvedAt", $2), "expiresAt" = $3 WHERE "id" = $1`,
+        [id, now, expiresAt],
+      )
+      return { ok: true }
+    }
+  }
+
   await pool.query(`UPDATE "video_ads" SET "status" = $2 WHERE "id" = $1`, [id, status])
   return { ok: true }
 }

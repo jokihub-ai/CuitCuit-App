@@ -178,6 +178,7 @@ export function WalletHub({
     accountNumber: '',
     accountHolder: '',
     supportContact: '',
+    depositEnabled: true,
   })
   const [submittedDeposit, setSubmittedDeposit] = useState<{ txId: string; amount: number; method: string; note: string; expiresAt: string } | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -199,16 +200,18 @@ export function WalletHub({
   const [tfNote, setTfNote] = useState('')
 
   async function refresh() {
-    const [w, e, b, c] = await Promise.all([
+    const [w, e, b, c, d] = await Promise.all([
       getWalletOverview(),
       getCommissionEligibility(),
       getBankAccounts(),
       getMyCoinOverview(),
+      getDepositDestinationSettings().catch(() => null),
     ])
     setData(w)
     setElig(e)
     setBanks(b)
     setCoinBalance(c.coinBalance)
+    if (d) setDepDest(d)
     if (c.idrToCoinRate > 0) setBuyRate(c.idrToCoinRate)
     if (c.coinToIdrRate > 0) setCoinRate(c.coinToIdrRate)
       setMinGiftCoins(c.minGiftCoins)
@@ -271,6 +274,10 @@ export function WalletHub({
 
   function handleDeposit(e: FormEvent) {
     e.preventDefault()
+    if (!depDest.depositEnabled) {
+      setMsg('Fitur deposit sedang dinonaktifkan sementara oleh admin.')
+      return
+    }
     const amount = Math.floor(Number(depAmount) || 0)
     if (amount < 1000) {
       setMsg('Minimal deposit Rp1.000.')
@@ -463,10 +470,10 @@ export function WalletHub({
             {
               id: 'deposit',
               title: 'Deposit Saldo',
-              description: '',
+              description: depDest.depositEnabled ? '' : 'Sedang dinonaktifkan sementara',
               icon: <ArrowDownLeft size={19} />,
-              iconBg: '#f0fdf4',
-              iconColor: '#16a34a',
+              iconBg: depDest.depositEnabled ? '#f0fdf4' : '#f1f5f9',
+              iconColor: depDest.depositEnabled ? '#16a34a' : '#64748b',
             },
             {
               id: 'convert',
@@ -747,6 +754,17 @@ export function WalletHub({
 
         {tab === 'deposit' && (
           <div className="hc-stack">
+          {!depDest.depositEnabled ? (
+            <div className="hc-card hc-field-stack" style={{ borderColor: '#fca5a5', background: '#fef2f2' }}>
+              <h3 style={{ color: '#991b1b' }}>
+                <Wallet size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />
+                Deposit Saldo Sedang Dinonaktifkan
+              </h3>
+              <p className="hc-muted" style={{ margin: 0, color: '#7f1d1d' }}>
+                Admin sedang menutup sementara pengajuan deposit saldo baru. Silakan coba lagi nanti atau cek riwayat transaksi deposit Anda di bawah ini.
+              </p>
+            </div>
+          ) : (
           <form className="hc-card hc-field-stack" onSubmit={handleDeposit}>
             <h3><Wallet size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Deposit Saldo (Rupiah)</h3>
             <p className="hc-muted" style={{ margin: 0 }}>
@@ -773,6 +791,7 @@ export function WalletHub({
               Deposit
             </button>
           </form>
+          )}
 
           {(() => {
             const depCoins = coinTransactions.filter((t) => t.type === 'deposit_coin')

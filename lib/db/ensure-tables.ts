@@ -234,9 +234,13 @@ CREATE TABLE IF NOT EXISTS "video_ads" (
   "cost" integer DEFAULT 0 NOT NULL,
   "status" text DEFAULT 'pending' NOT NULL,
   "impressions" integer DEFAULT 0 NOT NULL,
+  "approvedAt" timestamp,
+  "expiresAt" timestamp,
   "createdAt" timestamp DEFAULT now() NOT NULL
 );
 CREATE INDEX IF NOT EXISTS "video_ads_status_idx" ON "video_ads" ("status", "createdAt");
+ALTER TABLE "video_ads" ADD COLUMN IF NOT EXISTS "approvedAt" timestamp;
+ALTER TABLE "video_ads" ADD COLUMN IF NOT EXISTS "expiresAt" timestamp;
 
 CREATE TABLE IF NOT EXISTS "conversation_clears" (
   "userId" text NOT NULL,

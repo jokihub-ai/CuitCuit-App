@@ -10,6 +10,7 @@ import { AdminVideoAdsPanel } from '@/components/admin-video-ads-panel'
 import {
   getAdminOverview,
   getDepositDestinationSettings,
+  setDepositEnabled,
   updateAdCost,
   updateDepositDestinationSettings,
 } from '@/app/actions/features'
@@ -78,6 +79,8 @@ export function AdminHub({
   const [depAccountNumber, setDepAccountNumber] = useState('')
   const [depAccountHolder, setDepAccountHolder] = useState('')
   const [depSupportContact, setDepSupportContact] = useState('')
+  const [depEnabled, setDepEnabled] = useState(true)
+  const [depToggleBusy, setDepToggleBusy] = useState(false)
   const [depSaving, setDepSaving] = useState(false)
 
   useEffect(() => {
@@ -87,6 +90,7 @@ export function AdminHub({
         setDepAccountNumber(s.accountNumber)
         setDepAccountHolder(s.accountHolder)
         setDepSupportContact(s.supportContact)
+        setDepEnabled(s.depositEnabled ?? true)
       })
       .catch(() => undefined)
   }, [])
@@ -269,11 +273,11 @@ export function AdminHub({
             },
             {
               id: 'deposit-bank',
-              title: 'Rekening Tujuan Deposit',
-              description: depBankName ? `${depBankName} · ${depAccountNumber || '-'}` : 'Atur bank / e-wallet tujuan transfer deposit pengguna.',
+              title: 'Pengaturan Deposit',
+              description: `${depEnabled ? 'Deposit Aktif' : 'Deposit Nonaktif'} · ${depBankName ? `${depBankName} (${depAccountNumber || '-'})` : 'Atur rekening tujuan deposit.'}`,
               icon: <Landmark size={19} />,
-              iconBg: '#f1f5f9',
-              iconColor: '#475569',
+              iconBg: depEnabled ? '#f0fdf4' : '#fef2f2',
+              iconColor: depEnabled ? '#16a34a' : '#dc2626',
             },
             {
               id: 'deposit',
@@ -409,6 +413,54 @@ export function AdminHub({
         )}
 
         {adminTab === 'deposit-bank' && (
+        <div className="hc-stack">
+          <div className="hc-card hc-list-row" style={{ gap: 12 }}>
+            <div>
+              <strong style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                Status Fitur Deposit
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    background: depEnabled ? '#dcfce7' : '#fee2e2',
+                    color: depEnabled ? '#166534' : '#991b1b',
+                    border: `1px solid ${depEnabled ? '#86efac' : '#fca5a5'}`,
+                  }}
+                >
+                  {depEnabled ? 'Aktif' : 'Nonaktif'}
+                </span>
+              </strong>
+              <p className="hc-muted" style={{ margin: '4px 0 0' }}>
+                {depEnabled
+                  ? 'Pengguna dapat mengajukan permintaan deposit saldo baru.'
+                  : 'Pengajuan deposit saldo dan deposit koin baru sedang ditutup untuk pengguna.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              className={depEnabled ? 'hc-btn-small' : 'hc-btn-primary'}
+              style={depEnabled ? { color: '#991b1b', borderColor: '#fca5a5' } : undefined}
+              disabled={depToggleBusy}
+              onClick={async () => {
+                const next = !depEnabled
+                setDepToggleBusy(true)
+                setMsg('')
+                try {
+                  await setDepositEnabled(next)
+                  setDepEnabled(next)
+                  setMsg(next ? 'Fitur deposit berhasil diaktifkan.' : 'Fitur deposit berhasil dinonaktifkan.')
+                } catch (err) {
+                  setMsg(err instanceof Error ? err.message : 'Gagal mengubah status fitur deposit.')
+                } finally {
+                  setDepToggleBusy(false)
+                }
+              }}
+            >
+              {depToggleBusy ? 'Menyimpan...' : depEnabled ? 'Nonaktifkan Deposit' : 'Aktifkan Deposit'}
+            </button>
+          </div>
         <form
           className="hc-card hc-field-stack"
           onSubmit={async (e) => {
@@ -421,6 +473,7 @@ export function AdminHub({
                 accountNumber: depAccountNumber,
                 accountHolder: depAccountHolder,
                 supportContact: depSupportContact,
+                depositEnabled: depEnabled,
               })
               setMsg('Rekening tujuan deposit berhasil disimpan.')
             } catch (err) {
@@ -452,6 +505,7 @@ export function AdminHub({
             Simpan Rekening Deposit
           </button>
         </form>
+        </div>
         )}
 
         {adminTab === 'text-ads' && (

@@ -117,6 +117,7 @@ export function AdminVideoAdsPanel() {
                   {ad.description && <div className="hc-muted">{ad.description}</div>}
                   <div className="hc-muted">
                     Status: <strong>{STATUS_LABEL[ad.status] ?? ad.status}</strong> · Lokasi: {ad.placement} · {ad.durationDays} hari · {ad.cost > 0 ? rupiah(ad.cost) : 'Gratis'}
+                    {ad.expiresAt ? ` · Berakhir: ${new Date(ad.expiresAt).toLocaleString('id-ID')}` : ''}
                   </div>
                   {ad.targetUrl && <div className="hc-muted">Tautan: {ad.targetUrl}</div>}
                   <video
@@ -144,16 +145,19 @@ export function AdminVideoAdsPanel() {
                     >
                       <Pause size={13} /> Jeda
                     </button>
-                  ) : (
+                  ) : ad.status !== 'completed' ? (
                     <button
                       type="button"
                       className="hc-btn-small"
                       disabled={busy}
                       onClick={async () => {
                         setBusy(true)
+                        setMsg('')
                         try {
                           await setAdminVideoAdStatus(ad.id, 'active')
                           await refresh()
+                        } catch (err) {
+                          setMsg(err instanceof Error ? err.message : 'Gagal mengaktifkan iklan video.')
                         } finally {
                           setBusy(false)
                         }
@@ -161,7 +165,7 @@ export function AdminVideoAdsPanel() {
                     >
                       <Play size={13} /> Aktifkan
                     </button>
-                  )}
+                  ) : null}
                   <button
                     type="button"
                     className="hc-icon-danger"

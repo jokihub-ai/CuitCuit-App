@@ -767,6 +767,31 @@ export type DepositDestinationSettings = {
   accountNumber: string
   accountHolder: string
   supportContact: string
+  depositEnabled: boolean
+}
+
+export async function isDepositEnabled(): Promise<boolean> {
+  await ensureFeatureTables()
+  const res = await pool.query<{ value: string }>(
+    `SELECT "value" FROM "app_settings" WHERE "key" = 'deposit_enabled' LIMIT 1`,
+  )
+  const raw = res.rows[0]?.value?.trim().toLowerCase()
+  if (raw === 'false' || raw === '0') return false
+  return true
+}
+
+export async function setDepositEnabled(enabled: boolean) {
+  await requireAdmin()
+  await ensureFeatureTables()
+  const value = enabled ? 'true' : 'false'
+  await db
+    .insert(appSettings)
+    .values({ key: 'deposit_enabled', value, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: appSettings.key,
+      set: { value, updatedAt: new Date() },
+    })
+  return { ok: true, depositEnabled: Boolean(enabled) }
 }
 
 export async function getDepositDestinationSettings(): Promise<DepositDestinationSettings> {
@@ -776,21 +801,26 @@ export async function getDepositDestinationSettings(): Promise<DepositDestinatio
     'deposit_account_number',
     'deposit_account_holder',
     'deposit_support_contact',
+    'deposit_enabled',
   ]
   const res = await pool.query<{ key: string; value: string }>(
     `SELECT "key", "value" FROM "app_settings" WHERE "key" = ANY($1::text[])`,
     [keys],
   )
   const map = new Map(res.rows.map((r) => [r.key, r.value]))
+  const rawEnabled = map.get('deposit_enabled')?.trim().toLowerCase()
   return {
     bankName: map.get('deposit_bank_name') ?? '',
     accountNumber: map.get('deposit_account_number') ?? '',
     accountHolder: map.get('deposit_account_holder') ?? '',
     supportContact: map.get('deposit_support_contact') ?? '',
+    depositEnabled: rawEnabled === 'false' || rawEnabled === '0' ? false : true,
   }
 }
 
-export async function updateDepositDestinationSettings(input: DepositDestinationSettings) {
+export async function updateDepositDestinationSettings(
+  input: Omit<DepositDestinationSettings, 'depositEnabled'> & { depositEnabled?: boolean },
+) {
   await requireAdmin()
   await ensureFeatureTables()
   const entries: Array<[string, string]> = [
@@ -799,6 +829,9 @@ export async function updateDepositDestinationSettings(input: DepositDestination
     ['deposit_account_holder', input.accountHolder.trim().slice(0, 100)],
     ['deposit_support_contact', input.supportContact.trim().slice(0, 120)],
   ]
+  if (typeof input.depositEnabled === 'boolean') {
+    entries.push(['deposit_enabled', input.depositEnabled ? 'true' : 'false'])
+  }
   for (const [key, value] of entries) {
     await db
       .insert(appSettings)
@@ -813,6 +846,10 @@ export async function updateDepositDestinationSettings(input: DepositDestination
 
 export async function requestDeposit(input: { amount: number; method: string; note?: string }) {
   const user = await requireUser()
+  const enabled = await isDepositEnabled()
+  if (!enabled) {
+    throw new Error('Fitur deposit sedang dinonaktifkan sementara oleh admin.')
+  }
   const amount = Math.floor(Number(input.amount))
   if (!Number.isFinite(amount) || amount < 1000) {
     throw new Error('Minimal deposit Rp1.000.')
@@ -1037,6 +1074,7 @@ export async function getAdDiscounts(): Promise<Record<string, number>> {
 
 export async function getAdminOverview() {
   await requireAdmin()
+  await expireOverdueTextAds()
   const [rates, adCost, adTargetPerDay, adDiscounts, pendingTx, ads] = await Promise.all([
     getCommissionSettings(),
     getNumericSetting('ad_cost', 10000),
@@ -1238,9 +1276,43 @@ async function completeTextAdWithRefund(adId: string): Promise<{ refunded: numbe
   return { refunded }
 }
 
+function resolveTextAdExpiresAt(row: Pick<TextAdItem, 'expiresAt' | 'approvedAt' | 'createdAt' | 'durationDays'>): Date {
+  if (row.expiresAt !== null) {
+    return new Date(row.expiresAt)
+  }
+  const base = row.approvedAt ? new Date(row.approvedAt) : new Date(row.createdAt)
+  const durationMs = Math.max(1, row.durationDays || 1) * 24 * 60 * 60 * 1000
+  return new Date(base.getTime() + durationMs)
+}
+
+async function expireOverdueTextAds() {
+  await ensureFeatureTables()
+  const now = new Date()
+  const rows = await db
+    .select({
+      id: textAds.id,
+      durationDays: textAds.durationDays,
+      targetImpressions: textAds.targetImpressions,
+      impressions: textAds.impressions,
+      approvedAt: textAds.approvedAt,
+      expiresAt: textAds.expiresAt,
+      createdAt: textAds.createdAt,
+    })
+    .from(textAds)
+    .where(or(eq(textAds.status, 'active'), eq(textAds.status, 'paused')))
+
+  for (const row of rows) {
+    const expired = resolveTextAdExpiresAt(row).getTime() <= now.getTime()
+    const hitTarget = row.targetImpressions > 0 && row.impressions >= row.targetImpressions
+    if (expired || hitTarget) {
+      await completeTextAdWithRefund(row.id)
+    }
+  }
+}
+
 export async function getActiveAds(placement: 'personal' | 'group' | 'fanspage'): Promise<TextAdItem[]> {
   try {
-    await ensureFeatureTables()
+    await expireOverdueTextAds()
     const now = new Date()
     const rows = await db
       .select()
@@ -1252,11 +1324,11 @@ export async function getActiveAds(placement: 'personal' | 'group' | 'fanspage')
         ),
       )
       .orderBy(desc(textAds.createdAt))
-      .limit(10)
+      .limit(20)
 
     const valid: TextAdItem[] = []
     for (const row of rows) {
-      const expired = row.expiresAt !== null && new Date(row.expiresAt).getTime() <= now.getTime()
+      const expired = resolveTextAdExpiresAt(row).getTime() <= now.getTime()
       const hitTarget = row.targetImpressions > 0 && row.impressions >= row.targetImpressions
       if (expired || hitTarget) {
         await completeTextAdWithRefund(row.id)
@@ -1295,7 +1367,7 @@ export async function getMyAds(): Promise<TextAdItem[]> {
   const updated: TextAdItem[] = []
   for (const row of rows) {
     if (row.status === 'active' || row.status === 'paused') {
-      const expired = row.expiresAt !== null && new Date(row.expiresAt).getTime() <= now.getTime()
+      const expired = resolveTextAdExpiresAt(row).getTime() <= now.getTime()
       const hitTarget = row.targetImpressions > 0 && row.impressions >= row.targetImpressions
       if (expired || hitTarget) {
         await completeTextAdWithRefund(row.id)
@@ -1518,6 +1590,13 @@ export async function toggleAdStatus(adId: string) {
   if (ad.status === 'pending') throw new Error('Iklan masih menunggu konfirmasi admin.')
   if (ad.status === 'rejected') throw new Error('Iklan yang ditolak tidak dapat diaktifkan.')
   if (ad.status === 'completed') throw new Error('Masa tayang atau target tayangan iklan sudah selesai.')
+
+  const expired = resolveTextAdExpiresAt(ad).getTime() <= Date.now()
+  const hitTarget = ad.targetImpressions > 0 && ad.impressions >= ad.targetImpressions
+  if (expired || hitTarget) {
+    await completeTextAdWithRefund(ad.id)
+    throw new Error('Masa tayang atau target tayangan iklan sudah selesai.')
+  }
 
   const nextStatus = ad.status === 'active' ? 'paused' : 'active'
   await db.update(textAds).set({ status: nextStatus }).where(eq(textAds.id, adId))

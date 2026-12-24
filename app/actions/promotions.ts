@@ -63,7 +63,7 @@ export type AdminPromotionItem = {
   tagline: string
   durationDays: number
   cost: number
-  status: 'pending' | 'active' | 'paused' | 'rejected'
+  status: 'pending' | 'active' | 'paused' | 'rejected' | 'expired'
   expiresAt: string
   createdAt: string
 }
@@ -244,9 +244,19 @@ export async function updatePromoSettings(input: {
   }
 }
 
+async function expireOverduePromotions() {
+  await ensurePromotionsTable()
+  await pool.query(
+    `UPDATE "entity_promotions"
+     SET "status" = 'expired'
+     WHERE "status" IN ('active', 'paused')
+       AND "expiresAt" <= NOW()`,
+  )
+}
+
 export async function getAdminPromotions(): Promise<AdminPromotionItem[]> {
   await requireAdmin()
-  await ensurePromotionsTable()
+  await expireOverduePromotions()
   const res = await pool.query<{
     id: string
     entityType: 'group' | 'page'
@@ -256,7 +266,7 @@ export async function getAdminPromotions(): Promise<AdminPromotionItem[]> {
     tagline: string
     durationDays: number
     cost: number
-    status: 'pending' | 'active' | 'paused' | 'rejected'
+    status: 'pending' | 'active' | 'paused' | 'rejected' | 'expired'
     expiresAt: Date | string
     createdAt: Date | string
   }>(
@@ -288,8 +298,9 @@ export async function moderatePromotion(input: {
       durationDays: number
       cost: number
       status: string
+      expiresAt: Date | string
     }>(
-      `SELECT "id", "ownerId", "title", "entityType", "durationDays", "cost", "status"
+      `SELECT "id", "ownerId", "title", "entityType", "durationDays", "cost", "status", "expiresAt"
        FROM "entity_promotions" WHERE "id" = $1 LIMIT 1`,
       [input.promoId],
     )
@@ -316,6 +327,10 @@ export async function moderatePromotion(input: {
     }
 
     if (input.action === 'resume') {
+      if (row.status === 'expired' || new Date(row.expiresAt).getTime() <= Date.now()) {
+        await pool.query(`UPDATE "entity_promotions" SET "status" = 'expired' WHERE "id" = $1`, [row.id])
+        return { ok: false, error: 'Masa tayang promosi sudah berakhir dan tidak dapat dilanjutkan.' }
+      }
       await pool.query(`UPDATE "entity_promotions" SET "status" = 'active' WHERE "id" = $1`, [row.id])
       return { ok: true }
     }
