@@ -205,6 +205,7 @@ export async function getContacts(): Promise<ContactItem[]> {
       user.id,
       unmatched.map((r) => ({ phone: r.phone, email: r.email })),
     )
+    const updates: Array<Promise<unknown>> = []
     for (const row of unmatched) {
       const hit =
         (row.email ? matchedByEmail.get(row.email.toLowerCase()) : undefined) ??
@@ -212,12 +213,15 @@ export async function getContacts(): Promise<ContactItem[]> {
         null
       if (hit) {
         row.matchedUserId = hit
-        await db
-          .update(userContacts)
-          .set({ matchedUserId: hit })
-          .where(and(eq(userContacts.id, row.id), eq(userContacts.ownerId, user.id)))
+        updates.push(
+          db
+            .update(userContacts)
+            .set({ matchedUserId: hit })
+            .where(and(eq(userContacts.id, row.id), eq(userContacts.ownerId, user.id))),
+        )
       }
     }
+    if (updates.length > 0) await Promise.all(updates)
   }
 
   const matchedIds = Array.from(

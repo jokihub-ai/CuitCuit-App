@@ -10,7 +10,8 @@ export type UserRbtConfig = {
   audioDataUrl: string
 }
 
-const MAX_AUDIO_DATA_URL_LENGTH = 3_200_000 // ~2.2 MB audio file encoded as base64 data URL
+const MAX_RBT_BYTES = 500 * 1024 // 500 KB
+const MAX_AUDIO_DATA_URL_LENGTH = 700_000 // 500 KB audio file encoded as base64 data URL
 
 let rbtTableReady = false
 
@@ -72,7 +73,13 @@ export async function saveMyRbt(input: {
       throw new Error('Format file harus berupa audio (MP3, WAV, M4A, OGG).')
     }
     if (rawAudio.length > MAX_AUDIO_DATA_URL_LENGTH) {
-      throw new Error('Ukuran file audio terlalu besar. Maksimal 2 MB.')
+      throw new Error('Ukuran file audio terlalu besar. Maksimal 500 KB.')
+    }
+    const base64Part = rawAudio.slice(rawAudio.indexOf(',') + 1)
+    const padding = base64Part.endsWith('==') ? 2 : base64Part.endsWith('=') ? 1 : 0
+    const decodedBytes = Math.floor((base64Part.length * 3) / 4) - padding
+    if (decodedBytes > MAX_RBT_BYTES) {
+      throw new Error('Ukuran file audio terlalu besar. Maksimal 500 KB.')
     }
   }
 

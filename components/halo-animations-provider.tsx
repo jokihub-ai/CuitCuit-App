@@ -7,7 +7,6 @@ import { useEffect } from 'react'
 declare global {
   interface Window {
     HaloAnim?: {
-      showSplash: () => void
       showLoading: (message?: string) => void
       hideLoading: () => void
       confirm: (options?: {

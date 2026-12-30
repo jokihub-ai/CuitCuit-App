@@ -1,6 +1,6 @@
 /**
  * CuitCuit — Smooth JavaScript Animation Engine
- * Mengatur splash screen, loading screen, loading konfirmasi, efek ripple tombol,
+ * Mengatur loading screen, loading konfirmasi, efek ripple tombol,
  * animasi masuk pesan/feed/modal, dan efek halus di semua menu (Chat, Grup, Halaman, Call).
  */
 ;(function () {
@@ -20,42 +20,6 @@
       document.body.appendChild(el)
     }
     return el
-  }
-
-  /* ==================== 1. SPLASH SCREEN ==================== */
-  function runSplashScreen() {
-    if (REDUCED_MOTION) return
-    try {
-      if (window.sessionStorage.getItem('halo-splash-shown') === '1') return
-      window.sessionStorage.setItem('halo-splash-shown', '1')
-    } catch {
-      // Ignore storage errors
-    }
-
-    const splash = ensureEl(
-      'halo-splash-screen',
-      'halo-splash',
-      '<div class="halo-splash-card">' +
-        '<div class="halo-splash-orb"></div>' +
-        '<div class="halo-splash-logo"><img src="/celoteh-logo.png" alt="CuitCuit" /></div>' +
-        '<div class="halo-splash-title">CuitCuit</div>' +
-        '<div class="halo-splash-sub">Pesan pribadi, terasa lebih dekat</div>' +
-        '<div class="halo-splash-bar"><span></span></div>' +
-        '</div>',
-    )
-
-    requestAnimationFrame(function () {
-      splash.classList.add('is-visible')
-    })
-
-    const dismiss = function () {
-      splash.classList.add('is-leaving')
-      window.setTimeout(function () {
-        splash.remove()
-      }, 220)
-    }
-
-    window.setTimeout(dismiss, 420)
   }
 
   /* ==================== 2. LOADING SCREEN ==================== */
@@ -82,7 +46,7 @@
     overlay.classList.remove('is-open')
     window.setTimeout(function () {
       if (!overlay.classList.contains('is-open')) overlay.remove()
-    }, 130)
+    }, 60)
   }
 
   /* ==================== 3. LOADING KONFIRMASI & TOAST ==================== */
@@ -266,7 +230,6 @@
 
   /* ==================== 6. PUBLIC API ==================== */
   window.HaloAnim = {
-    showSplash: runSplashScreen,
     showLoading: showLoading,
     hideLoading: hideLoading,
     confirm: showConfirm,
@@ -274,7 +237,6 @@
   }
 
   function init() {
-    runSplashScreen()
     bindRippleEffect()
     observeDynamicUI()
   }
@@ -480,9 +442,6 @@
       document.querySelectorAll('.welcome-panel').forEach(function (el) {
         attachParticles(el, false)
       })
-      document.querySelectorAll('.halo-splash').forEach(function (el) {
-        attachParticles(el, false)
-      })
       document.querySelectorAll('.auth-page, .auth-shell').forEach(function (el) {
         attachParticles(el, false)
       })
@@ -496,8 +455,14 @@
 
     scanAndEnhance()
     if (typeof MutationObserver !== 'undefined') {
+      let rafQueued = false
       const obs = new MutationObserver(function () {
-        scanAndEnhance()
+        if (rafQueued) return
+        rafQueued = true
+        window.requestAnimationFrame(function () {
+          rafQueued = false
+          scanAndEnhance()
+        })
       })
       obs.observe(document.body, { childList: true, subtree: true })
     }

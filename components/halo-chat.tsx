@@ -18,6 +18,7 @@ import { VoiceRecordButton } from '@/components/voice-record-button'
 import { LinkPreviewCard, extractFirstUrl } from '@/components/link-preview-card'
 import { getMutedIds, syncContacts, toggleMuteThread } from '@/app/actions/features'
 import { uploadAttachment } from '@/lib/upload-client'
+import { pickDeviceContacts } from '@/lib/contact-sync'
 import { playBubbleSendSound } from '@/lib/sound-alerts'
 import {
   ATTACHMENT_ACCEPT, MAX_ATTACHMENT_SIZE, formatFileSize, getAttachmentCategory, getAttachmentLabel,
@@ -166,30 +167,24 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
 
   async function handleQuickContactSync() {
     if (syncingContacts) return
-    const nav = navigator as Navigator & {
-      contacts?: {
-        select: (props: string[], opts: { multiple: boolean }) => Promise<Array<{ name?: string[]; tel?: string[]; email?: string[] }>>
-      }
-    }
-    if (!nav.contacts?.select) {
-      setNotice('Browser ini belum mendukung Contact Picker otomatis (didukung di Chrome Android). Silakan cari lewat email/nomor HP.')
-      document.getElementById('people-search')?.focus()
-      return
-    }
     setSyncingContacts(true)
     setNotice('')
     try {
-      const picked = await nav.contacts.select(['name', 'tel', 'email'], { multiple: true })
-      if (!picked.length) {
+      const picked = await pickDeviceContacts()
+      if (!picked.supported) {
+        setNotice('Perangkat/browser ini belum membuka daftar kontak langsung. Silakan cari lewat email/nomor HP atau impor .vcf/.csv di menu Kontak.')
+        document.getElementById('people-search')?.focus()
+        return
+      }
+      if (picked.error) {
+        setNotice(picked.error)
+        return
+      }
+      if (picked.cancelled || picked.entries.length === 0) {
         setNotice('Tidak ada kontak yang dipilih.')
         return
       }
-      const entries = picked.map((c) => ({
-        name: c.name?.[0] ?? '',
-        phone: c.tel?.[0] ?? '',
-        email: c.email?.[0] ?? '',
-      }))
-      const res = await syncContacts(entries)
+      const res = await syncContacts(picked.entries)
       await mutateChats()
       setNotice(`Berhasil menyinkronkan ${res.added} kontak (${res.matched} terhubung ke akun CuitCuit).`)
     } catch {

@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { del, put } from '@vercel/blob'
 import { NextResponse, type NextRequest } from 'next/server'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
@@ -7,6 +6,7 @@ import { attachments } from '@/lib/db/schema'
 import { and, count, eq, gte } from 'drizzle-orm'
 import { isTrustedAppOrigin } from '@/lib/auth-origin'
 import { MAX_ATTACHMENT_SIZE, getFileExtension } from '@/lib/attachment-utils'
+import { deleteLocalFile, saveLocalFile } from '@/lib/local-storage'
 
 const acceptedTypes = new Set([
   // Images
@@ -100,15 +100,13 @@ function safeFilename(value: string) {
 function isLikelyText(bytes: Uint8Array) {
   if (bytes.length === 0) return false
   for (let i = 0; i < bytes.length; i++) {
-    const b = bytes[i]
-    if (b === 0x00) return false
+    if (bytes[i] === 0x00) return false
   }
   return true
 }
 
 async function detectedType(file: File): Promise<string | null> {
-  const headerBuf = new Uint8Array(await file.slice(0, 512).arrayBuffer())
-  const bytes = headerBuf
+  const bytes = new Uint8Array(await file.slice(0, 512).arrayBuffer())
   const baseFileType = file.type ? file.type.split(';')[0].trim().toLowerCase() : ''
   const ext = getFileExtension(file.name)
   const extMime = extensionToMime[ext] ?? ''
@@ -126,7 +124,7 @@ async function detectedType(file: File): Promise<string | null> {
   // Matroska / WebM (audio or video)
   if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) {
     if (ext === 'mkv' || baseFileType === 'video/x-matroska') return 'video/x-matroska'
-    if (baseFileType.startsWith('video/') || ext === 'webm' && !baseFileType.startsWith('audio/')) return 'video/webm'
+    if (baseFileType.startsWith('video/') || (ext === 'webm' && !baseFileType.startsWith('audio/'))) return 'video/webm'
     return 'audio/webm'
   }
 
@@ -221,32 +219,29 @@ export async function POST(request: NextRequest) {
     const owner = createHash('sha256').update(session.user.id).digest('hex')
     const cleanedName = safeFilename(file.name)
     const pathname = `users/${owner}/${randomUUID()}-${cleanedName}`
-    const blob = await put(pathname, file, {
-      access: 'private',
-      contentType: type,
-      allowOverwrite: false,
-    })
+
+    // Simpan isi file langsung ke penyimpanan lokal server (bukan database)
+    const saved = await saveLocalFile(pathname, file.stream())
+
     const id = randomUUID()
     try {
+      // Hanya simpan metadata ringan di database untuk referensi pesan & hak akses
       await db.insert(attachments).values({
         id,
         ownerId: session.user.id,
-        pathname: blob.pathname,
+        pathname,
         filename: cleanedName,
         contentType: type,
-        byteSize: file.size,
+        byteSize: saved.byteSize,
       })
     } catch (error) {
-      await del(blob.pathname).catch(() => undefined)
+      await deleteLocalFile(pathname)
       throw error
     }
-    return NextResponse.json({ id, filename: cleanedName, contentType: type, byteSize: file.size })
+
+    return NextResponse.json({ id, filename: cleanedName, contentType: type, byteSize: saved.byteSize })
   } catch (error) {
-    console.error('CuitCuit attachment upload failed', error)
-    const message = error instanceof Error ? error.message : ''
-    if (!process.env.BLOB_READ_WRITE_TOKEN || /blob.*token|BLOB_READ_WRITE_TOKEN/i.test(message)) {
-      return NextResponse.json({ error: 'Penyimpanan file belum dikonfigurasi (BLOB_READ_WRITE_TOKEN tidak ditemukan).' }, { status: 500 })
-    }
-    return NextResponse.json({ error: 'Unggahan gagal. Coba lagi.' }, { status: 500 })
+    console.error('CuitCuit local attachment upload failed', error)
+    return NextResponse.json({ error: 'Unggahan ke penyimpanan lokal gagal. Coba lagi.' }, { status: 500 })
   }
 }

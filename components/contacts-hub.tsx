@@ -1,21 +1,16 @@
 'use client'
 
-import { type FormEvent, useState } from 'react'
+import { type ChangeEvent, type FormEvent, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ContactRound, MessageCircle, Smartphone, Trash2, User, UserPlus } from 'lucide-react'
 import { AppRail } from '@/components/app-rail'
 import { deleteContact, getContacts, syncContacts, type ContactItem } from '@/app/actions/features'
 import { startConversation } from '@/app/actions/chat'
-
-type PickerContact = { name?: string[]; tel?: string[]; email?: string[] }
-type NavigatorWithContacts = Navigator & {
-  contacts?: {
-    select: (props: string[], opts: { multiple: boolean }) => Promise<PickerContact[]>
-  }
-}
+import { parseContactFile, pickDeviceContacts } from '@/lib/contact-sync'
 
 export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[] }) {
   const router = useRouter()
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [contacts, setContacts] = useState(initialContacts)
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
@@ -29,35 +24,49 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
 
   async function handleDeviceSync() {
     setStatus('')
-    const nav = navigator as NavigatorWithContacts
-    if (!nav.contacts?.select) {
-      setStatus('Browser ini belum mendukung Contact Picker otomatis (didukung di Chrome Android). Gunakan tambah manual di bawah.')
-      return
-    }
     setBusy(true)
     try {
-      const picked = await nav.contacts.select(['name', 'tel', 'email'], { multiple: true })
-      const entries = picked.flatMap((c) => {
-        const displayName = c.name?.[0] ?? ''
-        const tels = (c.tel ?? []).filter(Boolean)
-        const emails = (c.email ?? []).filter(Boolean)
-        if (tels.length === 0 && emails.length === 0) {
-          return displayName ? [{ name: displayName, phone: '', email: '' }] : []
-        }
-        if (tels.length > 0) {
-          return tels.map((tel, idx) => ({
-            name: displayName,
-            phone: tel,
-            email: idx === 0 ? (emails[0] ?? '') : '',
-          }))
-        }
-        return emails.map((em) => ({ name: displayName, phone: '', email: em }))
-      })
-      const res = await syncContacts(entries)
+      const picked = await pickDeviceContacts()
+      if (!picked.supported) {
+        setStatus('Perangkat/browser ini belum membuka daftar kontak langsung. Silakan pilih file kontak (.vcf atau .csv) dari perangkat.')
+        fileInputRef.current?.click()
+        return
+      }
+      if (picked.error) {
+        setStatus(picked.error)
+        return
+      }
+      if (picked.cancelled || picked.entries.length === 0) {
+        setStatus('Tidak ada kontak yang dipilih.')
+        return
+      }
+      const res = await syncContacts(picked.entries)
       await refresh()
       setStatus(`Berhasil menyinkronkan ${res.added} kontak (${res.matched} terhubung ke akun CuitCuit).`)
     } catch {
-      setStatus('Sinkronisasi kontak dibatalkan atau gagal.')
+      setStatus('Sinkronisasi kontak gagal. Coba impor file kontak (.vcf/.csv) atau tambah manual.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleImportFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setBusy(true)
+    setStatus('')
+    try {
+      const entries = await parseContactFile(file)
+      if (entries.length === 0) {
+        setStatus('Tidak ada kontak valid ditemukan di file tersebut.')
+        return
+      }
+      const res = await syncContacts(entries)
+      await refresh()
+      setStatus(`Berhasil mengimpor ${res.added} kontak (${res.matched} terhubung ke akun CuitCuit).`)
+    } catch {
+      setStatus('Gagal membaca file kontak. Gunakan format .vcf atau .csv.')
     } finally {
       setBusy(false)
     }
@@ -101,9 +110,18 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
             <h1>Kontak Ponsel</h1>
             <p>Sinkronkan kontak ponsel atau tambahkan manual untuk menemukan teman di CuitCuit.</p>
           </div>
-          <button className="hc-btn-primary" type="button" onClick={() => void handleDeviceSync()} disabled={busy}>
-            <Smartphone size={16} /> Sinkron Kontak Ponsel
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".vcf,.csv,text/vcard,text/x-vcard,text/csv"
+              style={{ display: 'none' }}
+              onChange={(e) => void handleImportFile(e)}
+            />
+            <button className="hc-btn-primary" type="button" onClick={() => void handleDeviceSync()} disabled={busy}>
+              <Smartphone size={16} /> Sinkron Kontak Ponsel
+            </button>
+          </div>
         </header>
 
         {status && <div className="hc-alert">{status}</div>}

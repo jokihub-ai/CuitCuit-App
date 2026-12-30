@@ -1,9 +1,9 @@
-import { get } from '@vercel/blob'
 import { NextRequest, NextResponse } from 'next/server'
 import { and, eq, or } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { attachments, chatGroupMembers, conversations, groupMessages, messages, posts } from '@/lib/db/schema'
+import { createLocalReadStream, statLocalFile } from '@/lib/local-storage'
 
 async function canReadAttachment(attachmentId: string, userId: string) {
   const [file] = await db.select().from(attachments).where(eq(attachments.id, attachmentId)).limit(1)
@@ -30,6 +30,29 @@ async function canReadAttachment(attachmentId: string, userId: string) {
   return post ? file : null
 }
 
+function parseRangeHeader(rangeHeader: string, totalSize: number): { start: number; end: number } | null {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim())
+  if (!match) return null
+  const startStr = match[1]
+  const endStr = match[2]
+  if (!startStr && !endStr) return null
+
+  let start = startStr ? Number.parseInt(startStr, 10) : 0
+  let end = endStr ? Number.parseInt(endStr, 10) : totalSize - 1
+
+  if (!startStr && endStr) {
+    const suffixLength = Number.parseInt(endStr, 10)
+    if (!Number.isFinite(suffixLength) || suffixLength <= 0) return null
+    start = Math.max(0, totalSize - suffixLength)
+    end = totalSize - 1
+  }
+
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= totalSize || end < start) {
+    return null
+  }
+  return { start, end: Math.min(end, totalSize - 1) }
+}
+
 export async function GET(request: NextRequest) {
   const session = await auth.api.getSession({ headers: request.headers })
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -40,20 +63,23 @@ export async function GET(request: NextRequest) {
   try {
     const file = await canReadAttachment(attachmentId, session.user.id)
     if (!file) return new NextResponse('Not found', { status: 404 })
-    const result = await get(file.pathname, {
-      access: 'private',
-      ifNoneMatch: request.headers.get('if-none-match') ?? undefined,
-    })
-    if (!result) return new NextResponse('Not found', { status: 404 })
+
+    const localMeta = await statLocalFile(file.pathname)
+    if (!localMeta) return new NextResponse('Not found', { status: 404 })
 
     const headers = new Headers({
       'Content-Type': file.contentType,
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",
-      'Cache-Control': 'private, no-cache',
-      ETag: result.blob.etag,
+      'Cache-Control': 'private, max-age=3600, stale-while-revalidate=86400',
+      'Accept-Ranges': 'bytes',
+      ETag: localMeta.etag,
     })
-    if (result.statusCode === 304) return new NextResponse(null, { status: 304, headers })
+
+    if (request.headers.get('if-none-match') === localMeta.etag) {
+      return new NextResponse(null, { status: 304, headers })
+    }
+
     const inlineMedia = !forceDownload && (
       ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'application/pdf'].includes(file.contentType) ||
       file.contentType.startsWith('audio/') ||
@@ -61,9 +87,26 @@ export async function GET(request: NextRequest) {
     )
     const name = file.filename.replace(/[\r\n"\\]/g, '_')
     headers.set('Content-Disposition', `${inlineMedia ? 'inline' : 'attachment'}; filename="${name}"`)
-    return new NextResponse(result.stream, { headers })
+
+    const rangeHeader = request.headers.get('range')
+    if (rangeHeader) {
+      const range = parseRangeHeader(rangeHeader, localMeta.size)
+      if (!range) {
+        headers.set('Content-Range', `bytes */${localMeta.size}`)
+        return new NextResponse(null, { status: 416, headers })
+      }
+      const chunkLength = range.end - range.start + 1
+      headers.set('Content-Range', `bytes ${range.start}-${range.end}/${localMeta.size}`)
+      headers.set('Content-Length', String(chunkLength))
+      const stream = createLocalReadStream(localMeta.fullPath, range)
+      return new NextResponse(stream, { status: 206, headers })
+    }
+
+    headers.set('Content-Length', String(localMeta.size))
+    const stream = createLocalReadStream(localMeta.fullPath)
+    return new NextResponse(stream, { headers })
   } catch (error) {
-    console.error('CuitCuit private file delivery failed', error)
+    console.error('CuitCuit local file delivery failed', error)
     return NextResponse.json({ error: 'File delivery failed' }, { status: 500 })
   }
 }

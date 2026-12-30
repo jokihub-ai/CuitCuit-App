@@ -1,9 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Check, Copy, Gift, Globe2, MessageCircle, Phone, UserCheck, UserPlus, Video, X } from 'lucide-react'
+import { Check, Copy, Gift, MessageCircle, Phone, UserCheck, UserPlus, Video, X } from 'lucide-react'
 import { useActiveCall } from '@/components/active-call-provider'
 import { getPublicProfile, type PublicProfileData } from '@/app/actions/features'
 import { startConversation } from '@/app/actions/chat'
@@ -378,22 +377,6 @@ export function PublicProfileModal({
                   <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>Bio</div>
                 </div>
               </div>
-
-              {profile.pages.length > 0 && (
-                <div style={{ background: 'var(--card)', borderRadius: 16, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>Status ({profile.pages.length})</div>
-                  {profile.pages.map((pg) => (
-                    <Link
-                      key={pg.id}
-                      href={`/community/${pg.slug}`}
-                      onClick={onClose}
-                      style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--primary)', fontSize: 14, fontWeight: 600, textDecoration: 'none' }}
-                    >
-                      <Globe2 size={14} /> {pg.name}
-                    </Link>
-                  ))}
-                </div>
-              )}
 
               {msg && <div className="hc-alert">{msg}</div>}
             </>

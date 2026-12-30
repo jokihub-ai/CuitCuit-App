@@ -12,6 +12,7 @@ import { GroupCallModal } from '@/components/group-call-modal'
 import { PublicProfileModal } from '@/components/public-profile-modal'
 import { getCallHistory, type CallHistoryItem } from '@/app/actions/calls'
 import { startConversation } from '@/app/actions/chat'
+import { pickDeviceContacts } from '@/lib/contact-sync'
 import {
   deleteContact, getContacts, syncContacts, type ContactItem,
 } from '@/app/actions/features'
@@ -19,13 +20,6 @@ import { maskEmail } from '@/lib/utils'
 
 type MainTab = 'history' | 'contacts'
 type CallFilter = 'all' | 'outgoing' | 'incoming' | 'missed'
-
-type PickerContact = { name?: string[]; tel?: string[]; email?: string[] }
-type NavigatorWithContacts = Navigator & {
-  contacts?: {
-    select: (props: string[], opts: { multiple: boolean }) => Promise<PickerContact[]>
-  }
-}
 
 type ActivePersonalCall = {
   kind: 'personal'
@@ -199,31 +193,22 @@ export function CallsHub({
 
   async function handleDeviceSync() {
     setStatus('')
-    const nav = navigator as NavigatorWithContacts
-    if (!nav.contacts?.select) {
-      setStatus('Browser ini belum mendukung Contact Picker otomatis (didukung di Chrome Android). Gunakan tambah manual di bawah.')
-      return
-    }
     setBusy(true)
     try {
-      const picked = await nav.contacts.select(['name', 'tel', 'email'], { multiple: true })
-      const entries = picked.flatMap((c) => {
-        const displayName = c.name?.[0] ?? ''
-        const tels = (c.tel ?? []).filter(Boolean)
-        const emails = (c.email ?? []).filter(Boolean)
-        if (tels.length === 0 && emails.length === 0) {
-          return displayName ? [{ name: displayName, phone: '', email: '' }] : []
-        }
-        if (tels.length > 0) {
-          return tels.map((tel, idx) => ({
-            name: displayName,
-            phone: tel,
-            email: idx === 0 ? (emails[0] ?? '') : '',
-          }))
-        }
-        return emails.map((em) => ({ name: displayName, phone: '', email: em }))
-      })
-      const res = await syncContacts(entries)
+      const picked = await pickDeviceContacts()
+      if (!picked.supported) {
+        setStatus('Perangkat/browser ini belum membuka daftar kontak langsung. Buka menu Kontak untuk impor .vcf/.csv atau tambah manual.')
+        return
+      }
+      if (picked.error) {
+        setStatus(picked.error)
+        return
+      }
+      if (picked.cancelled || picked.entries.length === 0) {
+        setStatus('Tidak ada kontak yang dipilih.')
+        return
+      }
+      const res = await syncContacts(picked.entries)
       await refreshContacts()
       setStatus(`Berhasil menyinkronkan ${res.added} kontak (${res.matched} terhubung ke akun CuitCuit).`)
     } catch {

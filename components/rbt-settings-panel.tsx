@@ -4,7 +4,7 @@ import { type ChangeEvent, useEffect, useState } from 'react'
 import { Music, Save, Trash2 } from 'lucide-react'
 import { deleteMyRbt, getMyRbt, saveMyRbt } from '@/app/actions/rbt'
 
-const MAX_FILE_BYTES = 2 * 1024 * 1024 // 2 MB
+const MAX_FILE_BYTES = 500 * 1024 // 500 KB
 
 export function RbtSettingsPanel() {
   const [enabled, setEnabled] = useState(true)
@@ -48,7 +48,7 @@ export function RbtSettingsPanel() {
     }
 
     if (file.size > MAX_FILE_BYTES) {
-      setErr('Ukuran file audio maksimal 2 MB.')
+      setErr('Ukuran file audio maksimal 500 KB.')
       e.target.value = ''
       return
     }
@@ -140,7 +140,7 @@ export function RbtSettingsPanel() {
           </label>
 
           <label>
-            Unggah file nada / musik (MP3, WAV, M4A, OGG · maks. 2 MB)
+            Unggah file nada / musik (MP3, WAV, M4A, OGG · maks. 500 KB)
             <input type="file" accept="audio/*" onChange={handleFileChange} disabled={busy} />
           </label>
 
