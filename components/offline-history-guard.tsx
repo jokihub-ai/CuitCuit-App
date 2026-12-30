@@ -81,6 +81,28 @@ export function OfflineHistoryGuard() {
     }
   }, [pathname, router])
 
+  // Prevent text selection, copy, cut, and right-click context menu on non-editable text
+  useEffect(() => {
+    const isEditable = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false
+      const tag = target.tagName
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
+    }
+    const onCopyBlock = (e: Event) => {
+      if (!isEditable(e.target)) e.preventDefault()
+    }
+    document.addEventListener('copy', onCopyBlock)
+    document.addEventListener('cut', onCopyBlock)
+    document.addEventListener('selectstart', onCopyBlock)
+    document.addEventListener('contextmenu', onCopyBlock)
+    return () => {
+      document.removeEventListener('copy', onCopyBlock)
+      document.removeEventListener('cut', onCopyBlock)
+      document.removeEventListener('selectstart', onCopyBlock)
+      document.removeEventListener('contextmenu', onCopyBlock)
+    }
+  }, [])
+
   if (!offline) return null
 
   return (

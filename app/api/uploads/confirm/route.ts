@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ id, filename: cleanedName, contentType: normalizedType, byteSize: realByteSize })
   } catch (error) {
-    console.error('Cuit Cuit confirm attachment failed', error)
+    console.error('CuitCuit confirm attachment failed', error)
     return NextResponse.json({ error: 'Gagal menyimpan metadata lampiran.' }, { status: 500 })
   }
 }

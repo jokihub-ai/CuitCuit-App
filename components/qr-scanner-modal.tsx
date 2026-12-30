@@ -179,7 +179,7 @@ export function QrScannerModal({ onClose }: { onClose: () => void }) {
       const now = Date.now()
       if (now - lastInvalidNoticeAt > 1800) {
         lastInvalidNoticeAt = now
-        setError('QR code bukan tautan Gift Cuit Cuit yang valid.')
+        setError('QR code bukan tautan Gift CuitCuit yang valid.')
       }
       return false
     }
@@ -332,7 +332,7 @@ export function QrScannerModal({ onClose }: { onClose: () => void }) {
 
       const target = extractGiftPath(decoded)
       if (!target) {
-        setError('QR code bukan tautan Gift Cuit Cuit yang valid.')
+        setError('QR code bukan tautan Gift CuitCuit yang valid.')
         setStatus('Arahkan kamera ke QR Code Gift…')
         return
       }

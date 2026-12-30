@@ -37,8 +37,8 @@
       'halo-splash',
       '<div class="halo-splash-card">' +
         '<div class="halo-splash-orb"></div>' +
-        '<div class="halo-splash-logo"><img src="/celoteh-logo.png" alt="Cuit Cuit" /></div>' +
-        '<div class="halo-splash-title">Cuit Cuit</div>' +
+        '<div class="halo-splash-logo"><img src="/celoteh-logo.png" alt="CuitCuit" /></div>' +
+        '<div class="halo-splash-title">CuitCuit</div>' +
         '<div class="halo-splash-sub">Pesan pribadi, terasa lebih dekat</div>' +
         '<div class="halo-splash-bar"><span></span></div>' +
         '</div>',

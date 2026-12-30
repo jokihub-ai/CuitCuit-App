@@ -7,7 +7,7 @@ import nodemailer from 'nodemailer'
  * 1. Resend API (direkomendasikan):
  *    - RESEND_API_KEY (wajib, diawali "re_...")
  *    - EMAIL_FROM (atau alias RESEND_FROM / RESEND_FROM_EMAIL)
- *      Contoh: "Cuit Cuit <noreply@domainanda.com>" (domain harus Verified di Resend)
+ *      Contoh: "CuitCuit <noreply@domainanda.com>" (domain harus Verified di Resend)
  *
  * 2. SMTP (opsional: Gmail App Password / cPanel / Brevo / Mailgun):
  *    - SMTP_SERVICE (contoh: "gmail") atau SMTP_HOST + SMTP_PORT
@@ -49,7 +49,7 @@ function getConfiguredFrom(): { value: string; isDefaultResend: boolean } {
     cleanEnv(process.env.RESEND_FROM) ||
     cleanEnv(process.env.RESEND_FROM_EMAIL)
   if (from) return { value: from, isDefaultResend: /@resend\.dev\b/i.test(from) }
-  return { value: 'Cuit Cuit <onboarding@resend.dev>', isDefaultResend: true }
+  return { value: 'CuitCuit <onboarding@resend.dev>', isDefaultResend: true }
 }
 
 export function getMailerDiagnostics(): MailerDiagnostics {
@@ -118,7 +118,7 @@ function getSmtpTransport(): { transporter: nodemailer.Transporter; defaultFrom:
     smtpTransportKey = key
   }
 
-  const defaultFrom = user.includes('@') ? `Cuit Cuit <${user}>` : 'Cuit Cuit <no-reply@localhost>'
+  const defaultFrom = user.includes('@') ? `CuitCuit <${user}>` : 'CuitCuit <no-reply@localhost>'
   return { transporter: smtpTransport, defaultFrom }
 }
 
@@ -238,12 +238,12 @@ export async function sendTransactionalEmail(
 }
 
 export function buildVerificationEmailContent(params: { name?: string | null; url: string }) {
-  const displayName = (params.name || 'Pengguna Cuit Cuit').trim()
-  const subject = 'Konfirmasi Pendaftaran Akun Cuit Cuit'
+  const displayName = (params.name || 'Pengguna CuitCuit').trim()
+  const subject = 'Konfirmasi Pendaftaran Akun CuitCuit'
   const text = [
     `Halo ${displayName},`,
     '',
-    'Terima kasih telah mendaftar di Cuit Cuit.',
+    'Terima kasih telah mendaftar di CuitCuit.',
     'Klik tautan berikut untuk mengonfirmasi alamat email Anda:',
     params.url,
     '',
@@ -251,26 +251,26 @@ export function buildVerificationEmailContent(params: { name?: string | null; ur
   ].join('\n')
   const html = `
     <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:14px;color:#0f172a;">
-      <h2 style="margin:0 0 12px;color:#0b8473;">Konfirmasi Email Cuit Cuit</h2>
+      <h2 style="margin:0 0 12px;color:#0b8473;">Konfirmasi Email CuitCuit</h2>
       <p style="margin:0 0 12px;line-height:1.6;">Halo <strong>${escapeHtml(displayName)}</strong>,</p>
-      <p style="margin:0 0 18px;line-height:1.6;">Terima kasih telah mendaftar di <strong>Cuit Cuit</strong>. Silakan tekan tombol di bawah untuk mengonfirmasi pendaftaran Anda dan mulai masuk ke aplikasi.</p>
+      <p style="margin:0 0 18px;line-height:1.6;">Terima kasih telah mendaftar di <strong>CuitCuit</strong>. Silakan tekan tombol di bawah untuk mengonfirmasi pendaftaran Anda dan mulai masuk ke aplikasi.</p>
       <p style="margin:0 0 20px;">
         <a href="${escapeHtml(params.url)}" style="display:inline-block;background:#0b8473;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px;">Konfirmasi Email</a>
       </p>
       <p style="margin:0 0 8px;font-size:12px;color:#64748b;word-break:break-all;">Atau salin tautan ini ke browser Anda:<br/>${escapeHtml(params.url)}</p>
-      <p style="margin:16px 0 0;font-size:12px;color:#94a3b8;">Jika Anda tidak merasa mendaftar di Cuit Cuit, abaikan email ini.</p>
+      <p style="margin:16px 0 0;font-size:12px;color:#94a3b8;">Jika Anda tidak merasa mendaftar di CuitCuit, abaikan email ini.</p>
     </div>
   `
   return { subject, text, html }
 }
 
 export function buildResetPasswordEmailContent(params: { name?: string | null; url: string }) {
-  const displayName = (params.name || 'Pengguna Cuit Cuit').trim()
-  const subject = 'Reset Kata Sandi Akun Cuit Cuit'
+  const displayName = (params.name || 'Pengguna CuitCuit').trim()
+  const subject = 'Reset Kata Sandi Akun CuitCuit'
   const text = [
     `Halo ${displayName},`,
     '',
-    'Kami menerima permintaan untuk mengatur ulang kata sandi akun Cuit Cuit Anda.',
+    'Kami menerima permintaan untuk mengatur ulang kata sandi akun CuitCuit Anda.',
     'Klik tautan berikut untuk membuat kata sandi baru:',
     params.url,
     '',
@@ -280,7 +280,7 @@ export function buildResetPasswordEmailContent(params: { name?: string | null; u
     <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:14px;color:#0f172a;">
       <h2 style="margin:0 0 12px;color:#0b8473;">Reset Kata Sandi</h2>
       <p style="margin:0 0 12px;line-height:1.6;">Halo <strong>${escapeHtml(displayName)}</strong>,</p>
-      <p style="margin:0 0 18px;line-height:1.6;">Kami menerima permintaan untuk mengatur ulang kata sandi akun <strong>Cuit Cuit</strong> Anda. Tekan tombol di bawah untuk membuat kata sandi baru.</p>
+      <p style="margin:0 0 18px;line-height:1.6;">Kami menerima permintaan untuk mengatur ulang kata sandi akun <strong>CuitCuit</strong> Anda. Tekan tombol di bawah untuk membuat kata sandi baru.</p>
       <p style="margin:0 0 20px;">
         <a href="${escapeHtml(params.url)}" style="display:inline-block;background:#0b8473;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px;">Atur Ulang Kata Sandi</a>
       </p>

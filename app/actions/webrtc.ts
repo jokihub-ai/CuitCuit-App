@@ -297,7 +297,7 @@ export async function getIncomingCall(): Promise<IncomingCallInfo | null> {
       callId: row.id,
       callerId: row.callerId,
       calleeId: user.id,
-      callerName: caller?.name ?? 'Pengguna Cuit Cuit',
+      callerName: caller?.name ?? 'Pengguna CuitCuit',
       callerImage: caller?.image ?? null,
       conversationId: row.conversationId ?? null,
       isMultiCall,
@@ -383,7 +383,7 @@ export async function initiateMultiWebRTCCall(params: {
   const map = new Map(userRows.rows.map((r) => [r.id, r]))
   const participants: MultiCallParticipant[] = allIds.map((id) => ({
     userId: id,
-    name: map.get(id)?.name ?? 'Pengguna Cuit Cuit',
+    name: map.get(id)?.name ?? 'Pengguna CuitCuit',
     image: map.get(id)?.image ?? null,
   }))
 

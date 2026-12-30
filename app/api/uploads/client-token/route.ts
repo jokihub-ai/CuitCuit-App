@@ -150,7 +150,7 @@ export async function POST(request: NextRequest) {
         { status: 500 },
       )
     }
-    console.error('Cuit Cuit client upload token failed', error)
+    console.error('CuitCuit client upload token failed', error)
     return NextResponse.json({ error: message }, { status: 400 })
   }
 }

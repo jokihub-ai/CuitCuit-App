@@ -50,8 +50,25 @@ function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'H'
 }
 
+function formatRelativeTime(date: Date | string) {
+  const d = new Date(date)
+  const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000))
+  if (diffSec < 60) return 'Baru saja'
+  const diffMin = Math.floor(diffSec / 60)
+  if (diffMin < 60) return `${diffMin} menit yg lalu`
+  const diffHour = Math.floor(diffMin / 60)
+  if (diffHour < 24) return `${diffHour} jam yg lalu`
+  const diffDay = Math.floor(diffHour / 24)
+  if (diffDay < 7) return `${diffDay} hari yg lalu`
+  const diffWeek = Math.floor(diffDay / 7)
+  if (diffWeek < 4) return `${diffWeek} minggu yg lalu`
+  const diffMonth = Math.floor(diffDay / 30)
+  if (diffMonth < 12) return `${diffMonth} bulan yg lalu`
+  return new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(d)
+}
+
 function timeLabel(value: Date | string) {
-  return new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+  return formatRelativeTime(value)
 }
 
 export function GroupsHub({ user, initialGroups }: Props) {
@@ -654,11 +671,6 @@ export function GroupsHub({ user, initialGroups }: Props) {
                       <span>{message.replyTo.body.length > 90 ? `${message.replyTo.body.slice(0, 90)}…` : message.replyTo.body}</span>
                     </button>
                   )}
-                  <p>{message.body}</p>
-                  {(() => {
-                    const msgUrl = message.body ? extractFirstUrl(message.body) : null
-                    return msgUrl ? <LinkPreviewCard url={msgUrl} compact /> : null
-                  })()}
                   {message.attachment && (() => {
                     const cat = getAttachmentCategory(message.attachment.contentType, message.attachment.filename)
                     const fileUrl = `/api/file?id=${encodeURIComponent(message.attachment.id)}`
@@ -666,6 +678,11 @@ export function GroupsHub({ user, initialGroups }: Props) {
                     if (cat === 'video') return <video className="message-video" controls preload="metadata" src={fileUrl} />
                     if (cat === 'image') return <button type="button" className="message-attachment-btn" onClick={(e) => { e.stopPropagation(); setActionMsgId(message.id) }}><img src={fileUrl} alt={message.attachment.filename} /></button>
                     return <button type="button" className="file-attachment-card file-attachment-btn" onClick={(e) => { e.stopPropagation(); setActionMsgId(message.id) }}><span className="file-card-info"><strong>{message.attachment.filename}</strong><small>{getAttachmentLabel(message.attachment.contentType, message.attachment.filename)} · {formatFileSize(message.attachment.byteSize)}</small></span><Download size={15} className="file-card-dl" /></button>
+                  })()}
+                  <p>{message.body}</p>
+                  {(() => {
+                    const msgUrl = message.body ? extractFirstUrl(message.body) : null
+                    return msgUrl ? <LinkPreviewCard url={msgUrl} compact /> : null
                   })()}
                   <span className="message-meta"><time>{timeLabel(message.createdAt)}</time>{message.senderId === user.id && <CheckCheck size={14} className={`msg-tick ${message.readAt ? 'is-read' : 'is-delivered'}`} aria-label={message.readAt ? 'Dibaca' : 'Terkirim'} />}</span>
                 </div>

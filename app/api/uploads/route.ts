@@ -242,7 +242,7 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ id, filename: cleanedName, contentType: type, byteSize: file.size })
   } catch (error) {
-    console.error('Cuit Cuit attachment upload failed', error)
+    console.error('CuitCuit attachment upload failed', error)
     const message = error instanceof Error ? error.message : ''
     if (!process.env.BLOB_READ_WRITE_TOKEN || /blob.*token|BLOB_READ_WRITE_TOKEN/i.test(message)) {
       return NextResponse.json({ error: 'Penyimpanan file belum dikonfigurasi (BLOB_READ_WRITE_TOKEN tidak ditemukan).' }, { status: 500 })

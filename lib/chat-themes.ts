@@ -71,7 +71,7 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: 'emerald',
     name: 'Emerald Segar',
-    description: 'Hijau toska lembut bawaan Cuit Cuit',
+    description: 'Hijau toska lembut bawaan CuitCuit',
     config: {
       presetId: 'emerald',
       primaryColor: '#0f766e',

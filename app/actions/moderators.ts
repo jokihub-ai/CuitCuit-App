@@ -124,7 +124,7 @@ export async function getPageModerators(pageId: string): Promise<PageModeratorIt
     id: r.id,
     pageId: r.pageId,
     userId: r.userId,
-    name: r.name ?? 'Pengguna Cuit Cuit',
+    name: r.name ?? 'Pengguna CuitCuit',
     maskedEmail: maskEmail(r.email ?? ''),
     createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt),
   }))
@@ -161,7 +161,7 @@ export async function addPageModeratorByEmail(
       [email],
     )
     if (ci.rows.length === 0) {
-      throw new Error('Pengguna dengan email tersebut belum terdaftar di Cuit Cuit.')
+      throw new Error('Pengguna dengan email tersebut belum terdaftar di CuitCuit.')
     }
     const found = ci.rows[0]
     if (found.id === page.ownerId) throw new Error('Pemilik halaman sudah memiliki akses penuh.')

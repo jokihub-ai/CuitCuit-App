@@ -236,7 +236,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
                     <form className="hc-form-grid" onSubmit={(e) => void handleAddModerator(e)}>
                       <input
                         type="email"
-                        placeholder="Email pengguna Cuit Cuit (mis. teman@gmail.com)"
+                        placeholder="Email pengguna CuitCuit (mis. teman@gmail.com)"
                         value={modEmail}
                         onChange={(e) => setModEmail(e.target.value)}
                         required

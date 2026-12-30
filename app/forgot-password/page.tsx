@@ -64,10 +64,10 @@ export default function ForgotPasswordPage() {
     <main className="auth-page">
       <div className="auth-brand">
         <span className="brand-mark" style={{ background: 'transparent', overflow: 'visible', padding: 0, boxShadow: 'none' }}>
-          <img src="/celoteh-logo.png" alt="Cuit Cuit" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+          <img src="/celoteh-logo.png" alt="CuitCuit" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         </span>
         <span>
-          cuit<span className="brand-chat"> cuit</span>
+          Cuit<span className="brand-chat">Cuit</span>
         </span>
       </div>
 

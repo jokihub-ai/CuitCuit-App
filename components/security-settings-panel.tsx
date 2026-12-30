@@ -40,13 +40,13 @@ export function SecuritySettingsPanel() {
   const [currentPin, setCurrentPin] = useState('')
   const [newPin, setNewPin] = useState('')
   const [confirmPin, setConfirmPin] = useState('')
-  const [requireOnLogin, setRequireOnLogin] = useState(true)
+  const [requireOnLogin, setRequireOnLogin] = useState(false)
   const [requireOnWithdraw, setRequireOnWithdraw] = useState(true)
   const [disablePinInput, setDisablePinInput] = useState('')
   const [showDisableForm, setShowDisableForm] = useState(false)
 
   // Fingerprint states
-  const [fpRequireOnLogin, setFpRequireOnLogin] = useState(true)
+  const [fpRequireOnLogin, setFpRequireOnLogin] = useState(false)
   const [fpRequireOnWithdraw, setFpRequireOnWithdraw] = useState(true)
 
   // Change password states
@@ -62,11 +62,11 @@ export function SecuritySettingsPanel() {
     if (s) {
       setStatus(s)
       if (s.hasPin) {
-        setRequireOnLogin(s.requireOnLogin)
+        setRequireOnLogin(false)
         setRequireOnWithdraw(s.requireOnWithdraw)
       }
       if (s.hasFingerprint) {
-        setFpRequireOnLogin(s.fingerprintRequireOnLogin)
+        setFpRequireOnLogin(false)
         setFpRequireOnWithdraw(s.fingerprintRequireOnWithdraw)
       }
     }
@@ -84,11 +84,11 @@ export function SecuritySettingsPanel() {
         setBioAvailable(avail)
         setStatus(s)
         if (s?.hasPin) {
-          setRequireOnLogin(s.requireOnLogin)
+          setRequireOnLogin(false)
           setRequireOnWithdraw(s.requireOnWithdraw)
         }
         if (s?.hasFingerprint) {
-          setFpRequireOnLogin(s.fingerprintRequireOnLogin)
+          setFpRequireOnLogin(false)
           setFpRequireOnWithdraw(s.fingerprintRequireOnWithdraw)
         }
       } catch (e) {
@@ -231,7 +231,7 @@ export function SecuritySettingsPanel() {
       const cred = await registerFingerprintCredential({
         userId: status.userId,
         userName: status.userEmail || status.userId,
-        userDisplayName: status.userName || status.userEmail || 'Pengguna Cuit Cuit',
+        userDisplayName: status.userName || status.userEmail || 'Pengguna CuitCuit',
       })
       const res = await enableSecurityFingerprint({
         credentialId: cred.credentialId,
@@ -420,7 +420,7 @@ export function SecuritySettingsPanel() {
           )}
         </div>
         <p className="hc-muted" style={{ marginTop: 6, marginBottom: 12 }}>
-          Gunakan sensor sidik jari / Touch ID / Face ID perangkat untuk membuka sesi login baru. Mengaktifkan sidik jari akan menonaktifkan PIN secara otomatis.
+          Gunakan sensor sidik jari / Touch ID / Face ID perangkat hanya untuk verifikasi saat kirim gift dan penarikan saldo. Mengaktifkan sidik jari akan menonaktifkan PIN secara otomatis.
         </p>
 
         {bioAvailable === false && (
@@ -434,16 +434,7 @@ export function SecuritySettingsPanel() {
 
         <div className="hc-field-stack" style={{ marginBottom: 14 }}>
           <label className="hc-toggle-row">
-            <span>Wajib sidik jari saat login baru</span>
-            <input
-              type="checkbox"
-              checked={fpRequireOnLogin}
-              disabled={busy || loading}
-              onChange={(e) => void handleFpOptionChange(e.target.checked, fpRequireOnWithdraw)}
-            />
-          </label>
-          <label className="hc-toggle-row">
-            <span>Wajib sidik jari saat penarikan saldo</span>
+            <span>Wajib sidik jari saat kirim gift & penarikan saldo</span>
             <input
               type="checkbox"
               checked={fpRequireOnWithdraw}
@@ -504,21 +495,12 @@ export function SecuritySettingsPanel() {
           )}
         </div>
         <p className="hc-muted" style={{ marginTop: 6, marginBottom: 12 }}>
-          Gunakan PIN 6 digit untuk melindungi sesi login baru dan setiap pengajuan penarikan saldo. Mengaktifkan PIN akan menonaktifkan sidik jari secara otomatis.
+          Gunakan PIN 6 digit hanya untuk verifikasi saat kirim gift dan penarikan saldo. Mengaktifkan PIN akan menonaktifkan sidik jari secara otomatis.
         </p>
 
         <div className="hc-field-stack" style={{ marginBottom: 14 }}>
           <label className="hc-toggle-row">
-            <span>Wajib PIN saat login baru</span>
-            <input
-              type="checkbox"
-              checked={requireOnLogin}
-              disabled={busy || loading}
-              onChange={(e) => void handlePinOptionChange(e.target.checked, requireOnWithdraw)}
-            />
-          </label>
-          <label className="hc-toggle-row">
-            <span>Wajib PIN saat penarikan saldo</span>
+            <span>Wajib PIN saat kirim gift & penarikan saldo</span>
             <input
               type="checkbox"
               checked={requireOnWithdraw}

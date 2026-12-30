@@ -68,8 +68,8 @@ export async function POST(request: Request) {
   const nowIso = new Date().toISOString()
   const result = await sendTransactionalEmail({
     to,
-    subject: 'Uji Coba Pengiriman Email Cuit Cuit',
-    text: `Halo,\n\nIni adalah email uji coba dari Cuit Cuit.\nProvider aktif: ${diagnostics.activeProvider}\nPengirim: ${diagnostics.emailFrom}\nWaktu: ${nowIso}`,
+    subject: 'Uji Coba Pengiriman Email CuitCuit',
+    text: `Halo,\n\nIni adalah email uji coba dari CuitCuit.\nProvider aktif: ${diagnostics.activeProvider}\nPengirim: ${diagnostics.emailFrom}\nWaktu: ${nowIso}`,
     html: `<div style="font-family:sans-serif;padding:20px;border:1px solid #e2e8f0;border-radius:12px;">
       <h2 style="color:#0b8473;margin:0 0 10px;">Uji Coba Email Berhasil</h2>
       <p style="margin:0 0 6px;">Provider aktif: <strong>${escapeHtml(diagnostics.activeProvider)}</strong></p>

@@ -5,7 +5,7 @@ import { db, pool } from '@/lib/db'
 import { getActivePromotedEntityIds } from '@/app/actions/promotions'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
 import { loadPostInteractions, type PostReactionSummary } from '@/app/actions/post-interactions'
-import { getFollowerUserIds } from '@/app/actions/follows'
+import { getFollowedUserIds } from '@/app/actions/follows'
 import { attachments, communityPages, entityInvitations, pageFollows, posts, users } from '@/lib/db/schema'
 import { and, desc, eq, gt, ilike, inArray } from 'drizzle-orm'
 import { headers } from 'next/headers'
@@ -137,7 +137,8 @@ export async function getCommunityData() {
       .map((p) => p.id),
   )
   // Personal STATUS posts are visible ONLY to friends & contacts who saved our number (plus self)
-  const friendAndContactIds = new Set<string>([user.id, ...(await getFollowerUserIds(user.id))])
+  const followedIds = await getFollowedUserIds(user.id)
+  const friendAndContactIds = new Set<string>([user.id, ...followedIds])
 
   const communityPagesResult: CommunityPageSummary[] = pages
     .filter((p) => visiblePageIds.has(p.id))

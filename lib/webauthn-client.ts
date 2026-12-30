@@ -51,13 +51,13 @@ export async function registerFingerprintCredential(params: {
     publicKey: {
       challenge: randomChallenge() as BufferSource,
       rp: {
-        name: 'Cuit Cuit',
+        name: 'CuitCuit',
         id: window.location.hostname,
       },
       user: {
         id: encoder.encode(params.userId) as BufferSource,
         name: params.userName || params.userId,
-        displayName: params.userDisplayName || params.userName || 'Pengguna Cuit Cuit',
+        displayName: params.userDisplayName || params.userName || 'Pengguna CuitCuit',
       },
       pubKeyCredParams: [
         { alg: -7, type: 'public-key' },   // ES256

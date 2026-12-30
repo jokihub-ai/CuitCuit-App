@@ -225,7 +225,7 @@ export function CallsHub({
       })
       const res = await syncContacts(entries)
       await refreshContacts()
-      setStatus(`Berhasil menyinkronkan ${res.added} kontak (${res.matched} terhubung ke akun Cuit Cuit).`)
+      setStatus(`Berhasil menyinkronkan ${res.added} kontak (${res.matched} terhubung ke akun CuitCuit).`)
     } catch {
       setStatus('Sinkronisasi kontak dibatalkan atau gagal.')
     } finally {
@@ -244,7 +244,7 @@ export function CallsHub({
       setPhone('')
       setEmail('')
       await refreshContacts()
-      setStatus(res.matched > 0 ? 'Kontak ditambahkan dan cocok dengan pengguna Cuit Cuit.' : 'Kontak tersimpan.')
+      setStatus(res.matched > 0 ? 'Kontak ditambahkan dan cocok dengan pengguna CuitCuit.' : 'Kontak tersimpan.')
     } catch {
       setStatus('Gagal menambahkan kontak.')
     } finally {
@@ -512,7 +512,7 @@ export function CallsHub({
                             </>
                           ) : c.phone ? (
                             <a
-                              href={`sms:${encodeURIComponent(c.phone)}?body=${encodeURIComponent(`Halo ${c.displayName}, yuk gabung ngobrol bareng saya di Cuit Cuit!`)}`}
+                              href={`sms:${encodeURIComponent(c.phone)}?body=${encodeURIComponent(`Halo ${c.displayName}, yuk gabung ngobrol bareng saya di CuitCuit!`)}`}
                               style={{ color: '#0b8473', fontWeight: 650, fontSize: 13, textDecoration: 'none', padding: '6px 8px' }}
                             >
                               Undang
@@ -576,7 +576,7 @@ export function CallsHub({
 
             {matchedContacts.length === 0 ? (
               <p className="hc-muted">
-                Belum ada kontak yang terhubung ke akun Cuit Cuit. Sinkronkan atau tambahkan kontak terlebih dahulu.
+                Belum ada kontak yang terhubung ke akun CuitCuit. Sinkronkan atau tambahkan kontak terlebih dahulu.
               </p>
             ) : (
               <ul className="hc-multi-picker-list">
@@ -593,7 +593,7 @@ export function CallsHub({
                         <span className="avatar avatar-small">{initials(c.displayName)}</span>
                         <span className="hc-multi-picker-copy">
                           <strong>{c.displayName}</strong>
-                          <small>{c.phone || (c.email ? maskEmail(c.email) : 'Anggota Cuit Cuit')}</small>
+                          <small>{c.phone || (c.email ? maskEmail(c.email) : 'Anggota CuitCuit')}</small>
                         </span>
                         <span className={`hc-check-circle ${checked ? 'is-checked' : ''}`}>
                           {checked && <Check size={13} />}

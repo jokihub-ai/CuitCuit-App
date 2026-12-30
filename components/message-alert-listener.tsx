@@ -395,7 +395,7 @@ export function MessageAlertListener() {
           <span className="hc-msg-toast-icon" style={{ overflow: 'hidden', padding: 0, background: 'transparent' }}>
             <img
               src="/icon-192x192.png"
-              alt="Cuit Cuit"
+              alt="CuitCuit"
               style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit', display: 'block' }}
             />
           </span>
@@ -439,7 +439,7 @@ export function MessageAlertListener() {
           <span className="hc-msg-toast-icon" style={{ overflow: 'hidden', padding: 0, background: 'transparent' }}>
             <img
               src="/icon-192x192.png"
-              alt="Cuit Cuit"
+              alt="CuitCuit"
               style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit', display: 'block' }}
             />
           </span>
@@ -486,7 +486,7 @@ export function MessageAlertListener() {
         <span className="hc-msg-toast-icon" style={{ overflow: 'hidden', padding: 0, background: 'transparent' }}>
           <img
             src="/icon-192x192.png"
-            alt="Cuit Cuit"
+            alt="CuitCuit"
             style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit', display: 'block' }}
           />
         </span>

@@ -60,7 +60,7 @@ export default async function CommunityDetailPage({ params }: { params: Promise<
             </span>
             <h1 style={{ margin: 0, fontSize: 22 }}>{found.name}</h1>
             <p className="hc-muted" style={{ margin: 0 }}>
-              {found.description || 'Halaman komunitas di Cuit Cuit.'}
+              {found.description || 'Halaman komunitas di CuitCuit.'}
             </p>
             <div className="hc-muted" style={{ fontSize: 12 }}>
               {Number(found.followerCount) || 0} pengikut

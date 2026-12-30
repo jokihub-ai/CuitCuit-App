@@ -18,9 +18,9 @@ const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' })
 
 export const metadata: Metadata = {
-  title: 'Cuit Cuit — pesan pribadi, terasa lebih dekat',
+  title: 'CuitCuit — pesan pribadi, terasa lebih dekat',
   description: 'Ruang obrolan pribadi untuk tetap dekat dengan orang-orangmu. Masuk dengan akun Google.',
-  applicationName: 'Cuit Cuit',
+  applicationName: 'CuitCuit',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [

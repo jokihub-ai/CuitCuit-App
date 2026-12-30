@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
     headers.set('Content-Disposition', `${inlineMedia ? 'inline' : 'attachment'}; filename="${name}"`)
     return new NextResponse(result.stream, { headers })
   } catch (error) {
-    console.error('Cuit Cuit private file delivery failed', error)
+    console.error('CuitCuit private file delivery failed', error)
     return NextResponse.json({ error: 'File delivery failed' }, { status: 500 })
   }
 }

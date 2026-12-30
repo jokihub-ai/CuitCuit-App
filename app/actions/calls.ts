@@ -81,8 +81,8 @@ export async function getCallHistory(): Promise<CallHistoryItem[]> {
     const groupId = isGroup ? rawPeerId.slice('group:'.length) : null
     const peerInfo = isGroup ? undefined : userMap.get(rawPeerId)
     const peerName = isGroup
-      ? (groupMap.get(groupId!) ?? 'Grup Cuit Cuit')
-      : (peerInfo?.name ?? 'Pengguna Cuit Cuit')
+      ? (groupMap.get(groupId!) ?? 'Grup CuitCuit')
+      : (peerInfo?.name ?? 'Pengguna CuitCuit')
 
     return {
       id: row.id,

@@ -59,8 +59,8 @@ export function AppRail() {
   return (
     <>
       <aside className="app-rail" aria-label="Navigasi utama">
-        <Link className="rail-brand" href="/" aria-label="Cuit Cuit beranda" style={{ background: 'rgba(255,255,255,0.92)', overflow: 'hidden', padding: 4 }}>
-          <img src="/celoteh-logo.png" alt="Cuit Cuit" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+        <Link className="rail-brand" href="/" aria-label="CuitCuit beranda" style={{ background: 'rgba(255,255,255,0.92)', overflow: 'hidden', padding: 4 }}>
+          <img src="/celoteh-logo.png" alt="CuitCuit" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         </Link>
         <div className="rail-actions">
           {visibleItems.map((item) => {
@@ -129,8 +129,8 @@ export function AppRail() {
           >
             <div className="mobile-menu-header">
               <div className="mobile-menu-brand">
-                <img src="/celoteh-logo.png" alt="Cuit Cuit" />
-                <span>Cuit Cuit</span>
+                <img src="/celoteh-logo.png" alt="CuitCuit" />
+                <span>CuitCuit</span>
               </div>
               <button type="button" className="mobile-menu-close" onClick={() => setMenuOpen(false)} aria-label="Tutup menu">
                 <X size={18} />

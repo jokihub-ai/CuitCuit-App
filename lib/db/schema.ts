@@ -174,7 +174,7 @@ export const posts = pgTable('posts', {
   index('posts_page_created_idx').on(table.pageId, table.createdAt),
 ])
 
-/* ---------- Fitur Tambahan Cuit Cuit ---------- */
+/* ---------- Fitur Tambahan CuitCuit ---------- */
 
 // 1. Sinkron kontak ponsel
 export const userContacts = pgTable('user_contacts', {

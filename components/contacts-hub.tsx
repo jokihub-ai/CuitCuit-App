@@ -55,7 +55,7 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
       })
       const res = await syncContacts(entries)
       await refresh()
-      setStatus(`Berhasil menyinkronkan ${res.added} kontak (${res.matched} terhubung ke akun Cuit Cuit).`)
+      setStatus(`Berhasil menyinkronkan ${res.added} kontak (${res.matched} terhubung ke akun CuitCuit).`)
     } catch {
       setStatus('Sinkronisasi kontak dibatalkan atau gagal.')
     } finally {
@@ -74,7 +74,7 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
       setPhone('')
       setEmail('')
       await refresh()
-      setStatus(res.matched > 0 ? 'Kontak ditambahkan dan cocok dengan pengguna Cuit Cuit.' : 'Kontak tersimpan.')
+      setStatus(res.matched > 0 ? 'Kontak ditambahkan dan cocok dengan pengguna CuitCuit.' : 'Kontak tersimpan.')
     } catch {
       setStatus('Gagal menambahkan kontak.')
     } finally {
@@ -99,7 +99,7 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
         <header className="hc-page-header">
           <div>
             <h1>Kontak Ponsel</h1>
-            <p>Sinkronkan kontak ponsel atau tambahkan manual untuk menemukan teman di Cuit Cuit.</p>
+            <p>Sinkronkan kontak ponsel atau tambahkan manual untuk menemukan teman di CuitCuit.</p>
           </div>
           <button className="hc-btn-primary" type="button" onClick={() => void handleDeviceSync()} disabled={busy}>
             <Smartphone size={16} /> Sinkron Kontak Ponsel
@@ -165,7 +165,7 @@ export function ContactsHub({ initialContacts }: { initialContacts: ContactItem[
                       </button>
                     ) : c.phone ? (
                       <a
-                        href={`sms:${encodeURIComponent(c.phone)}?body=${encodeURIComponent(`Halo ${c.displayName}, yuk gabung ngobrol bareng saya di Cuit Cuit!`)}`}
+                        href={`sms:${encodeURIComponent(c.phone)}?body=${encodeURIComponent(`Halo ${c.displayName}, yuk gabung ngobrol bareng saya di CuitCuit!`)}`}
                         style={{ color: '#0b8473', fontWeight: 650, fontSize: 13, textDecoration: 'none', padding: '6px 8px' }}
                       >
                         Undang

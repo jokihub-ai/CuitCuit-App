@@ -238,13 +238,6 @@ ${shareUrl}`).catch(() => undefined)
         </form>
       ) : (
         <>
-          {post.body && <p className="post-body">{post.body}</p>}
-          {(() => {
-            const url = post.body ? extractFirstUrl(post.body) : null
-            return url ? <LinkPreviewCard url={url} compact /> : null
-          })()}
-        </>
-      )}
       {post.attachment && (() => {
         const cat = getAttachmentCategory(post.attachment.contentType, post.attachment.filename)
         const fileUrl = `/api/file?id=${encodeURIComponent(post.attachment.id)}`
@@ -265,6 +258,13 @@ ${shareUrl}`).catch(() => undefined)
           </div>
         )
       })()}
+          {post.body && <p className="post-body" style={post.attachment ? { marginTop: 10 } : undefined}>{post.body}</p>}
+          {(() => {
+            const url = post.body ? extractFirstUrl(post.body) : null
+            return url ? <LinkPreviewCard url={url} compact /> : null
+          })()}
+        </>
+      )}
 
       {(post.reactions ?? []).length > 0 && (
         <div className="hc-reaction-chips">
@@ -496,12 +496,6 @@ ${shareUrl}`).catch(() => undefined)
       )}
 
       <div className="post-footer">
-        <span>
-          <Lock size={13} />{' '}
-          {post.pageId
-            ? 'Khusus pengikut halaman'
-            : 'Teman & kontak yang menyimpan nomor Anda'}
-        </span>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title="Jumlah tayangan">
             <Eye size={13} /> {post.viewCount ?? 0} tayangan
@@ -710,7 +704,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
       <section className="inbox-panel" aria-label="Daftar status">
         <header className="inbox-header">
           <h1 style={{ margin: '0 0 4px', fontSize: 22, fontWeight: 760, letterSpacing: '-0.03em' }}>Status</h1>
-          <p className="groups-count" style={{ marginTop: 0 }}>Status aktif 24 jam · Anda &amp; pengikut Anda</p>
+          <p className="groups-count" style={{ marginTop: 0 }}>Status aktif 24 jam · Anda &amp; yang Anda ikuti</p>
         </header>
 
         <div className="conversation-list">
@@ -767,7 +761,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
               <div className="inbox-empty" style={{ padding: '22px 16px' }}>
                   <span className="empty-icon"><CircleDashed size={22} /></span>
                   <strong>Status 24 Jam</strong>
-                  <p>Hanya menampilkan status Anda dan orang yang mengikuti Anda. Setiap status otomatis berakhir setelah 24 jam.</p>
+                  <p>Hanya menampilkan status Anda dan orang yang Anda ikuti. Setiap status otomatis berakhir setelah 24 jam.</p>
                 </div>
             </>
           )}

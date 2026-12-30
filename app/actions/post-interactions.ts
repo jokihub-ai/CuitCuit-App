@@ -4,7 +4,7 @@ import crypto from 'node:crypto'
 import { headers } from 'next/headers'
 import { auth } from '@/lib/auth'
 import { pool } from '@/lib/db'
-import { getFollowerUserIds } from '@/app/actions/follows'
+import { getFollowedUserIds } from '@/app/actions/follows'
 
 export type PostReactionSummary = {
   emoji: string
@@ -120,8 +120,8 @@ export async function getEligibleFriendAndContactIds(userId: string): Promise<Se
     for (const r of savedMeRes.rows) {
       if (r.owner) ids.add(r.owner)
     }
-    const followerIds = await getFollowerUserIds(userId)
-    for (const fid of followerIds) {
+    const followedIds = await getFollowedUserIds(userId)
+    for (const fid of followedIds) {
       if (fid) ids.add(fid)
     }
   } catch {
