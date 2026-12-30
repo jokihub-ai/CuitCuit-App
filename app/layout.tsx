@@ -12,6 +12,7 @@ import { MotionProvider } from '@/components/motion-provider'
 import { HaloAnimationsProvider } from '@/components/halo-animations-provider'
 import { BackToDashboardGuard } from '@/components/back-to-dashboard-guard'
 import { PullToRefresh } from '@/components/pull-to-refresh'
+import { OfflineHistoryGuard } from '@/components/offline-history-guard'
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' })
@@ -56,6 +57,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <HaloAnimationsProvider />
         <BackToDashboardGuard />
         <PullToRefresh />
+        <OfflineHistoryGuard />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

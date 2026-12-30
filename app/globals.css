@@ -5619,12 +5619,40 @@ select:focus-visible {
 }
 
 .app-rail {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  align-self: start;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
   background: rgba(255, 255, 255, 0.76);
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
   border-right: 1px solid rgba(255, 255, 255, 0.9);
   box-shadow: 4px 0 28px rgba(14, 116, 194, 0.06);
   color: var(--foreground);
+}
+
+.app-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.hc-shell {
+  align-items: start;
+}
+
+.rail-actions {
+  gap: 10px;
+}
+
+.rail-bottom {
+  position: sticky;
+  bottom: 0;
+  padding-top: 8px;
+  padding-bottom: 4px;
+  background: linear-gradient(to top, rgba(255, 255, 255, 0.92) 70%, transparent);
 }
 
 .rail-brand {

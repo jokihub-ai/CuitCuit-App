@@ -194,7 +194,7 @@ export async function getCommunityData() {
       reactions: inter.reactions,
     }
   })
-  return { pages: communityPagesResult, feed }
+  return { pages: [] as CommunityPageSummary[], feed: feed.filter((p) => !p.pageId) }
 }
 
 export async function createCommunityPage(name: string, description: string, privacy: 'public' | 'private' = 'public') {

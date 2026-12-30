@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRef, useState, type FormEvent } from 'react'
 import useSWR from 'swr'
-import { ArrowLeft, Check, Copy, Download, Eye, Gift, Globe2, Heart, ImagePlus, Lock, MessageCircle, Paperclip, Pencil, Pin, Plus, Trash2, Search, Send, Settings, Share2, SmilePlus, UserPlus, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Download, Eye, Gift, CircleDashed, Heart, ImagePlus, Lock, MessageCircle, Paperclip, Pencil, Pin, Plus, Trash2, Search, Send, Settings, Share2, SmilePlus, UserPlus, Users, X } from 'lucide-react'
 import {
   createCommunityPage,
   createPost,
@@ -37,6 +37,17 @@ import { EntityProfileModal } from '@/components/entity-profile-modal'
 
 type CommunityData = Awaited<ReturnType<typeof getCommunityData>>
 type Props = { user: { id: string; name: string; email: string; image?: string | null }; initialData: CommunityData; focusedSlug?: string }
+
+function remainingStatusTime(value: string | Date) {
+  const createdMs = new Date(value).getTime()
+  const expiresMs = createdMs + 24 * 60 * 60 * 1000
+  const leftMs = expiresMs - Date.now()
+  if (leftMs <= 0) return 'Berakhir'
+  const hrs = Math.floor(leftMs / 3600000)
+  const mins = Math.floor((leftMs % 3600000) / 60000)
+  if (hrs >= 1) return `Sisa ${hrs}j ${mins}m`
+  return `Sisa ${Math.max(1, mins)}m`
+}
 
 function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'H'
@@ -198,7 +209,7 @@ ${shareUrl}`).catch(() => undefined)
             <strong>{post.pageName ?? post.authorName}</strong>
           </button>
           <span>
-            {post.pageName ? `Status · ${post.pageName}` : 'Status'} <i>·</i> {postTime(post.createdAt)}
+            Status <i>·</i> {postTime(post.createdAt)} <i>·</i> {remainingStatusTime(post.createdAt)}
           </span>
         </div>
       </div>
@@ -757,7 +768,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
               {pageResults.map((page) => (
                 <div key={page.id} className="conversation-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
                   <Link href={`/community/${page.slug}`} style={{ display: 'flex', alignItems: 'center', gap: 11, textDecoration: 'none', color: 'inherit' }}>
-                    <span className="group-avatar" style={{ overflow: 'hidden' }}>{page.avatarUrl ? <img src={page.avatarUrl} alt={page.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={18} />}</span>
+                    <span className="group-avatar" style={{ overflow: 'hidden' }}>{page.avatarUrl ? <img src={page.avatarUrl} alt={page.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <CircleDashed size={18} />}</span>
                     <span className="conversation-copy">
                       <span className="conversation-top"><strong>{page.name}</strong></span>
                       <span className="conversation-bottom"><span>{page.followerCount} pengikut · {page.isFollowing ? 'Mengikuti' : page.pendingInvitationId ? 'Ada undangan' : 'Perlu undangan'}</span></span>
@@ -775,52 +786,18 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
           ) : (
             <>
               <Link href="/community" className={`conversation-row ${!focusedPage ? 'conversation-selected' : ''}`} style={{ textDecoration: 'none' }}>
-                <span className="group-avatar"><Globe2 size={18} /></span>
+                <span className="group-avatar"><CircleDashed size={18} /></span>
                 <span className="conversation-copy">
-                  <span className="conversation-top"><strong>Semua Halaman</strong></span>
-                  <span className="conversation-bottom"><span>Feed komunitas & kabar terbaru</span></span>
+                  <span className="conversation-top"><strong>Semua Status</strong></span>
+                  <span className="conversation-bottom"><span>Status aktif 24 jam terakhir</span></span>
                 </span>
               </Link>
 
-              {promotedPages.length > 0 && (
-                <div className="hc-sponsor-section" style={{ padding: '8px 10px 4px' }}>
-                  <p className="list-caption">HALAMAN DISPONSORI</p>
-                  {promotedPages.filter((sp) => sp.entityType === 'page').slice(0, 4).map((sp) => (
-                    <Link key={sp.id} href={sp.slug ? `/community/${sp.slug}` : '/community'} className="conversation-row hc-sponsor-card" style={{ textDecoration: 'none', marginBottom: 4, borderRadius: 10 }}>
-                      <span className="group-avatar" style={{ width: 36, height: 36, overflow: 'hidden' }}>
-                        {sp.avatarUrl ? <img src={sp.avatarUrl} alt={sp.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={16} />}
-                      </span>
-                      <span className="conversation-copy">
-                        <span className="conversation-top"><strong>{sp.name} <span className="hc-sponsor-badge">Disponsori</span></strong></span>
-                        <span className="conversation-bottom"><span>{sp.tagline || `${sp.count} pengikut`}</span></span>
-                      </span>
-                    </Link>
-                  ))}
+              <div className="inbox-empty" style={{ padding: '22px 16px' }}>
+                  <span className="empty-icon"><CircleDashed size={22} /></span>
+                  <strong>Status 24 Jam</strong>
+                  <p>Menampilkan status terbaru Anda, kontak, dan orang yang Anda ikuti. Setiap status otomatis berakhir setelah 24 jam.</p>
                 </div>
-              )}
-
-              {data.pages.length ? data.pages.map((page) => (
-                <Link
-                  key={page.id}
-                  href={`/community/${page.slug}`}
-                  className={`conversation-row ${focusedPage?.id === page.id ? 'conversation-selected' : ''}`}
-                  style={{ textDecoration: 'none' }}
-                >
-                  <span className="group-avatar" style={{ overflow: 'hidden' }}>
-                    {page.avatarUrl ? <img src={page.avatarUrl} alt={page.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={18} />}
-                  </span>
-                  <span className="conversation-copy">
-                    <span className="conversation-top"><strong>{page.name}</strong></span>
-                    <span className="conversation-bottom"><span>{page.followerCount} pengikut · {page.privacy === 'private' ? 'Privat' : 'Publik'}</span></span>
-                  </span>
-                </Link>
-              )) : (
-                <div className="inbox-empty">
-                  <span className="empty-icon"><Globe2 size={21} /></span>
-                  <strong>Belum ada halaman</strong>
-                  <p>Klik tombol + di atas untuk membuat halaman komunitas pertamamu.</p>
-                </div>
-              )}
             </>
           )}
         </div>
@@ -836,12 +813,12 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
           {focusedPage ? (
             <button type="button" onClick={() => setPageProfileId(focusedPage.id)} aria-label={`Lihat profil publik ${focusedPage.name}`} title="Lihat profil publik halaman" style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', display: 'inline-flex', flexShrink: 0 }}>
               <span className="group-avatar" style={{ overflow: 'hidden' }}>
-                {focusedPage.avatarUrl ? <img src={focusedPage.avatarUrl} alt={focusedPage.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Globe2 size={19} />}
+                {focusedPage.avatarUrl ? <img src={focusedPage.avatarUrl} alt={focusedPage.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <CircleDashed size={19} />}
               </span>
             </button>
           ) : (
             <span className="group-avatar" style={{ overflow: 'hidden' }}>
-              <Globe2 size={19} />
+              <CircleDashed size={19} />
             </span>
           )}
           {focusedPage ? (
@@ -883,15 +860,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
                 <Link href="/community/manage" className="icon-button" aria-label="Kelola halaman" title="Kelola Halaman">
                   <Settings size={18} />
                 </Link>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="Buat halaman / FP baru"
-                  title="Buat Halaman / FP Baru"
-                  onClick={() => setShowPageForm(true)}
-                >
-                  <Plus size={19} />
-                </button>
+                
               </>
             )}
           </div>
@@ -970,8 +939,8 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
               </div>
             )) : (
               <div className="feed-empty">
-                <span className="empty-icon"><Globe2 size={20} /></span>
-                <strong>{focusedPage ? 'Belum ada postingan' : 'Feed masih baru'}</strong>
+                <span className="empty-icon"><CircleDashed size={20} /></span>
+                <strong>{focusedPage ? 'Belum ada postingan' : 'Belum ada status 24 jam'}</strong>
                 <p>{focusedPage ? 'Postingan dari halaman ini akan tampil di sini.' : 'Buat halaman, ikuti komunitas, atau bagikan kabar pertamamu.'}</p>
               </div>
             )}

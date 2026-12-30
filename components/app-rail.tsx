@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import {
-  Globe2, Inbox, LifeBuoy, LogOut, Megaphone, Menu, MessageCircle,
+  CircleDashed, Inbox, LifeBuoy, LogOut, Megaphone, Menu, MessageCircle,
   Phone, Settings, ShieldCheck, Users, Wallet, X,
 } from 'lucide-react'
 import { isCurrentUserAdmin } from '@/app/actions/features'
@@ -15,7 +15,7 @@ const NAV_ITEMS = [
   { href: '/', label: 'Pesan', shortLabel: 'Pesan', icon: MessageCircle, match: (p: string) => p === '/', mobilePrimary: true },
   { href: '/calls', label: 'Panggilan & Kontak', shortLabel: 'Panggilan', icon: Phone, match: (p: string) => p.startsWith('/calls') || p.startsWith('/contacts'), mobilePrimary: true },
   { href: '/groups', label: 'Grup', shortLabel: 'Grup', icon: Users, match: (p: string) => p.startsWith('/groups'), mobilePrimary: true },
-  { href: '/community', label: 'Status', shortLabel: 'Status', icon: Globe2, match: (p: string) => p.startsWith('/community'), mobilePrimary: true },
+  { href: '/community', label: 'Status', shortLabel: 'Status', icon: CircleDashed, match: (p: string) => p.startsWith('/community'), mobilePrimary: true },
   { href: '/wallet', label: 'Dompet & Komisi', shortLabel: 'Dompet', icon: Wallet, match: (p: string) => p.startsWith('/wallet') },
   { href: '/ads', label: 'Iklan Teks', shortLabel: 'Iklan', icon: Megaphone, match: (p: string) => p.startsWith('/ads') },
   { href: '/support', label: 'Kontak Support', shortLabel: 'Support', icon: LifeBuoy, match: (p: string) => p.startsWith('/support') },

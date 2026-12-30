@@ -1,9 +1,53 @@
-self.addEventListener('install', () => {
+const CACHE_NAME = 'cuitcuit-offline-v1'
+const OFFLINE_SHELL = ['/', '/calls', '/groups', '/community', '/manifest.webmanifest']
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(OFFLINE_SHELL).catch(() => undefined)),
+  )
   self.skipWaiting()
 })
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim())
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))),
+    ),
+  )
+  self.clients.claim()
+})
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request
+  if (req.method !== 'GET') return
+
+  const url = new URL(req.url)
+  if (url.origin !== self.location.origin) return
+  if (url.pathname.startsWith('/api/')) return
+
+  // Network-first with cache fallback for HTML navigations & assets
+  event.respondWith(
+    fetch(req)
+      .then((res) => {
+        if (res && res.status === 200 && (req.mode === 'navigate' || url.pathname.startsWith('/_next/static/') || url.pathname.endsWith('.png') || url.pathname.endsWith('.css') || url.pathname.endsWith('.js'))) {
+          const clone = res.clone()
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => undefined)
+        }
+        return res
+      })
+      .catch(async () => {
+        const cached = await caches.match(req)
+        if (cached) return cached
+        if (req.mode === 'navigate') {
+          const fallback = (await caches.match('/')) || (await caches.match('/community'))
+          if (fallback) return fallback
+        }
+        return new Response('Offline — buka kembali saat internet terhubung.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        })
+      }),
+  )
 })
 
 self.addEventListener('notificationclick', (event) => {
