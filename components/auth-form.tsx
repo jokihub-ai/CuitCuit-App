@@ -75,6 +75,30 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
     }
   }, [])
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onStart = () => {
+      setGoogleBusy(true)
+      setError('')
+    }
+    const onError = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail
+      setGoogleBusy(false)
+      setError(typeof detail === 'string' && detail ? detail : 'Gagal masuk dengan Google dari perangkat.')
+    }
+    const onSuccess = () => {
+      setGoogleBusy(true)
+    }
+    window.addEventListener('cuitcuit:android-google-signin-start', onStart)
+    window.addEventListener('cuitcuit:android-google-signin-error', onError)
+    window.addEventListener('cuitcuit:android-google-signin-success', onSuccess)
+    return () => {
+      window.removeEventListener('cuitcuit:android-google-signin-start', onStart)
+      window.removeEventListener('cuitcuit:android-google-signin-error', onError)
+      window.removeEventListener('cuitcuit:android-google-signin-success', onSuccess)
+    }
+  }, [])
+
   async function handleResendVerification() {
     const trimmedEmail = email.trim().toLowerCase()
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
