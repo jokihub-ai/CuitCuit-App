@@ -1311,6 +1311,7 @@ async function expireOverdueTextAds() {
 }
 
 export async function getActiveAds(placement: 'personal' | 'group' | 'fanspage'): Promise<TextAdItem[]> {
+  if (placement === 'personal') return []
   try {
     await expireOverdueTextAds()
     const now = new Date()
@@ -1649,11 +1650,14 @@ export type PublicProfileData = {
   about: string
   joinedAt: Date
   postCount: number
+  followerCount: number
+  followingCount: number
+  isFollowing: boolean
   pages: Array<{ id: string; name: string; slug: string }>
 }
 
 export async function getPublicProfile(targetUserId: string): Promise<PublicProfileData | null> {
-  await requireUser()
+  const viewer = await requireUser()
   const cleanId = typeof targetUserId === 'string' ? targetUserId.trim() : ''
   if (!cleanId) return null
 
@@ -1694,6 +1698,8 @@ export async function getPublicProfile(targetUserId: string): Promise<PublicProf
     ? 'Nomor HP terverifikasi'
     : targetUser.email
 
+  const followStats = await getUserFollowStats(targetUser.id, viewer.id)
+
   return {
     id: targetUser.id,
     name: targetUser.name,
@@ -1704,6 +1710,9 @@ export async function getPublicProfile(targetUserId: string): Promise<PublicProf
     about: (settings?.about || 'Halo! Saya menggunakan CuitCuit.').replace(/halochat/gi, 'CuitCuit'),
     joinedAt: targetUser.createdAt,
     postCount: userPosts.length,
+    followerCount: followStats.followerCount,
+    followingCount: followStats.followingCount,
+    isFollowing: followStats.isFollowing,
     pages: userPages,
   }
 }

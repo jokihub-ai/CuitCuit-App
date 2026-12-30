@@ -19,7 +19,7 @@ const PLACEMENT_LABEL: Record<string, string> = {
   all: 'Semua lokasi',
   personal: 'Halaman pribadi / Chat',
   group: 'Grup',
-  fanspage: 'Fans Page / Komunitas',
+  fanspage: 'Status',
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -270,10 +270,10 @@ export function AdsHub({
           <label>Tautan tujuan (opsional, https://...)<input type="url" value={targetUrl} onChange={(e) => setTargetUrl(e.target.value)} placeholder="https://contoh.com" /></label>
           <label>Lokasi tampil
             <select value={placement} onChange={(e) => setPlacement(e.target.value as 'personal' | 'group' | 'fanspage' | 'all')}>
-              <option value="all">Semua (Pribadi, Grup & Fans Page)</option>
+              <option value="all">Status & Grup</option>
               <option value="personal">Halaman Pribadi / Chat</option>
               <option value="group">Grup</option>
-              <option value="fanspage">Fans Page / Komunitas</option>
+              <option value="fanspage">Status</option>
             </select>
           </label>
           <label>Pilih Durasi & Target Tayangan
@@ -345,10 +345,10 @@ export function AdsHub({
                         <label>Tautan tujuan (opsional, https://...)<input type="url" value={editUrl} onChange={(e) => setEditUrl(e.target.value)} placeholder="https://contoh.com" /></label>
                         <label>Lokasi tampil
                           <select value={editPlacement} onChange={(e) => setEditPlacement(e.target.value as 'personal' | 'group' | 'fanspage' | 'all')}>
-                            <option value="all">Semua (Pribadi, Grup & Fans Page)</option>
+                            <option value="all">Status & Grup</option>
                             <option value="personal">Halaman Pribadi / Chat</option>
                             <option value="group">Grup</option>
-                            <option value="fanspage">Fans Page / Komunitas</option>
+                            <option value="fanspage">Status</option>
                           </select>
                         </label>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

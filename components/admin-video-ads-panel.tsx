@@ -91,7 +91,7 @@ export function AdminVideoAdsPanel() {
               <option value="all">Semua Lokasi</option>
               <option value="personal">Chat Pribadi</option>
               <option value="group">Grup</option>
-              <option value="page">Halaman / Fans Page</option>
+              <option value="page">Status</option>
             </select>
           </label>
           <label>Durasi (hari)<input type="number" min={1} value={durationDays} onChange={(e) => setDurationDays(e.target.value)} /></label>

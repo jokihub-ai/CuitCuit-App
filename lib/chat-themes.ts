@@ -49,6 +49,26 @@ export const BG_PATTERN_OPTIONS: Array<{ id: BgPatternId; label: string }> = [
 
 export const THEME_PRESETS: ThemePreset[] = [
   {
+    id: 'sky-modern',
+    name: 'Langit Elegan',
+    description: 'Biru langit modern dengan nuansa kaca lembut',
+    config: {
+      presetId: 'sky-modern',
+      primaryColor: '#0ea5e9',
+      chatBgColor: '#eef6ff',
+      chatBgPattern: 'gradient',
+      chatWallpaperDataUrl: '',
+      ownBubbleBg: 'linear-gradient(135deg, #35b9f7 0%, #0ea5e9 55%, #0284c7 100%)',
+      ownBubbleText: '#ffffff',
+      peerBubbleBg: 'rgba(255, 255, 255, 0.88)',
+      peerBubbleText: '#0f1d2e',
+      fontStyle: 'sans',
+      fontSizePx: 14,
+      fontWeight: '400',
+      bubbleShape: 'round',
+    },
+  },
+  {
     id: 'emerald',
     name: 'Emerald Segar',
     description: 'Hijau toska lembut bawaan Cuit Cuit',
@@ -251,7 +271,7 @@ export const THEME_PRESETS: ThemePreset[] = [
 ]
 
 export const DEFAULT_CHAT_THEME: ChatThemeConfig = { ...THEME_PRESETS[0].config }
-export const CHAT_THEME_STORAGE_KEY = 'celoteh_chat_theme_v1'
+export const CHAT_THEME_STORAGE_KEY = 'celoteh_chat_theme_v2'
 export const CHAT_THEME_EVENT = 'celoteh-theme-updated'
 
 export function buildChatBackgroundImage(config: ChatThemeConfig): string {

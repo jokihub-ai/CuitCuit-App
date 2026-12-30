@@ -636,7 +636,7 @@ export function WalletHub({
 
             <div className="hc-card">
               <div className="hc-list-row" style={{ border: 0, padding: 0, background: 'transparent' }}>
-                <h3>Komisi Halaman / Fans Page</h3>
+                <h3>Komisi Status</h3>
                 <Link className="hc-btn-small" href="/community/manage"><Settings size={13} /> Kelola Halaman</Link>
               </div>
               {elig.pages.length === 0 ? (

@@ -15,7 +15,7 @@ const NAV_ITEMS = [
   { href: '/', label: 'Pesan', shortLabel: 'Pesan', icon: MessageCircle, match: (p: string) => p === '/', mobilePrimary: true },
   { href: '/calls', label: 'Panggilan & Kontak', shortLabel: 'Panggilan', icon: Phone, match: (p: string) => p.startsWith('/calls') || p.startsWith('/contacts'), mobilePrimary: true },
   { href: '/groups', label: 'Grup', shortLabel: 'Grup', icon: Users, match: (p: string) => p.startsWith('/groups'), mobilePrimary: true },
-  { href: '/community', label: 'Halaman & Fans Page', shortLabel: 'Halaman', icon: Globe2, match: (p: string) => p.startsWith('/community'), mobilePrimary: true },
+  { href: '/community', label: 'Status', shortLabel: 'Status', icon: Globe2, match: (p: string) => p.startsWith('/community'), mobilePrimary: true },
   { href: '/wallet', label: 'Dompet & Komisi', shortLabel: 'Dompet', icon: Wallet, match: (p: string) => p.startsWith('/wallet') },
   { href: '/ads', label: 'Iklan Teks', shortLabel: 'Iklan', icon: Megaphone, match: (p: string) => p.startsWith('/ads') },
   { href: '/support', label: 'Kontak Support', shortLabel: 'Support', icon: LifeBuoy, match: (p: string) => p.startsWith('/support') },
@@ -59,7 +59,7 @@ export function AppRail() {
   return (
     <>
       <aside className="app-rail" aria-label="Navigasi utama">
-        <Link className="rail-brand" href="/" aria-label="Cuit Cuit beranda" style={{ background: '#ffffff', overflow: 'hidden', padding: 3 }}>
+        <Link className="rail-brand" href="/" aria-label="Cuit Cuit beranda" style={{ background: 'rgba(255,255,255,0.92)', overflow: 'hidden', padding: 4 }}>
           <img src="/celoteh-logo.png" alt="Cuit Cuit" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         </Link>
         <div className="rail-actions">

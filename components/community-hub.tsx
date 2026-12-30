@@ -32,6 +32,7 @@ import { ATTACHMENT_ACCEPT, MAX_ATTACHMENT_SIZE, formatFileSize, getAttachmentCa
 import { getPinnedState, setPinnedItem, type PinnedState } from '@/app/actions/pins'
 import { PublicProfileModal } from '@/components/public-profile-modal'
 import { GroupGiftModal } from '@/components/group-gift-modal'
+import { GiftModal } from '@/components/gift-modal'
 import { EntityProfileModal } from '@/components/entity-profile-modal'
 
 type CommunityData = Awaited<ReturnType<typeof getCommunityData>>
@@ -195,7 +196,7 @@ ${shareUrl}`).catch(() => undefined)
             <strong>{post.pageName ?? post.authorName}</strong>
           </button>
           <span>
-            {post.pageName ? `Halaman · ${post.authorName}` : 'Status pribadi'} <i>·</i> {postTime(post.createdAt)}
+            {post.pageName ? `Status · ${post.pageName}` : 'Status'} <i>·</i> {postTime(post.createdAt)}
           </span>
         </div>
       </div>
@@ -369,6 +370,19 @@ ${shareUrl}`).catch(() => undefined)
           </button>
         )}
 
+        {post.authorId !== ownId && onSendGift && (
+          <button
+            type="button"
+            className="hc-post-action-btn"
+            title={`Kirim Gift ke ${post.authorName}`}
+            onClick={() => onSendGift({ userId: post.authorId, name: post.authorName })}
+            style={{ color: '#d97706' }}
+          >
+            <Gift size={15} />
+            <span>Gift</span>
+          </button>
+        )}
+
         <button
           type="button"
           className="hc-post-action-btn"
@@ -519,6 +533,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
   const [notice, setNotice] = useState('')
   const [profileUserId, setProfileUserId] = useState<string | null>(null)
   const [showPageGift, setShowPageGift] = useState(false)
+  const [giftTarget, setGiftTarget] = useState<{ userId: string; name: string } | null>(null)
   const [pageProfileId, setPageProfileId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const pageSearchSequence = useRef(0)
@@ -1052,8 +1067,8 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
               </button>
             </div>
             <form className="page-create-form" style={{ margin: 0, padding: 0, border: 0, background: 'transparent' }} onSubmit={(event) => void submitPage(event)}>
-              <label className="form-field"><span>Nama halaman</span><input required minLength={2} maxLength={60} value={pageName} onChange={(event) => setPageName(event.target.value)} placeholder="Nama komunitas / FP" /></label>
-              <label className="form-field"><span>Deskripsi</span><textarea maxLength={240} rows={3} value={pageDescription} onChange={(event) => setPageDescription(event.target.value)} placeholder="Apa yang dibagikan halaman ini?" /></label>
+              <label className="form-field"><span>Nama status</span><input required minLength={2} maxLength={60} value={pageName} onChange={(event) => setPageName(event.target.value)} placeholder="Nama saluran status" /></label>
+              <label className="form-field"><span>Deskripsi</span><textarea maxLength={240} rows={3} value={pageDescription} onChange={(event) => setPageDescription(event.target.value)} placeholder="Apa yang dibagikan di status ini?" /></label>
               <label className="form-field"><span>Privasi</span><select value={pagePrivacy} onChange={(e) => setPagePrivacy(e.target.value as 'public' | 'private')}><option value="public">Publik (Muncul di daftar & pencarian)</option><option value="private">Privat (Hanya lewat link / undangan)</option></select></label>
               <button className="auth-submit" disabled={busy}>{busy ? 'Membuat…' : 'Buat halaman'}</button>
             </form>
@@ -1077,6 +1092,16 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
           onClose={() => setShowPageGift(false)}
           onSent={({ giftLabel, amount }) => {
             setNotice(`Gift ${giftLabel} sebesar ${amount.toLocaleString('id-ID')} Koin berhasil dikirim ke halaman ${focusedPage.name} (saldo masuk ke admin halaman).`)
+          }}
+        />
+      )}
+      {giftTarget && (
+        <GiftModal
+          recipientId={giftTarget.userId}
+          recipientName={giftTarget.name}
+          onClose={() => setGiftTarget(null)}
+          onSent={({ giftLabel, amount }) => {
+            setNotice(`Gift ${giftLabel} sebesar ${amount.toLocaleString('id-ID')} Koin berhasil dikirim ke ${giftTarget.name}!`)
           }}
         />
       )}

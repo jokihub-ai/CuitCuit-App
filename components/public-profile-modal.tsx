@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Check, Copy, Gift, Globe2, MessageCircle, Phone, Video, X } from 'lucide-react'
+import { Check, Copy, Gift, Globe2, MessageCircle, Phone, UserCheck, UserPlus, Video, X } from 'lucide-react'
 import { useActiveCall } from '@/components/active-call-provider'
 import { getPublicProfile, type PublicProfileData } from '@/app/actions/features'
 import { startConversation } from '@/app/actions/chat'
+import { toggleFollowUser } from '@/app/actions/follows'
 import { GiftModal } from '@/components/gift-modal'
 
 function initials(name: string) {
@@ -49,6 +50,7 @@ export function PublicProfileModal({
   const [showGift, setShowGift] = useState(false)
   const [msg, setMsg] = useState('')
   const [copied, setCopied] = useState(false)
+  const [followBusy, setFollowBusy] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -76,6 +78,33 @@ export function PublicProfileModal({
       router.push('/')
     } catch {
       setMsg('Gagal membuka obrolan.')
+    }
+  }
+
+  async function handleToggleFollow() {
+    if (!profile || isSelf || followBusy) return
+    setFollowBusy(true)
+    setMsg('')
+    try {
+      const res = await toggleFollowUser(profile.id, !profile.isFollowing)
+      if (!res.ok) {
+        setMsg(res.error)
+      } else {
+        setProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                isFollowing: res.isFollowing,
+                followerCount: res.followerCount,
+              }
+            : prev,
+        )
+        setMsg(res.isFollowing ? `Anda sekarang mengikuti ${profile.name}.` : `Berhenti mengikuti ${profile.name}.`)
+      }
+    } catch {
+      setMsg('Gagal memperbarui status mengikuti.')
+    } finally {
+      setFollowBusy(false)
     }
   }
 
@@ -165,13 +194,13 @@ export function PublicProfileModal({
                     height: 88,
                     borderRadius: '50%',
                     overflow: 'hidden',
-                    background: 'linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 72%, #34d399))',
+                    background: 'linear-gradient(135deg, #35b9f7 0%, #0ea5e9 52%, #0284c7 100%)',
                     display: 'grid',
                     placeItems: 'center',
                     fontSize: 30,
                     fontWeight: 700,
                     color: '#ffffff',
-                    boxShadow: '0 6px 18px rgba(16, 139, 120, 0.25)',
+                    boxShadow: '0 8px 22px rgba(14, 165, 233, 0.28)',
                   }}
                 >
                   {profile.image ? (
@@ -186,6 +215,73 @@ export function PublicProfileModal({
                     Bergabung {new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date(profile.joinedAt))}
                   </div>
                 </div>
+
+                {/* Public Stats: Follower / Mengikuti / Status */}
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                    gap: 8,
+                    width: '100%',
+                    marginTop: 6,
+                    padding: '10px 8px',
+                    borderRadius: 16,
+                    background: 'var(--card)',
+                    border: '1px solid var(--border)',
+                    boxShadow: '0 4px 14px rgba(14, 116, 194, 0.06)',
+                  }}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                    <strong style={{ fontSize: 16, fontWeight: 750, color: 'var(--foreground)' }}>
+                      {(profile.followerCount ?? 0).toLocaleString('id-ID')}
+                    </strong>
+                    <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>Follower</span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, borderLeft: '1px solid var(--border)', borderRight: '1px solid var(--border)' }}>
+                    <strong style={{ fontSize: 16, fontWeight: 750, color: 'var(--foreground)' }}>
+                      {(profile.followingCount ?? 0).toLocaleString('id-ID')}
+                    </strong>
+                    <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>Mengikuti</span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                    <strong style={{ fontSize: 16, fontWeight: 750, color: 'var(--foreground)' }}>
+                      {(profile.postCount ?? 0).toLocaleString('id-ID')}
+                    </strong>
+                    <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>Status</span>
+                  </div>
+                </div>
+
+                {!isSelf && (
+                  <button
+                    type="button"
+                    disabled={followBusy}
+                    onClick={() => void handleToggleFollow()}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 7,
+                      width: '100%',
+                      height: 42,
+                      marginTop: 4,
+                      borderRadius: 999,
+                      border: profile.isFollowing ? '1px solid var(--border)' : '0',
+                      background: profile.isFollowing
+                        ? 'var(--card)'
+                        : 'linear-gradient(135deg, #35b9f7 0%, #0ea5e9 52%, #0284c7 100%)',
+                      color: profile.isFollowing ? 'var(--primary)' : '#ffffff',
+                      fontSize: 13.5,
+                      fontWeight: 680,
+                      cursor: followBusy ? 'wait' : 'pointer',
+                      boxShadow: profile.isFollowing
+                        ? '0 2px 8px rgba(14, 116, 194, 0.08)'
+                        : '0 8px 20px rgba(2, 132, 199, 0.28)',
+                    }}
+                  >
+                    {profile.isFollowing ? <UserCheck size={16} /> : <UserPlus size={16} />}
+                    <span>{followBusy ? 'Memproses…' : profile.isFollowing ? 'Mengikuti' : 'Ikuti'}</span>
+                  </button>
+                )}
               </div>
 
               {/* Quick Action Pill Buttons */}
@@ -285,7 +381,7 @@ export function PublicProfileModal({
 
               {profile.pages.length > 0 && (
                 <div style={{ background: 'var(--card)', borderRadius: 16, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>Halaman Komunitas ({profile.pages.length})</div>
+                  <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>Status ({profile.pages.length})</div>
                   {profile.pages.map((pg) => (
                     <Link
                       key={pg.id}

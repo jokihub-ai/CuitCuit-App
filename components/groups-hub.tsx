@@ -681,7 +681,7 @@ export function GroupsHub({ user, initialGroups }: Props) {
                 gap: 8,
                 margin: '0 14px 6px',
                 padding: '7px 12px',
-                borderLeft: '3px solid #108b78',
+                borderLeft: '3px solid #0ea5e9',
                 background: 'rgba(16,139,120,0.08)',
                 borderRadius: 10,
                 fontSize: 13,

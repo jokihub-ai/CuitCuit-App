@@ -146,7 +146,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
       <section className="hc-main-area">
         <header className="hc-page-header">
           <div>
-            <h1><Settings size={20} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Kelola Halaman / Fans Page</h1>
+            <h1><Settings size={20} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Kelola Status</h1>
           </div>
           <Link className="hc-btn-small" href="/community"><ArrowLeft size={14} /> Kembali ke Halaman</Link>
         </header>
@@ -170,7 +170,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
                 <div className="hc-card" style={{ padding: 0, overflow: 'hidden' }}>
                   <div style={{ height: 150, background: bannerUrl ? `center/cover url(${bannerUrl})` : 'linear-gradient(120deg, #0f766e, #34d399)' }} />
                   <div style={{ padding: '0 20px 18px', display: 'flex', alignItems: 'flex-end', gap: 14, marginTop: -32 }}>
-                    <div style={{ width: 72, height: 72, borderRadius: 18, border: '3px solid #fff', overflow: 'hidden', background: '#e6f4f1', display: 'grid', placeItems: 'center', fontWeight: 700, color: '#108b78', flexShrink: 0 }}>
+                    <div style={{ width: 72, height: 72, borderRadius: 18, border: '3px solid #fff', overflow: 'hidden', background: '#e6f4fe', display: 'grid', placeItems: 'center', fontWeight: 700, color: '#0284c7', flexShrink: 0 }}>
                       {avatarUrl ? <img src={avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : name.slice(0, 2).toUpperCase()}
                     </div>
                     <div style={{ paddingBottom: 4 }}>

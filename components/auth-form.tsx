@@ -201,7 +201,7 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
   return (
     <main className="auth-page">
       <div className="auth-brand">
-        <span className="brand-mark" style={{ background: '#ffffff', overflow: 'hidden', padding: 2 }}>
+        <span className="brand-mark" style={{ background: 'transparent', overflow: 'visible', padding: 0, boxShadow: 'none' }}>
           <img src="/celoteh-logo.png" alt="Cuit Cuit" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         </span>
         <span>
@@ -251,7 +251,7 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
                   background: 'none',
                   border: 0,
                   padding: 0,
-                  color: '#0b8473',
+                  color: '#0284c7',
                   fontWeight: 700,
                   textDecoration: 'underline',
                   cursor: 'pointer',
@@ -318,7 +318,7 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -6 }}>
                 <Link
                   href="/forgot-password"
-                  style={{ fontSize: 12, fontWeight: 600, color: 'var(--primary, #0b8473)', textDecoration: 'none' }}
+                  style={{ fontSize: 12, fontWeight: 600, color: 'var(--primary, #0ea5e9)', textDecoration: 'none' }}
                 >
                   Lupa kata sandi?
                 </Link>
@@ -358,7 +358,7 @@ export function AuthForm({ mode = 'sign-in' }: AuthFormProps) {
                       background: 'none',
                       border: 0,
                       padding: 0,
-                      color: '#0b8473',
+                      color: '#0284c7',
                       fontWeight: 700,
                       textDecoration: 'underline',
                       cursor: 'pointer',

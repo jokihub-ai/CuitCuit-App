@@ -4,8 +4,8 @@
   "description": "Ruang obrolan pribadi untuk tetap dekat dengan orang-orangmu.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f5f8f7",
-  "theme_color": "#0f766e",
+  "background_color": "#eef6ff",
+  "theme_color": "#0ea5e9",
   "icons": [
     {
       "src": "/icon-192x192.png",

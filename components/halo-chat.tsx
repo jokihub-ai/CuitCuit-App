@@ -10,7 +10,6 @@ import {
 } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
 import { AppRail } from '@/components/app-rail'
-import { AdBanner } from '@/components/ad-banner'
 import { useActiveCall } from '@/components/active-call-provider'
 import { GiftModal } from '@/components/gift-modal'
 import { PublicProfileModal } from '@/components/public-profile-modal'
@@ -825,7 +824,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
               <button type="button" className="icon-button" onClick={() => void handleClearAllMessages()} aria-label="Hapus riwayat pesan (hanya untuk saya)" title="Hapus riwayat pesan (hanya untuk saya)"><Trash2 size={17} /></button>
             </div>
           </header>
-          <AdBanner placement="personal" />
+          
           <div className="message-area" aria-live="polite">
             <div className="conversation-intro"><button type="button" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, display: 'inline-flex' }} aria-label={`Lihat profil publik ${activeChat.peerName}`} title="Lihat profil publik"><Avatar name={activeChat.peerName} image={activeChat.peerImage} /></button><button type="button" onClick={() => setProfileUserId(activeChat.peerId)} style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, font: 'inherit' }}><strong>{activeChat.peerName}</strong></button><span>Anggota Cuit Cuit</span><p>Awal dari obrolan yang menyenangkan.</p></div>
             {messagesLoading && messages.length === 0 && <p className="loading-messages">Memuat pesan…</p>}
@@ -1075,7 +1074,7 @@ export function HaloChat({ user, initialConversations }: HaloChatProps) {
             <button type="submit" className="send-button" aria-label="Kirim pesan" disabled={(!draft.trim() && !pendingFile) || sending}><Send size={17} /></button>
           </form>
           <p className="composer-note">Enter untuk mengirim <span>·</span> Klik gambar / tahan pesan untuk aksi</p>
-        </> : <div className="welcome-panel"><div className="welcome-art"><span className="welcome-orbit orbit-one" /><span className="welcome-orbit orbit-two" /><span className="welcome-icon" style={{ background: '#ffffff', overflow: 'hidden', padding: 8 }}><img src="/celoteh-logo.png" alt="Cuit Cuit" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></span><span className="welcome-spark spark-one" /><span className="welcome-spark spark-two" /></div><span className="section-kicker">HALO, {user.name.split(' ')[0].toUpperCase()}</span><h2>Obrolan baik<br />dimulai dari <em>cuit cuit.</em></h2><p>Pilih percakapan di samping atau cari seseorang untuk memulai cerita baru.</p><button className="welcome-cta" onClick={() => document.getElementById('people-search')?.focus()}>Mulai obrolan <Plus size={16} /></button></div>}
+        </> : <div className="welcome-panel"><div className="welcome-art"><span className="welcome-orbit orbit-one" /><span className="welcome-orbit orbit-two" /><span className="welcome-icon" style={{ background: 'rgba(255,255,255,0.9)', overflow: 'hidden', padding: 10 }}><img src="/celoteh-logo.png" alt="Cuit Cuit" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></span><span className="welcome-spark spark-one" /><span className="welcome-spark spark-two" /></div><span className="section-kicker">HALO, {user.name.split(' ')[0].toUpperCase()}</span><h2>Obrolan baik<br />dimulai dari <em>cuit cuit.</em></h2><p>Pilih percakapan di samping atau cari seseorang untuk memulai cerita baru.</p><button className="welcome-cta" onClick={() => document.getElementById('people-search')?.focus()}>Mulai obrolan <Plus size={16} /></button></div>}
       </section>
 
       {actionMessageId && (() => {

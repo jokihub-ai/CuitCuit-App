@@ -4,6 +4,7 @@ import crypto from 'node:crypto'
 import { headers } from 'next/headers'
 import { auth } from '@/lib/auth'
 import { pool } from '@/lib/db'
+import { getFollowedUserIds } from '@/app/actions/follows'
 
 export type PostReactionSummary = {
   emoji: string
@@ -118,6 +119,10 @@ export async function getEligibleFriendAndContactIds(userId: string): Promise<Se
     }
     for (const r of savedMeRes.rows) {
       if (r.owner) ids.add(r.owner)
+    }
+    const followedIds = await getFollowedUserIds(userId)
+    for (const fid of followedIds) {
+      if (fid) ids.add(fid)
     }
   } catch {
     // Keep at least self on transient error
@@ -292,7 +297,7 @@ export async function togglePostReaction(params: {
     if (!allowed) {
       return {
         ok: false,
-        error: 'Hanya pengikut halaman atau teman/kontak tersimpan yang dapat memberi reaksi.',
+        error: 'Hanya pengikut atau teman/kontak tersimpan yang dapat memberi reaksi pada status ini.',
       }
     }
 
@@ -328,7 +333,7 @@ export async function recordPostShare(
     if (!allowed) {
       return {
         ok: false,
-        error: 'Hanya pengikut halaman atau teman/kontak tersimpan yang dapat membagikan postingan ini.',
+        error: 'Hanya pengikut atau teman/kontak tersimpan yang dapat membagikan status ini.',
       }
     }
 
