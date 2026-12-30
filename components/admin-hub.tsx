@@ -258,7 +258,7 @@ export function AdminHub({
             {
               id: 'commission',
               title: 'Komisi & Syarat',
-              description: `Bonus login ${Number(dailyLogin || 0).toLocaleString('id-ID')} Koin · Umur grup/FP ${groupMinAgeDays || 60} hari.`,
+              description: `Bonus login ${Number(dailyLogin || 0).toLocaleString('id-ID')} Koin · Umur grup ${groupMinAgeDays || 60} hari.`,
               icon: <Sparkles size={19} />,
               iconBg: '#fef3c7',
               iconColor: '#d97706',
@@ -306,7 +306,7 @@ export function AdminHub({
             {
               id: 'promo',
               title: 'Promosi Grup/HP',
-              description: 'Moderasi permintaan promosi grup dan halaman komunitas.',
+              description: 'Moderasi permintaan promosi grup.',
               icon: <Inbox size={19} />,
               iconBg: '#eef2ff',
               iconColor: '#4f46e5',
@@ -386,16 +386,13 @@ export function AdminHub({
         {adminTab === 'commission' && (
         <form className="hc-card hc-field-stack" onSubmit={(e) => void saveRates(e)}>
           <h3>Pengaturan Komisi & Syarat</h3>
-          <p className="hc-muted">Sesuaikan bonus koin login harian serta syarat klaim harian komisi grup &amp; FP (default umur 60 hari, 5.000 anggota/follower, 200 anggota aktif grup dengan minimal 20 hari aktif per bulan).</p>
+          <p className="hc-muted">Sesuaikan bonus koin login harian serta syarat klaim harian komisi grup (default umur 60 hari, 5.000 anggota, 200 anggota aktif grup dengan minimal 20 hari aktif per bulan).</p>
           <label>Bonus Login Harian (Koin)<input type="number" min={0} value={dailyLogin} onChange={(e) => setDailyLogin(e.target.value)} /></label>
           <label>Komisi Grup per Anggota Aktif Harian (Koin, default 100)<input type="number" min={0} value={groupPerActiveMember} onChange={(e) => setGroupPerActiveMember(e.target.value)} /></label>
           <label>Syarat Umur Grup (hari, default 60)<input type="number" min={0} value={groupMinAgeDays} onChange={(e) => setGroupMinAgeDays(e.target.value)} /></label>
           <label>Syarat Minimal Total Anggota Grup (default 5000)<input type="number" min={0} value={groupMinMembers} onChange={(e) => setGroupMinMembers(e.target.value)} /></label>
           <label>Syarat Minimal Anggota Aktif/Online Grup (default 200)<input type="number" min={0} value={groupMinActiveMembers} onChange={(e) => setGroupMinActiveMembers(e.target.value)} /></label>
           <label>Syarat Minimal Hari Aktif per Anggota / Bulan (1–30 hari, default 20)<input type="number" min={1} max={30} value={groupMinActiveDaysPerMember} onChange={(e) => setGroupMinActiveDaysPerMember(e.target.value)} /></label>
-          <label>Komisi Halaman per 1.000 Views (Koin)<input type="number" min={0} value={pagePer1kViews} onChange={(e) => setPagePer1kViews(e.target.value)} /></label>
-          <label>Syarat Umur Status (hari, default 60)<input type="number" min={0} value={pageMinAgeDays} onChange={(e) => setPageMinAgeDays(e.target.value)} /></label>
-          <label>Syarat Minimal Follower Halaman / FP (default 5000)<input type="number" min={0} value={pageMinFollowers} onChange={(e) => setPageMinFollowers(e.target.value)} /></label>
           <button className="hc-btn-primary hc-self-start" type="submit" disabled={busy}>Simpan Komisi & Syarat</button>
         </form>
         )}

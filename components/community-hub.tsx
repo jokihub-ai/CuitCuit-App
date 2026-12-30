@@ -332,23 +332,6 @@ ${shareUrl}`).catch(() => undefined)
           <span>Komentar{(commentsLoaded ? comments.length : (post.commentCount ?? 0)) > 0 ? ` (${commentsLoaded ? comments.length : (post.commentCount ?? 0)})` : ''}</span>
         </button>
 
-        <button
-          type="button"
-          className="hc-post-action-btn"
-          title="Salin postingan"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(post.body)
-              onNotify('Postingan disalin.')
-            } catch {
-              onNotify('Gagal menyalin.')
-            }
-          }}
-        >
-          <Copy size={14} />
-          <span>Salin</span>
-        </button>
-
         {post.authorId === ownId && (
           <button
             type="button"
@@ -724,22 +707,10 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
     <main className={`chat-app groups-app community-chat-layout ${focusedPage ? 'has-active-chat' : ''}`}>
       <AppRail />
 
-      <section className="inbox-panel" aria-label="Daftar halaman komunitas">
+      <section className="inbox-panel" aria-label="Daftar status">
         <header className="inbox-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <label className="search-box" htmlFor="page-name-search" style={{ flex: 1, minWidth: 0 }}>
-              <Search size={16} aria-hidden="true" />
-              <input id="page-name-search" type="search" value={pageQuery} onChange={(e) => void findPages(e.target.value)} placeholder="Cari nama halaman" autoComplete="off" />
-              {pageQuery && <button type="button" className="clear-search" onClick={() => void findPages('')} aria-label="Hapus pencarian halaman"><X size={15} /></button>}
-            </label>
-            <Link className="new-chat-button" style={{ flexShrink: 0 }} href="/community/manage" aria-label="Pengaturan halaman" title="Pengaturan halaman (logo, banner, dll)">
-              <Settings size={17} />
-            </Link>
-            <button className="new-chat-button" style={{ flexShrink: 0 }} aria-label="Buat halaman komunitas" title="Buat halaman baru" onClick={() => setShowPageForm((value) => !value)}>
-              <Plus size={19} />
-            </button>
-          </div>
-          <p className="groups-count">{data.pages.length} halaman · undangan masuk: {invitations.length}</p>
+          <h1 style={{ margin: '0 0 4px', fontSize: 22, fontWeight: 760, letterSpacing: '-0.03em' }}>Status</h1>
+          <p className="groups-count" style={{ marginTop: 0 }}>Status aktif 24 jam · Anda &amp; pengikut Anda</p>
         </header>
 
         <div className="conversation-list">
@@ -796,7 +767,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
               <div className="inbox-empty" style={{ padding: '22px 16px' }}>
                   <span className="empty-icon"><CircleDashed size={22} /></span>
                   <strong>Status 24 Jam</strong>
-                  <p>Menampilkan status terbaru Anda, kontak, dan orang yang Anda ikuti. Setiap status otomatis berakhir setelah 24 jam.</p>
+                  <p>Hanya menampilkan status Anda dan orang yang mengikuti Anda. Setiap status otomatis berakhir setelah 24 jam.</p>
                 </div>
             </>
           )}
@@ -855,14 +826,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
                   </button>
                 </>
               )
-            ) : (
-              <>
-                <Link href="/community/manage" className="icon-button" aria-label="Kelola halaman" title="Kelola Halaman">
-                  <Settings size={18} />
-                </Link>
-                
-              </>
-            )}
+            ) : null}
           </div>
         </header>
 
@@ -1008,7 +972,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
           <p className="composer-note">
             {focusedPage
               ? `Posting sebagai ${focusedPage.name} · maks. lampiran ${formatFileSize(MAX_ATTACHMENT_SIZE)}`
-              : `Bagikan kabar ke profil pribadi · maks. lampiran ${formatFileSize(MAX_ATTACHMENT_SIZE)}`}
+              : `Status otomatis hilang setelah 24 jam · maks. lampiran ${formatFileSize(MAX_ATTACHMENT_SIZE)}`}
           </p>
         )}
       </section>

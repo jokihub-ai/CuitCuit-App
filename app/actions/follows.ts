@@ -132,3 +132,21 @@ export async function toggleFollowUser(
     }
   }
 }
+
+export async function getFollowerUserIds(userId: string): Promise<Set<string>> {
+  const ids = new Set<string>()
+  if (!userId) return ids
+  try {
+    await ensureUserFollowsTable()
+    const res = await pool.query<{ followerId: string }>(
+      `SELECT "followerId" FROM "user_follows" WHERE "followingId" = $1`,
+      [userId],
+    )
+    for (const row of res.rows) {
+      if (row.followerId) ids.add(row.followerId)
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+  return ids
+}
