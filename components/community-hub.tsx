@@ -976,7 +976,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
           className="hc-modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Buat halaman atau FP baru"
+          aria-label="Buat status"
           onClick={() => setShowPageForm(false)}
         >
           <div
@@ -985,7 +985,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
             style={{ width: 'min(100%, 440px)', background: 'var(--card)', color: 'var(--foreground)' }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <h3 style={{ margin: 0 }}>Buat Halaman / FP Baru</h3>
+              <h3 style={{ margin: 0 }}>Buat Status Baru</h3>
               <button
                 type="button"
                 className="icon-button"

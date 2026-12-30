@@ -721,7 +721,7 @@ export async function claimPageCommission(pageId: string) {
     .from(posts)
     .where(eq(posts.pageId, pageId))
     .limit(1)
-  if (!activity) throw new Error('Halaman/fans page belum memiliki postingan aktif.')
+  if (!activity) throw new Error('Status belum memiliki postingan aktif.')
 
   const amount = await getNumericSetting('active_page_commission', 1500)
   if (amount <= 0) throw new Error('Komisi halaman aktif sedang dinonaktifkan.')
@@ -755,7 +755,7 @@ export async function claimPageCommission(pageId: string) {
       amount,
       status: 'completed',
       referenceId: pageId,
-      note: `Komisi fans page aktif: ${page.name}`,
+      note: `Komisi status aktif: ${page.name}`,
     })
   })
 

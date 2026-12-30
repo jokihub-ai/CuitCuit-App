@@ -25,7 +25,7 @@ function txTitle(t: CoinTransaction) {
   if (t.type === 'gift_coin_in') return `Terima Gift · +${Math.abs(t.coins).toLocaleString('id-ID')} Koin`
   if (t.type === 'daily_login_coin') return `Bonus Login Harian · +${Math.abs(t.coins).toLocaleString('id-ID')} Koin`
   if (t.type === 'group_commission_coin') return `${t.packageName || 'Komisi Grup'} · +${Math.abs(t.coins).toLocaleString('id-ID')} Koin`
-  if (t.type === 'page_commission_coin') return `${t.packageName || 'Komisi Halaman / FP'} · +${Math.abs(t.coins).toLocaleString('id-ID')} Koin`
+  if (t.type === 'page_commission_coin') return `${t.packageName || 'Komisi'} · +${Math.abs(t.coins).toLocaleString('id-ID')} Koin`
   return `Penarikan Koin · ${Math.abs(t.coins).toLocaleString('id-ID')} Koin → Transfer ${rupiah(t.amountIdr)}`
 }
 
@@ -133,7 +133,7 @@ export function AdminCoinPanel() {
       >
         <h3><Coins size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Kurs Konversi &amp; Bonus Koin</h3>
         <p className="hc-muted" style={{ margin: 0 }}>
-          <strong>Deposit</strong>, <strong>Iklan Teks</strong>, <strong>Iklan Grup</strong>, dan <strong>Iklan FP</strong> menggunakan saldo <strong>Rupiah</strong>.
+          <strong>Deposit</strong>, <strong>Iklan Teks</strong>, dan <strong>Iklan Grup</strong> menggunakan saldo <strong>Rupiah</strong>.
           Saldo <strong>Koin</strong> digunakan khusus untuk <strong>Gift</strong>. Atur kurs konversi dua arah dan bonus nominal tertentu di bawah.
         </p>
 

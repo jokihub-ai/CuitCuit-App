@@ -952,7 +952,7 @@ export async function claimQualifiedPageCommission(pageId: string) {
     [
       makeId('ctx'),
       user.id,
-      `Komisi FP: ${page.name}`,
+      `Komisi Status: ${page.name}`,
       amount,
       `Komisi views halaman ${page.name} (${page.viewCount} views)`,
     ],

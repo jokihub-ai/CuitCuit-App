@@ -154,7 +154,7 @@ export function PageManageHub({ initialPages }: { initialPages: PageManageItem[]
         {msg && <div className="hc-alert">{msg}</div>}
 
         {pages.length === 0 ? (
-          <div className="hc-card"><p className="hc-muted">Anda belum memiliki halaman / fans page untuk dikelola.</p></div>
+          <div className="hc-card"><p className="hc-muted">Anda belum memiliki status untuk dikelola.</p></div>
         ) : (
           <>
             <div className="hc-tabs">

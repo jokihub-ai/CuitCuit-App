@@ -252,13 +252,6 @@ export function AdsHub({
           >
             <Users size={14} /> Iklankan Grup
           </Link>
-          <Link
-            href="/community/manage"
-            className="hc-btn-small hc-promo-cta"
-            style={{ textDecoration: 'none' }}
-          >
-            <Flag size={14} /> Iklankan FP
-          </Link>
         </div>
 
         {msg && <div className="hc-alert">{msg}</div>}

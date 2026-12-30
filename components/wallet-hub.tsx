@@ -640,7 +640,7 @@ export function WalletHub({
                 <Link className="hc-btn-small" href="/community/manage"><Settings size={13} /> Kelola Halaman</Link>
               </div>
               {elig.pages.length === 0 ? (
-                <p className="hc-muted">Buat halaman / fans page terlebih dahulu di menu Halaman.</p>
+                <p className="hc-muted">Fitur ini tidak lagi tersedia.</p>
               ) : (
                 <ul className="hc-list">
                   {elig.pages.map((p) => (
@@ -768,7 +768,7 @@ export function WalletHub({
           <form className="hc-card hc-field-stack" onSubmit={handleDeposit}>
             <h3><Wallet size={16} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />Deposit Saldo (Rupiah)</h3>
             <p className="hc-muted" style={{ margin: 0 }}>
-              Saldo <strong>Rupiah</strong> digunakan untuk <strong>Iklan Teks</strong>, <strong>Iklan Grup</strong>, <strong>Iklan FP</strong>, penarikan bank, dan dapat dikonversi ke <strong>Koin</strong> untuk Gift.
+              Saldo <strong>Rupiah</strong> digunakan untuk <strong>Iklan Teks</strong>, <strong>Iklan Grup</strong>, penarikan bank, dan dapat dikonversi ke <strong>Koin</strong> untuk Gift.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {[10000, 25000, 50000, 100000, 250000].map((amt) => (
@@ -1161,7 +1161,7 @@ export function WalletHub({
               {otherCoinTx.map((t) => (
                 <li key={t.id} className="hc-list-row">
                   <div>
-                    <strong>{t.type === 'daily_login_coin' ? 'Bonus Login Harian' : t.type === 'group_commission_coin' ? (t.packageName || 'Komisi Grup') : t.type === 'page_commission_coin' ? (t.packageName || 'Komisi Halaman / FP') : t.type === 'deposit_coin' ? `Top Up ${t.packageName || 'Koin'}` : t.type === 'gift_coin_out' ? `Kirim ${t.packageName || 'Gift Koin'}` : t.type === 'gift_coin_in' ? `Terima ${t.packageName || 'Gift Koin'}` : t.type === 'convert_to_idr' ? 'Konversi Koin → Rupiah' : t.type === 'convert_to_coin' ? 'Konversi Rupiah → Koin' : 'Penarikan Koin'}</strong>
+                    <strong>{t.type === 'daily_login_coin' ? 'Bonus Login Harian' : t.type === 'group_commission_coin' ? (t.packageName || 'Komisi Grup') : t.type === 'page_commission_coin' ? (t.packageName || 'Komisi') : t.type === 'deposit_coin' ? `Top Up ${t.packageName || 'Koin'}` : t.type === 'gift_coin_out' ? `Kirim ${t.packageName || 'Gift Koin'}` : t.type === 'gift_coin_in' ? `Terima ${t.packageName || 'Gift Koin'}` : t.type === 'convert_to_idr' ? 'Konversi Koin → Rupiah' : t.type === 'convert_to_coin' ? 'Konversi Rupiah → Koin' : 'Penarikan Koin'}</strong>
                     {(() => {
                       const sm = getTxStatusMeta(t.status)
                       return (
