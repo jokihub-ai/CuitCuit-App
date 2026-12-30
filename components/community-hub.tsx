@@ -52,12 +52,14 @@ function PostCard({
   post,
   ownId,
   onOpenProfile,
+  onSendGift,
   onRefresh,
   onNotify,
 }: {
   post: FeedPost
   ownId: string
   onOpenProfile: (userId: string) => void
+  onSendGift?: (target: { userId: string; name: string }) => void
   onRefresh: () => void
   onNotify: (msg: string) => void
 }) {
@@ -964,7 +966,7 @@ export function CommunityHub({ user, initialData, focusedSlug }: Props) {
                     <Pin size={13} /> {pinnedState.itemId === post.id ? 'Disematkan' : 'Pin'}
                   </button>
                 )}
-                <PostCard post={post} ownId={user.id} onOpenProfile={setProfileUserId} onRefresh={() => void mutate()} onNotify={setNotice} />
+                <PostCard post={post} ownId={user.id} onOpenProfile={setProfileUserId} onSendGift={setGiftTarget} onRefresh={() => void mutate()} onNotify={setNotice} />
               </div>
             )) : (
               <div className="feed-empty">

@@ -5,6 +5,7 @@ import { headers } from 'next/headers'
 import { and, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { db, pool } from '@/lib/db'
+import { getUserFollowStats } from '@/app/actions/follows'
 import { ensureFeatureTables } from '@/lib/db/ensure-tables'
 import { validateUsername } from '@/lib/username'
 import {
